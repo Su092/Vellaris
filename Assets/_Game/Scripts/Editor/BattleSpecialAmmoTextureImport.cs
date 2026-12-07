@@ -4,7 +4,7 @@ public sealed class BattleSpecialAmmoTextureImport : AssetPostprocessor
 {
     void OnPreprocessTexture()
     {
-        if (assetPath != "Assets/_Game/Resources/SpecialAmmo/Battle_UI_FocusProgress.png") return;
+        if (assetPath != "Assets/_Game/Resources/SpecialAmmo/Battle_atlas_FocusProgress.png") return;
         var texture = (TextureImporter)assetImporter;
         texture.textureType = TextureImporterType.Default;
         texture.alphaIsTransparency = true;

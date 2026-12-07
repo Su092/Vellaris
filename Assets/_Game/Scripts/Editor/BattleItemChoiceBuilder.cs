@@ -15,10 +15,10 @@ using S.UI;
 [InitializeOnLoad]
 public static class BattleItemChoiceBuilder
 {
-    const string CardTexPath = "Assets/_Game/Res/UI/ArenaHud/Battle_UI_ItemChoiceCard.png";
-    const string BarTexPath = "Assets/_Game/Res/UI/ArenaHud/Battle_UI_ItemChoiceRarityBar.png";
-    const string CircleTexPath = "Assets/_Game/Res/UI/ArenaHud/Battle_UI_ItemChoiceCircle.png";
-    const string WashMatPath = "Assets/_Game/Res/UI/ArenaHud/Battle_UI_Wash.mat";
+    const string CardTexPath = "Assets/_Game/Res/UI/Common/com_board_Card.png";
+    const string BarTexPath = "Assets/_Game/Res/UI/Common/com_bar_Rarity.png";
+    const string CircleTexPath = "Assets/_Game/Res/UI/Common/com_board_Circle.png";
+    const string WashMatPath = "Assets/_Game/Res/UI/Common/com_mat_Wash.mat";
     const string FontCnPath = "Assets/_Game/Res/Font/Common/Common_Font_HowsenLiuFangrunBold.ttf";
     const string FontLatinPath = "Assets/_Game/Res/Font/Common/Common_Font_Baloo2ExtraBold.ttf";
     const string PrefabPath = "Assets/_Game/Res/UI/Prefabs/Battle_Prefab_ItemChoice.prefab";
@@ -27,46 +27,46 @@ public static class BattleItemChoiceBuilder
 
     static readonly (Part part, string file)[] IconEntries =
     {
-        (Part.Amplifier, "Parts_UI_ModPower.png"),
-        (Part.Accelerator, "Parts_UI_ModProjectileSpeed.png"),
-        (Part.Caliber, "Parts_UI_ModEnlarge.png"),
-        (Part.Magazine, "Parts_UI_ModMagazineCapacity.png"),
-        (Part.QuickReload, "Parts_UI_ModReloadSpeed.png"),
-        (Part.DewCore, "Parts_UI_AmmoWaterDrop.png"),
-        (Part.GrenadeCore, "Parts_UI_AmmoWaterGrenade.png"),
-        (Part.FocusCore, "Parts_UI_AmmoFocusBeam.png"),
-        (Part.HornCore, "Parts_UI_AmmoHornWave.png"),
-        (Part.SeedCore, "Parts_UI_AmmoSeedShot.png"),
-        (Part.Scatter, "Parts_UI_ModScatter.png"),
-        (Part.Charge, "Parts_UI_ModCharge.png"),
-        (Part.Echo, "Parts_UI_ModEcho.png"),
-        (Part.TwinCast, "Parts_UI_ModTwinCast.png"),
-        (Part.Alternation, "Parts_UI_ModAlternation.png"),
-        (Part.Homing, "Parts_UI_ModHoming.png"),
-        (Part.Guidance, "Parts_UI_ModGuidance.png"),
-        (Part.Pierce, "Parts_UI_ModPierce.png"),
-        (Part.Lightning, "Parts_UI_ModChainLightning.png"),
-        (Part.ReturnShot, "Parts_UI_ModReturnShot.png"),
-        (Part.Orbit, "Parts_UI_ModOrbit.png"),
-        (Part.Blast, "Parts_UI_ModBlast.png"),
-        (Part.Burn, "Parts_UI_ModBurn.png"),
-        (Part.Freeze, "Parts_UI_ModFreeze.png"),
-        (Part.Gravity, "Parts_UI_AmmoGravity.png"),
-        (Part.Plague, "Parts_UI_ModPlague.png"),
-        (Part.Overload, "Parts_UI_ModOverload.png"),
-        (Part.Throttle, "Parts_UI_ModThrottle.png"),
-        (Part.Area, "Parts_UI_ModAreaExpansion.png"),
-        (Part.Concentration, "Parts_UI_ModConcentration.png"),
-        (Part.Duration, "Parts_UI_ModEffectDuration.png"),
-        (Part.Burst, "Parts_UI_ModBurstFire.png"),
-        (Part.ImpactRelay, "Parts_UI_ModImpactRelay.png"),
-        (Part.KillRelay, "Parts_UI_ModKillRelay.png"),
-        (Part.FireRate, "Parts_UI_ModFireRate.png"),
-        (Part.Economy, "Parts_UI_ModAmmoEconomy.png"),
-        (Part.Lifetime, "Parts_UI_ModProjectileLifetime.png"),
-        (Part.Magnet, "Parts_UI_AmmoMagnetic.png"),
-        (Part.ChargeLaser, "Parts_UI_AmmoChargedLaser.png"),
-        (Part.Palu, "Parts_UI_AmmoPalu.png"),
+        (Part.Amplifier, "com_icon_ModPower.png"),
+        (Part.Accelerator, "com_icon_ModProjectileSpeed.png"),
+        (Part.Caliber, "com_icon_ModEnlarge.png"),
+        (Part.Magazine, "com_icon_ModMagazineCapacity.png"),
+        (Part.QuickReload, "com_icon_ModReloadSpeed.png"),
+        (Part.DewCore, "com_icon_AmmoWaterDrop.png"),
+        (Part.GrenadeCore, "com_icon_AmmoWaterGrenade.png"),
+        (Part.FocusCore, "com_icon_AmmoFocusBeam.png"),
+        (Part.HornCore, "com_icon_AmmoHornWave.png"),
+        (Part.SeedCore, "com_icon_AmmoSeedShot.png"),
+        (Part.Scatter, "com_icon_ModScatter.png"),
+        (Part.Charge, "com_icon_ModCharge.png"),
+        (Part.Echo, "com_icon_ModEcho.png"),
+        (Part.TwinCast, "com_icon_ModTwinCast.png"),
+        (Part.Alternation, "com_icon_ModAlternation.png"),
+        (Part.Homing, "com_icon_ModHoming.png"),
+        (Part.Guidance, "com_icon_ModGuidance.png"),
+        (Part.Pierce, "com_icon_ModPierce.png"),
+        (Part.Lightning, "com_icon_ModChainLightning.png"),
+        (Part.ReturnShot, "com_icon_ModReturnShot.png"),
+        (Part.Orbit, "com_icon_ModOrbit.png"),
+        (Part.Blast, "com_icon_ModBlast.png"),
+        (Part.Burn, "com_icon_ModBurn.png"),
+        (Part.Freeze, "com_icon_ModFreeze.png"),
+        (Part.Gravity, "com_icon_AmmoGravity.png"),
+        (Part.Plague, "com_icon_ModPlague.png"),
+        (Part.Overload, "com_icon_ModOverload.png"),
+        (Part.Throttle, "com_icon_ModThrottle.png"),
+        (Part.Area, "com_icon_ModAreaExpansion.png"),
+        (Part.Concentration, "com_icon_ModConcentration.png"),
+        (Part.Duration, "com_icon_ModEffectDuration.png"),
+        (Part.Burst, "com_icon_ModBurstFire.png"),
+        (Part.ImpactRelay, "com_icon_ModImpactRelay.png"),
+        (Part.KillRelay, "com_icon_ModKillRelay.png"),
+        (Part.FireRate, "com_icon_ModFireRate.png"),
+        (Part.Economy, "com_icon_ModAmmoEconomy.png"),
+        (Part.Lifetime, "com_icon_ModProjectileLifetime.png"),
+        (Part.Magnet, "com_icon_AmmoMagnetic.png"),
+        (Part.ChargeLaser, "com_icon_AmmoChargedLaser.png"),
+        (Part.Palu, "com_icon_AmmoPalu.png"),
     };
 
     static BattleItemChoiceBuilder()
@@ -92,10 +92,10 @@ public static class BattleItemChoiceBuilder
         var cardSprite = LoadSprite(CardTexPath);
         var barSprite = LoadSprite(BarTexPath);
         var ranks = (PartRarity[])Enum.GetValues(typeof(PartRarity));
-        var frames = Array.ConvertAll(ranks, rank => LoadSprite($"Assets/_Game/Res/UI/Common/Parts_UI_FrameCrescent{rank}.png"));
-        var star = LoadSprite(IconDir + "Com_UI_ItemSpark.png");
-        var crystal = LoadSprite(IconDir + "Com_UI_AmmoCrystal.png");
-        var weaponMark = LoadSprite(IconDir + "Com_UI_WeaponMark.png");
+        var frames = Array.ConvertAll(ranks, rank => LoadSprite($"Assets/_Game/Res/UI/Common/com_board_FrameCrescent{rank}.png"));
+        var star = LoadSprite(IconDir + "com_icon_ItemSpark.png");
+        var crystal = LoadSprite(IconDir + "com_icon_AmmoCrystal.png");
+        var weaponMark = LoadSprite(IconDir + "com_icon_WeaponMark.png");
         var circleSprite = LoadSprite(CircleTexPath);
         var washMat = AssetDatabase.LoadAssetAtPath<Material>(WashMatPath);
         var fontCn = AssetDatabase.LoadAssetAtPath<Font>(FontCnPath);

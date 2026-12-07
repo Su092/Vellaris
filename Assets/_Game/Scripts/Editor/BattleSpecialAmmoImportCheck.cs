@@ -41,7 +41,7 @@ public static class BattleSpecialAmmoImportCheck
         var muzzle=prefab.transform.Find("PaluMuzzle");
         if (!muzzle || muzzle.localPosition.z<=.3f || muzzle.localPosition.y<=.35f)
             throw new InvalidOperationException("Palu muzzle not positioned ahead of the body");
-        var atlas=AssetDatabase.LoadAssetAtPath<Texture2D>(group+"Battle_UI_FocusProgress.png");
+        var atlas=AssetDatabase.LoadAssetAtPath<Texture2D>(group+"Battle_atlas_FocusProgress.png");
         if (!atlas || atlas.width!=384 || atlas.height!=384 || atlas.mipmapCount!=1)
             throw new InvalidOperationException("Focus progress sprite sheet must be 384x384 and unmipped");
         foreach (string name in new[]{"MagnetPositiveMark","MagnetNegativeMark"})

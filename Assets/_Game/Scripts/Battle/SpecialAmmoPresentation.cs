@@ -69,7 +69,7 @@ namespace S.Battle
                 laserGlaze = new Material(palette) { name="浅青激光釉" };
                 laserGlaze.SetFloat(LightGlaze, 1);
             }
-            atlas = Resources.Load<Texture2D>(ResourcePath+"Battle_UI_FocusProgress");
+            atlas = Resources.Load<Texture2D>(ResourcePath+"Battle_atlas_FocusProgress");
             if (!catalogue || !atlas) Debug.LogWarning("Special ammunition presentation assets are incomplete.", owner);
         }
 

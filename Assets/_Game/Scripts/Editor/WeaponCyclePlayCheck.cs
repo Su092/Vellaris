@@ -358,7 +358,7 @@ public static class WeaponCyclePlayCheck
                 Check(Mathf.Abs(before-foe.Hp-18*(8*.3f+3))<.001f,"focus eighth hit");
                 var mark=GameObject.Find("Focus progress sprite");
                 Check(mark && mark.TryGetComponent(out UnityEngine.UI.RawImage ring) && ring.texture &&
-                    ring.texture.name=="Battle_UI_FocusProgress","focus progress rendered from the 2D atlas");
+                    ring.texture.name=="Battle_atlas_FocusProgress","focus progress rendered from the 2D atlas");
             }
             foe.Hit(foe.Hp);
         }

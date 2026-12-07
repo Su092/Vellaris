@@ -18,7 +18,6 @@ public static class BattlePauseBuilder
     internal static T Asset<T>(string path) where T : UnityEngine.Object =>
         AssetDatabase.LoadAssetAtPath<T>(path) ?? throw new InvalidOperationException(path);
     internal static Sprite Art(string relative) => Asset<Sprite>(UI + relative + ".png");
-    static Sprite Glyph(string name) => Art("PauseMenu/Battle_UI_Pause" + name);
     internal static RectTransform Node(Transform parent, string name, float x, float y, float w, float h)
     {
         var rt = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
@@ -60,22 +59,22 @@ public static class BattlePauseBuilder
     static RectTransform Panel(Transform parent,string name,int y,int h,Color tint)
     {
         var rt=Node(parent,name,768,y,1008,h);
-        Paint(rt,Art("ArenaHud/Battle_UI_ItemChoiceCard"),tint,true);
+        Paint(rt,Art("Common/com_board_Card"),tint,true);
         return rt;
     }
     static Image Strip(RectTransform parent,string name,float x,float y,float w,float h,Color col)
     {
-        var image=Paint(Node(parent,name,x,y,w,h),Art("ArenaHud/Battle_UI_ItemChoiceRarityBar"),col,true);
+        var image=Paint(Node(parent,name,x,y,w,h),Art("Common/com_bar_Rarity"),col,true);
         image.pixelsPerUnitMultiplier=40/h;
         return image;
     }
     internal static BattlePauseView.Slot Slot(Transform parent,int index,int x,int y,int size)
     {
         var rt=Node(parent,"Slot "+(index+1),x,y,size,size);
-        Paint(rt,Art("ArenaHud/Battle_UI_ItemChoiceCircle"),Well,buttonSurface: true).raycastTarget = true;
+        Paint(rt,Art("Common/com_board_Circle"),Well,buttonSurface: true).raycastTarget = true;
         var target=rt.gameObject.AddComponent<PartSlotTarget>();
         target.ring=Paint(Node(rt,"Focus ring",-4,-4,size+8,size+8),
-            Art("UpgradeStation/Battle_UI_PartFocusRing"), BattleItemChoiceView.RarityColor(S.Core.PartRarity.Rare));
+            Art("Common/com_board_PartFocusRing"), BattleItemChoiceView.RarityColor(S.Core.PartRarity.Rare));
         target.ring.enabled=false;
         var f=Paint(Node(rt,"Quality",0,0,size,size),null,Color.white);
         var icon=Paint(Node(rt,"Part",size*.17f,size*.17f,size*.66f,size*.66f),null,Color.white);
@@ -96,7 +95,7 @@ public static class BattlePauseBuilder
         var rt=Node(left,caption,138-5*i,354+113*i,342,88);
         rt.localRotation=Quaternion.Euler(0,0,angle);
         var surface=rt.gameObject.AddComponent<StartMenuButtonSurface>();
-        surface.sprite=Art("StartMenu/Menu_UI_RoundButton");
+        surface.sprite=Art("Common/com_btn_Round");
         surface.type=Image.Type.Sliced;
         var b=rt.gameObject.AddComponent<StartMenuButton>();
         b.targetGraphic=surface;
@@ -105,7 +104,7 @@ public static class BattlePauseBuilder
         c.selectedColor=c.pressedColor=new Color32(98,51,81,245);
         c.fadeDuration=.14f;
         b.colors=c;
-        var icon=Paint(Node(rt,"Icon",30,21,46,46),Glyph(glyph),Color.white);
+        var icon=Paint(Node(rt,"Icon",30,21,46,46),Art(glyph),Color.white);
         var label=Label(rt,caption,92,0,230,88,37,Color.white);
         var so=new SerializedObject(b);
         var targets=so.FindProperty("tintOnFocus");
@@ -140,8 +139,8 @@ public static class BattlePauseBuilder
             var shadow=v.heading.gameObject.AddComponent<Shadow>();
             shadow.effectColor=new Color32(97,64,85,180);
             shadow.effectDistance=new Vector2(2,-3);
-            v.buttons=new Button[]{Action(v.left,0,"继续游戏","Continue",1.5f),Action(v.left,1,"放弃本局","GiveUp",-1),
-                Action(v.left,2,"设置","Settings",-2.5f),Action(v.left,3,"返回主界面","Home",-4)};
+            v.buttons=new Button[]{Action(v.left,0,"继续游戏","PauseMenu/PauseMenu_icon_Continue",1.5f),Action(v.left,1,"放弃本局","PauseMenu/PauseMenu_icon_GiveUp",-1),
+                Action(v.left,2,"设置","PauseMenu/PauseMenu_icon_Settings",-2.5f),Action(v.left,3,"返回主界面","Common/Icon/com_icon_Home",-4)};
             for(int i=0;i<v.buttons.Length;i++)
                 v.buttons[i].navigation=new Navigation{mode=Navigation.Mode.Explicit,
                     selectOnUp=v.buttons[(i+3)%4],selectOnDown=v.buttons[(i+1)%4]};
@@ -185,14 +184,14 @@ public static class BattlePauseBuilder
             for(int i=0;i<2;i++)
             {
                 int x=43+i*485;
-                Paint(Node(stats,"Glyph",x,88,44,44),Glyph(i==0?"Time":"Kills"),Color.white);
+                Paint(Node(stats,"Glyph",x,88,44,44),Art(i==0?"Common/Icon/com_icon_Time":"Common/Icon/com_icon_Kills"),Color.white);
                 Label(stats,i==0?"游戏时间":"击杀敌人",x+60,78,155,60,26,Rose);
                 var value=Label(stats,i==0?"00:00":"0",x+219,73,180,70,39,Plum,true);
                 if(i==0) v.elapsed=value; else v.kills=value;
             }
-            v.settingsIcons=Array.ConvertAll(new[]{"Display","Audio","Controls","General"},s=>Art("StartMenu/Menu_UI_Tab"+s));
-            v.settingsTrack=Art("ArenaHud/Battle_UI_HPTrack");
-            v.settingsArrow=Asset<Material>(UI+"StartMenu/Menu_UI_DewFocus.mat");
+            v.settingsIcons=Array.ConvertAll(new[]{"Display","Audio","Controls","General"},s=>Art("Common/Icon/com_icon_Tab"+s));
+            v.settingsTrack=Art("Common/com_board_HPTrack");
+            v.settingsArrow=Asset<Material>(UI+"Common/com_mat_DewFocus.mat");
             v.detail=UpgradeStationBuilder.AttachDetail(v.layout);
             var prefab=PrefabUtility.SaveAsPrefabAsset(root,Prefab);
             using(var edit=new PrefabUtility.EditPrefabContentsScope(Hud))

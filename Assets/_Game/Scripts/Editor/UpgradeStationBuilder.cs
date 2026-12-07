@@ -16,9 +16,9 @@ public static class UpgradeStationBuilder
 
     static Image Card(RectTransform rect)
     {
-        var image=Paint(rect,Art("ArenaHud/Battle_UI_ItemChoiceCard"),BattleItemChoiceView.CardBaseColor,true);
+        var image=Paint(rect,Art("Common/com_board_Card"),BattleItemChoiceView.CardBaseColor,true);
         image.pixelsPerUnitMultiplier=2;
-        image.material=Asset<Material>("Assets/_Game/Res/UI/ArenaHud/Battle_UI_Wash.mat");
+        image.material=Asset<Material>("Assets/_Game/Res/UI/Common/com_mat_Wash.mat");
         return image;
     }
 
@@ -32,12 +32,12 @@ public static class UpgradeStationBuilder
     static Button WeaponArrow(RectTransform parent, string name, float x, bool previous)
     {
         var rect = Node(parent,name,x,455,58,58);
-        var plate = Paint(rect,Art("StartMenu/Menu_UI_RoundButton"),Plum,true,buttonSurface: true);
+        var plate = Paint(rect,Art("Common/com_btn_Round"),Plum,true,buttonSurface: true);
         plate.raycastTarget = true;
         var button = rect.gameObject.AddComponent<WaveButton>();
         button.targetGraphic = plate;
         var arrow = Paint(Node(rect,"Arrow",10,10,38,38),null,Color.white);
-        arrow.material = Asset<Material>("Assets/_Game/Res/UI/StartMenu/Menu_UI_DewFocus.mat");
+        arrow.material = Asset<Material>("Assets/_Game/Res/UI/Common/com_mat_DewFocus.mat");
         arrow.rectTransform.localRotation = Quaternion.Euler(0,0,previous ? 180 : 0);
         return button;
     }
@@ -61,8 +61,8 @@ public static class UpgradeStationBuilder
             detail.description.resizeTextMinSize=18;
             detail.description.resizeTextMaxSize=25;
             var badge=Node(rect,"Quality",107,309,160,32);
-            detail.star=Art("Common/Icon/Com_UI_ItemSpark");
-            detail.crystal=Art("Common/Icon/Com_UI_AmmoCrystal");
+            detail.star=Art("Common/Icon/com_icon_ItemSpark");
+            detail.crystal=Art("Common/Icon/com_icon_AmmoCrystal");
             detail.marks=new Image[4];
             for(int i=0;i<detail.marks.Length;i++)
             {
@@ -117,14 +117,14 @@ public static class UpgradeStationBuilder
             string[] weapons={"ThreeHoleFlute","SeedPistol","TuningFork","FlowerHorn","SeedPod"};
             station.weaponChoices=System.Array.ConvertAll(weapons,name=>
                 Asset<GameObject>("Assets/_Game/Res/Model/Prefabs/Battle_Prefab_"+name+".prefab").GetComponent<BattleHeldWeapon>());
-            var sprite=Art("UpgradeStation/Battle_UI_ResonanceTray");
+            var sprite=Art("UpgradeStation/UpgradeStation_board_ResonanceTray");
             station.bagSurface=Node(layout,"Resonance tray",250,628,1420,1420*sprite.rect.height/sprite.rect.width);
             Paint(station.bagSurface,sprite,Color.white).raycastTarget=true;
             station.bag=new BattlePauseView.Slot[15];
             for(int i=0;i<station.bag.Length;i++)
                 station.bag[i]=Slot(layout,i,507+i%8*118,693+i/8*83,73);
             var drop=Node(layout,"Discard drop zone",1400,770,135,55);
-            var plate=Paint(drop,Art("StartMenu/Menu_UI_RoundButton"),new Color32(251,241,225,224),true,buttonSurface: true);
+            var plate=Paint(drop,Art("Common/com_btn_Round"),new Color32(251,241,225,224),true,buttonSurface: true);
             plate.raycastTarget=true;
             station.discard=drop.gameObject.AddComponent<WaveButton>();
             station.discard.targetGraphic=plate;

@@ -63,8 +63,8 @@ namespace S.UI
             canvas.sortingOrder = short.MaxValue;
             GetComponent<Image>().color = Color.black;
 
-            var atlas = Resources.Load<Texture2D>("LoadingChase");
-            if (!atlas) throw new InvalidOperationException("Missing LoadingChase animation.");
+            var atlas = Resources.Load<Texture2D>("com_atlas_LoadingChase");
+            if (!atlas) throw new InvalidOperationException("Missing com_atlas_LoadingChase animation.");
             chase = new GameObject("Chase", typeof(RectTransform)).GetComponent<RectTransform>();
             chase.SetParent(transform, false);
             chase.anchorMin = chase.anchorMax = chase.pivot = new Vector2(1f, 0f);

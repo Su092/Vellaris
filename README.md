@@ -128,7 +128,8 @@
 
 ## 沿用的制作约定
 
-- **目录与命名**　游戏资源进入 `Assets/_Game/Res/<大类>/`。每个大类下最多一层子目录，预制体放在所属大类的 `Prefabs/`，例如 `Res/Model/Prefabs/`。模型、贴图和 UI 分别归类，UI 按页面整理，跨页面素材进 `Res/UI/Common/`。脚本放在 `Assets/_Game/Scripts/<职责>/`。新制作资产按「使用场景_资产类型_资产名称」命名，例如 `Battle_Model_Cloudling`。配件资产统一使用 `Parts` 前缀，格式为 `Parts_<资产类型>_<资产名称>`，例如 `Parts_UI_AmmoWaterDrop.png`。
+- **目录与命名**　游戏资源进入 `Assets/_Game/Res/<大类>/`。每个大类下最多一层子目录，预制体放在所属大类的 `Prefabs/`，例如 `Res/Model/Prefabs/`。模型、贴图和 UI 分别归类，UI 按页面整理，跨页面素材进 `Res/UI/Common/`。脚本放在 `Assets/_Game/Scripts/<职责>/`。新制作资产按「使用场景_资产类型_资产名称」命名，例如 `Battle_Model_Cloudling`。非 UI 配件资产沿用 `Parts` 前缀。
+- **UI 素材**　文件名用 `使用场景_素材类型_素材名称`。跨页面复用的素材用 `com`，专用素材用页面或场景名。底框用 `board`，按钮底图用 `btn`，按钮上的独立图标仍用 `icon`；另有 `bar`（条形图）、`atlas`（图集）、`logo`、`mat` 和 `shader`。例如 `com_icon_AmmoWaterDrop.png`、`Shop_btn_Refresh.png`、`ArenaHud_board_MapBase.png`。通过 `Resources.Load` 加载的素材保留在 `Resources/`。改名时连同 `.meta` 移动，并同步更新按名称或路径加载的代码。
 - **3D 制作**　使用指定的 arjun988 Blender 工具集（`E:\Unity Development\.agents\skill\arjun988 blender`）。依次完成网格、UV 展开、材质制作；检查轮廓、变形部位拓扑、UV 接缝和材质分配。动画角色继续完成骨骼、蒙皮权重、骨骼动画和导出检查，以压缩、伸展与回弹做出 Q 弹感。保留可编辑源、导出件和入库映射。
 - **2D 制作**　项目所有 AI 生图与参考图改绘统一使用 [APIMart MCP 项目入口](apimart-mcp/README.md)，模型固定为 `gpt-image-2-ext`，保留参考与生成记录。后续交付逐项登记用途、最终路径、关联接口和实机验收结果。
 - **动效选用**　后续新增或替换动效时，先查 [PixelFX 本地效果库](workspace/refs/pixelfx/src/fx)。有合适效果就优先使用，可按项目配色和触发时机调整，导出序列帧用于 HUD、命中闪光等表现。需要从多个角度观察的立体效果，优先参考对应样例的运动节奏，再用 Unity 网格或粒子实现。
