@@ -71,7 +71,7 @@ public static class DewOrbPlayCheck
         int kills = game.Kills;
         Check(enemy.Hit(enemy.MaxHp) && game.Kills == kills + 1, "Death not registered");
         Check(enemy.gameObject.activeSelf && Drops().Length == 0, "Orb appeared on lethal hit");
-        game.OpenBag();
+        game.Pause();
         int paused = Time.frameCount;
         while (Time.frameCount < paused + 5) yield return null;
         Check(enemy.gameObject.activeSelf && Drops().Length == 0, "Paused burst produced an orb");
@@ -93,7 +93,7 @@ public static class DewOrbPlayCheck
             yield return null;
         }
         Check(max-min > .025f && max-min < .05f && Drops().Length==1, "Invalid hover or duplicate drop");
-        game.OpenBag();
+        game.Pause();
         var frozen=orb.transform.position;
         paused=Time.frameCount;
         while(Time.frameCount<paused+5) yield return null;

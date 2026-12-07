@@ -114,6 +114,7 @@ MonoBehaviour:
   muzzle: {fileID: 1371018369488366098}
   fire: {fileID: 7400000, guid: 93f95a8f37773fa4ab4d7d5f9d9a3a5f, type: 2}
   reload: {fileID: 7400000, guid: 4cf0511fc9cd94b4c93c0ae74ca43d31, type: 2}
+  chargeLoop: {fileID: 7400000, guid: 1d8daee23ac0c1c4a9607ffd6fc925ef, type: 2}
   round: {fileID: 11400000, guid: 7e685155e3f3ef04abced29830e59c03, type: 2}
   rotatingPorts: []
 --- !u!4 &4104649274369198015 stripped

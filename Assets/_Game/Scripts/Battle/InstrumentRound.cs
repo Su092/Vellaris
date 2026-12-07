@@ -8,6 +8,23 @@ namespace S.Battle
     public class InstrumentRound : ScriptableObject
     {
         public InstrumentPattern pattern;
+        internal S.Core.Part CorePart => pattern switch
+        {
+            InstrumentPattern.WaterDrop => S.Core.Part.DewCore,
+            InstrumentPattern.Grenade => S.Core.Part.GrenadeCore,
+            InstrumentPattern.Focus => S.Core.Part.FocusCore,
+            InstrumentPattern.Seed => S.Core.Part.SeedCore,
+            InstrumentPattern.Horn => S.Core.Part.HornCore,
+            _ => throw new System.ArgumentOutOfRangeException(nameof(pattern))
+        };
+        public S.Core.AmmoTags Tags => pattern switch
+        {
+            InstrumentPattern.WaterDrop or InstrumentPattern.Seed => S.Core.AmmoTags.Body,
+            InstrumentPattern.Grenade => S.Core.AmmoTags.Projectile,
+            InstrumentPattern.Focus => S.Core.AmmoTags.Laser,
+            InstrumentPattern.Bell or InstrumentPattern.Horn => S.Core.AmmoTags.Sound,
+            _ => S.Core.AmmoTags.None
+        };
         public Mesh flight, impact;
         public WaterDropRound sharedWaterImpact;
 

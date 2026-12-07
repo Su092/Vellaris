@@ -20,10 +20,15 @@ float3 ObstacleColour(float distanceTint, float lit)
     return lerp(base,lerp(nearGreen,farGreen,distanceTint),_ArenaGreenBlend) / 255.;
 }
 
+float3 GroundPalette(float lit, float night)
+{
+    return lerp(lerp(float3(211,155,149),float3(211,167,159),lit),
+                lerp(float3(121,36,121),float3(130,43,134),lit),night);
+}
+
 float3 GroundColour(float lit, float2 position)
 {
-    float3 base = lerp(lerp(float3(211,155,149),float3(211,167,159),lit),
-                       lerp(float3(121,36,121),float3(130,43,134),lit),_Night);
+    float3 base = GroundPalette(lit,_Night);
     float3 wheat = lerp(float3(213,188,109),float3(232,211,137),lit);
     float3 meadow = lerp(float3(166,180,105),float3(189,198,123),lit);
     float2 delta = position - _WorldSpaceCameraPos.xz;
@@ -72,6 +77,11 @@ float3 GroundSurfaceColour(float3 world, float3 normal, float tipAccent)
         }
     }
     return ground;
+}
+
+float3 EnemyEyeCoral(float night)
+{
+    return lerp(float3(246,83,85), float3(255,104,111), night);
 }
 
 half4 OutputColour(float3 srgb)

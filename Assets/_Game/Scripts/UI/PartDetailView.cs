@@ -1,0 +1,172 @@
+using UnityEngine;
+using UnityEngine.UI;
+using S.Core;
+
+namespace S.Battle.UI
+{
+    public sealed class PartDetailView : MonoBehaviour
+    {
+        public Text title, tier, tag, description;
+        public Image[] marks;
+        public Sprite star, crystal;
+        Component owner;
+        CanvasGroup ink;
+        float revealAt;
+        GunRuntime gun;
+        BattlePauseView.Slot[] equipment;
+
+        internal void BindEquipment(GunRuntime current, BattlePauseView.Slot[] slots)
+        {
+            gun = current;
+            equipment = slots;
+        }
+
+        int HighlightTargets(int source)
+        {
+            int count = 0;
+            if (equipment == null) return count;
+            for (int i = 0; i < equipment.Length; i++)
+            {
+                bool affected = gun != null && (gun.CopySource(source) >= 0
+                    ? gun.CopySource(source) == i : gun.AffectsSlot(source, i));
+                equipment[i].target.SetAffected(affected);
+                if (affected) count++;
+            }
+            return count;
+        }
+
+        string RangeCaption(Part kind, PartScope scope, bool equipped, int count, int sourceSlot)
+        {
+            if (kind == Part.Echo)
+            {
+                if (!equipped) return "装配后 · 复制左侧最近的配件";
+                int source = gun?.CopySource(sourceSlot) ?? -1;
+                return source < 0 ? "左侧没有可复制的配件" : $"复制左侧第 {source + 1} 槽配件";
+            }
+            bool weaponStat = kind == Part.Magazine || kind == Part.QuickReload || kind == Part.FireRate;
+            if (!equipped)
+            {
+                string rule = scope switch
+                {
+                    PartScope.Self => "自身",
+                    PartScope.RightOne => "右侧最近一枚弹芯",
+                    PartScope.LeftOne => "左侧最近一个配件",
+                    PartScope.RightTwo => "右侧最近两枚弹芯",
+                    PartScope.BothSides => "左右各一枚弹芯",
+                    _ => weaponStat ? "整把武器" : "全枪弹芯"
+                };
+                return $"装配后 · {rule}";
+            }
+            if (weaponStat) return "作用于整把武器";
+            if (scope == PartScope.Self) return "作用于自身";
+            return count == 0 ? "当前无生效目标" : $"影响 {count} 枚弹芯";
+        }
+
+        void Awake()
+        {
+            if (!TryGetComponent(out ink)) ink = gameObject.AddComponent<CanvasGroup>();
+            ink.blocksRaycasts = false;
+        }
+        RectTransform Rect => (RectTransform)transform;
+
+        internal void Show(PartSlotTarget slot, ChainItem item)
+        {
+            bool firstHover = !gameObject.activeSelf || (owner != slot && ink && ink.alpha == 0);
+            owner = slot;
+            gameObject.SetActive(true);
+            if (firstHover)
+            {
+                revealAt = Time.unscaledTime + .1f;
+                ink.alpha = 0;
+            }
+            SetItem(item, slot.Index);
+            Place();
+        }
+
+        void SetItem(ChainItem item, int index)
+        {
+            var info = BattleItemChoiceView.GetInfo(item.Kind, item.Level);
+            title.text = Parts.Name(item.Kind);
+            tier.text = new string('I', item.Level);
+            tag.text = info.Tag;
+            int countAffected = HighlightTargets(index);
+            bool equipped = equipment != null && index >= 0 && index < equipment.Length;
+            description.text = RangeCaption(item.Kind, info.Scope, equipped, countAffected, index)
+                + "\n" + info.Description;
+            bool ammo = info.Rarity == PartRarity.Ammo;
+            int count = ammo ? 1 : (int)info.Rarity + 1;
+            for (int i = 0; i < marks.Length; i++)
+            {
+                var mark = marks[i];
+                mark.enabled = i < count;
+                mark.sprite = ammo ? crystal : star;
+                mark.color = BattleItemChoiceView.RarityColor(info.Rarity);
+                mark.rectTransform.sizeDelta = ammo ? new Vector2(35,25) : new Vector2(22,22);
+                mark.rectTransform.anchoredPosition = new Vector2((i-(count-1)*.5f)*26,0);
+            }
+        }
+
+        internal static string GunDescription(Part frame)
+        {
+            var stats = GunStats.For(frame);
+            return $"伤害 {stats.Damage}\n射速 {stats.Rate:0.#}\n配件槽 {stats.Slots}\n弹药量 {stats.Magazine}";
+        }
+
+        internal void ShowGun(Component anchor, BattleHeldWeapon weapon)
+        {
+            owner = anchor;
+            gameObject.SetActive(true);
+            revealAt = Time.unscaledTime;
+            title.text = BattlePauseView.WeaponName(weapon.Round.pattern);
+            var frame = weapon.Round.CorePart;
+            tier.text = "";
+            tag.text = "武器";
+            description.text = GunDescription(frame);
+            foreach (var mark in marks) mark.enabled = false;
+            HighlightTargets(-1);
+            Place();
+        }
+
+        void LateUpdate()
+        {
+            if (!owner)
+            {
+                ink.alpha = Mathf.MoveTowards(ink.alpha, 0, Time.unscaledDeltaTime / .08f);
+                if (ink.alpha == 0) gameObject.SetActive(false);
+                return;
+            }
+            Place();
+            if (Time.unscaledTime >= revealAt)
+                ink.alpha = Mathf.MoveTowards(ink.alpha, 1, Time.unscaledDeltaTime / .1f);
+        }
+
+        void OnDisable()
+        {
+            owner = null;
+            HighlightTargets(-1);
+            if (ink) ink.alpha = 0;
+        }
+
+        void Place()
+        {
+            if (!owner) return;
+            var anchor = (RectTransform)owner.transform;
+            var parent = (RectTransform)transform.parent;
+            Vector3 top = parent.InverseTransformPoint(anchor.TransformPoint(new Vector3(0,anchor.rect.yMax)));
+            Vector3 bottom = parent.InverseTransformPoint(anchor.TransformPoint(new Vector3(0,anchor.rect.yMin)));
+            var bounds = parent.rect;
+            var half = Rect.rect.size * .5f;
+            float y = bottom.y - 18 - half.y;
+            if (y - half.y < bounds.yMin + 12) y = top.y + 18 + half.y;
+            Rect.anchoredPosition = new Vector2(Mathf.Clamp(top.x,bounds.xMin+half.x+12,bounds.xMax-half.x-12),
+                Mathf.Clamp(y,bounds.yMin+half.y+12,bounds.yMax-half.y-12));
+        }
+
+        internal void Leave(Component slot)
+        {
+            if (owner != slot) return;
+            owner = null;
+            HighlightTargets(-1);
+        }
+    }
+}

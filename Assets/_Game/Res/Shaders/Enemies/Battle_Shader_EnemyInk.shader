@@ -3,7 +3,9 @@ Shader "S/Battle/Enemy Ink"
     Properties
     {
         _MainTex ("Body and eye atlas", 2D) = "black" {}
+        [PerRendererData] _StatusInk ("Burn, plague, frost, frozen", Vector) = (0,0,0,0)
         _Liquid ("Liquid finish", Range(0,1)) = 0
+        [PerRendererData] _HitFlash ("Hit flash", Range(0,1)) = 0
     }
     SubShader
     {
@@ -11,6 +13,7 @@ Shader "S/Battle/Enemy Ink"
         Pass
         {
             Tags { "LightMode"="ForwardBase" }
+            ZTest LEqual
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
@@ -18,7 +21,8 @@ Shader "S/Battle/Enemy Ink"
 
             sampler2D _MainTex;
             float4 _MainTex_ST;
-            float _Liquid, _ArenaNightBlend;
+            float4 _StatusInk;
+            float _Liquid, _ArenaNightBlend, _HitFlash;
 
             struct Varyings
             {
@@ -26,6 +30,7 @@ Shader "S/Battle/Enemy Ink"
                 float2 uv : TEXCOORD0;
                 float3 normal : TEXCOORD1;
                 float3 world : TEXCOORD2;
+                float3 local : TEXCOORD3;
             };
 
             Varyings vert(appdata_base v)
@@ -34,6 +39,7 @@ Shader "S/Battle/Enemy Ink"
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
                 o.normal = UnityObjectToWorldNormal(v.normal);
+                o.local = v.vertex.xyz;
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 return o;
             }
@@ -64,9 +70,37 @@ Shader "S/Battle/Enemy Ink"
                 float3 halfDir = normalize(normalize(UnityWorldSpaceViewDir(i.world)) + normalize(_WorldSpaceLightPos0.xyz));
                 float glint = smoothstep(0.94, 0.97, dot(n, halfDir)) * lit;
                 colour += _Liquid * glint * float3(36,21,34);
+                // Restrict pigment to the body, leaving the eye atlas readable.
+                float frost = max(_StatusInk.z, _StatusInk.w);
+                float3 frostLight = lerp(float3(164,205,216), float3(60,132,206), frost);
+                float3 frostShade = lerp(float3(88,131,164), float3(43,76,151), frost);
+                colour = lerp(colour, lerp(frostShade, frostLight, lit), saturate(frost*1.35));
+                float icyEdge = pow(1-saturate(abs(dot(n,normalize(UnityWorldSpaceViewDir(i.world))))),3);
+                colour = lerp(colour, float3(211,240,243), _StatusInk.w*(.18+.78*icyEdge));
+                if (_StatusInk.w > 0)
+                {
+                    float3 q = i.local * 2.8;
+                    float facet = abs(frac(q.x*.72 + q.y*1.24 + q.z*.41 + abs(frac(q.z+.3*q.x)-.5)*1.15)-.5);
+                    float seam = 1-smoothstep(.008,.032+fwidth(facet),facet);
+                    colour = lerp(colour, float3(190,228,241), .58*seam);
+                }
+                if (_StatusInk.x + _StatusInk.y > 0)
+                {
+                    float3 p = i.local * 5.5;
+                    float heat = sin(p.x*2.7 + p.z*1.7 + sin(p.y*2.2-_Time.y*6));
+                    float ember = smoothstep(.42,.93,heat) * (.55+.2*sin(p.y*3-_Time.y*8));
+                    colour = lerp(colour, lerp(float3(178,77,66),float3(255,188,117),lit),ember*_StatusInk.x);
+                    float3 cell = frac(p*1.1+.22)-.5;
+                    float mottles = 1-smoothstep(.16,.34,length(cell));
+                    colour = lerp(colour, lerp(float3(112,117,132), float3(172,213,176),lit),
+                        _StatusInk.y*(.16+.82*mottles));
+                }
                 // Apply dusk dimming before adding the coral eye colour.
                 colour *= lerp(1.0, .85, _ArenaNightBlend);
-                colour = lerp(colour, lerp(float3(246,83,85), float3(255,104,111), _ArenaNightBlend), eye);
+                float3 eyeCoral = EnemyEyeCoral(_ArenaNightBlend);
+                colour = lerp(colour, eyeCoral, eye);
+                float3 flash = lerp(float3(255,128,115), float3(255,239,210), lit);
+                colour = lerp(colour, flash, smoothstep(0.0, 0.8, _HitFlash));
                 return OutputColour(colour / 255.0);
             }
             ENDCG

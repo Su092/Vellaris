@@ -1,7 +1,0 @@
-{
-  "provider": "APIMart",
-  "model": "gpt-image-2",
-  "prompt": "Production sprite sheet, exactly 6 SEPARATE very simple HUD pictograms in a centered precise 3 columns x 2 rows equal-cell grid on perfectly solid black #000000 matte. At every cell center place exactly one standalone chunky hand cut pictogram fitting entirely within the central 60 percent of the cell with generous empty space between icons. Row 1 from left: (1) a plump CORAL heart with a small cream plus cut into the heart, (2) a TURQUOISE four-point twinkle with slightly curved asymmetric arms, (3) a squashed horizontal LILAC rhombus ammunition crystal with a single ivory inset facet. Row 2 left to right: (4) a tiny vivid RED berry ink drop with a pointed tip and two tiny dark plum eye cutouts, (5) an ochre YELLOW treasure chest with rounded lid, thin dark horizontal seam and small cream square clasp, (6) a seafoam MINT up-arrow above a short matching pedestal clearly indicating an upgrade platform. All six appear as friendly softly irregular paper cut silhouettes like Baloo 2 Bold numerals, with flat screenprinted color. Each asset one dominant unmodulated flat fill and at most one flat accent. Absolutely no enclosing tiles, no background other than black, no decorative elements or ink splashes, no gloss, no volume, no border, no simulated lighting, no cast shadows, no words, no cell lines, no labels, no checkerboard. Crisp edges, strong legibility when reduced to 20 pixels.",
-  "status": "completed",
-  "task_id": "task_01M8NM84KRMSF203BA0JYZMMBQ"
-}

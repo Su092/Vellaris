@@ -1,5 +1,6 @@
+using S.Core;
+using S.Battle;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace S.UI
@@ -7,33 +8,123 @@ namespace S.UI
     [RequireComponent(typeof(Button))]
     public sealed class StartMenuPlay : MonoBehaviour
     {
-        const string Arena = "Arena_Scene_Map01";
+        const string StartRoom = "StartRoom_Scene_Interior";
+        [SerializeField] Button settingsButton;
+        [SerializeField] Button quitButton;
+        [SerializeField] Sprite panelTrack;
+        [SerializeField] Sprite[] tabIcons;
+        [SerializeField] Material settingArrow;
+        [SerializeField] Sprite[] trialIcons;
         Button play;
+        TrialMenu trials;
+        MenuSettingsPanel panel;
 
-        void Awake() => play = GetComponent<Button>();
+        void Awake()
+        {
+            BattleSession.StartingLoadout = null;
+            play = GetComponent<Button>();
+            trials = new TrialMenu(play, trialIcons, OpenTrials, CloseTrials, SelectTrial);
+        }
 
-        void Start() => play.Select();
+        void OpenTrials()
+        {
+            SetMenuEnabled(false);
+            trials.Open();
+        }
+
+        void CloseTrials()
+        {
+            trials.Close();
+            SetMenuEnabled(true);
+            MenuNavigation.Open(trials.Entry);
+        }
+
+        void SelectTrial(TrialLoadout preset)
+        {
+            if (!trials.IsOpen) return;
+            trials.Close();
+            BeginRun(preset);
+        }
+        void Start() => MenuNavigation.Open(play);
+
+        void LateUpdate()
+        {
+            if (trials.IsOpen && Input.GetKeyDown(KeyCode.Escape))
+                CloseTrials();
+        }
 
         void OnEnable()
         {
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            play.onClick.AddListener(EnterArena);
+            play.onClick.AddListener(EnterStartRoom);
+            settingsButton.onClick.AddListener(OpenSettings);
+            quitButton.onClick.AddListener(Quit);
         }
 
-        void OnDisable() => play.onClick.RemoveListener(EnterArena);
-
-        void EnterArena()
+        void OnDisable()
         {
-            if (!play.interactable) return;
-            play.interactable = false;
+            play.onClick.RemoveListener(EnterStartRoom);
+            settingsButton.onClick.RemoveListener(OpenSettings);
+            quitButton.onClick.RemoveListener(Quit);
+        }
+
+        void OpenSettings()
+        {
+            if (!panel)
+            {
+                var root = new GameObject("Display settings", typeof(RectTransform));
+                root.transform.SetParent(transform.parent, false);
+                panel = root.AddComponent<MenuSettingsPanel>();
+                panel.Build(play, panelTrack, tabIcons, settingArrow, CloseSettings);
+            }
+            SetMenuEnabled(false);
+            panel.Open();
+        }
+
+        void CloseSettings()
+        {
+            panel.gameObject.SetActive(false);
+            SetMenuEnabled(true);
+            MenuNavigation.Open(settingsButton);
+        }
+
+        void SetMenuEnabled(bool value)
+        {
+            play.interactable = settingsButton.interactable = quitButton.interactable = trials.Entry.interactable = value;
+        }
+
+        static void Quit()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        internal static AsyncOperation LoadStartRoom() => SceneLoadingView.Load(StartRoom);
+
+        void EnterStartRoom()
+        {
+            if (play.interactable) BeginRun(null);
+        }
+
+        void BeginRun(TrialLoadout preset)
+        {
+            BattleSession.StartingLoadout = preset;
+            SetMenuEnabled(false);
             try
             {
-                SceneManager.LoadSceneAsync(Arena, LoadSceneMode.Single);
+                var camera = Camera.main;
+                if (camera && camera.TryGetComponent<S.World.StartMenuDayNightCycle>(out var cycle))
+                    cycle.ContinueInStartRoom();
+                LoadStartRoom();
             }
             catch
             {
-                play.interactable = true;
+                BattleSession.StartingLoadout = null;
+                SetMenuEnabled(true);
                 throw;
             }
         }

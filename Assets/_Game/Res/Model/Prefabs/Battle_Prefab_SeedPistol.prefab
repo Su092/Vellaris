@@ -119,5 +119,6 @@ MonoBehaviour:
   muzzle: {fileID: 8707309683523505860}
   fire: {fileID: 7400000, guid: 858f1880397810c4da2de305e19f2af0, type: 2}
   reload: {fileID: 7400000, guid: bb0eb2fe0bebb7c408e0be214153cee0, type: 2}
+  chargeLoop: {fileID: 7400000, guid: 5e0864997b71f5d48ad08cdddc1cd38e, type: 2}
   round: {fileID: 11400000, guid: 00e0c73d549a36a49a8bea743b843ec6, type: 2}
   rotatingPorts: []

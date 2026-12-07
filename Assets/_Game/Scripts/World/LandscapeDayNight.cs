@@ -13,6 +13,8 @@ namespace S.World
         [SerializeField, Min(0f)] float transitionSeconds = 3f;
 
         [SerializeField] Transform obstacleGroup;
+        [SerializeField, Tooltip("Optional automatic clock for scenery outside battle.")]
+        StartMenuDayNightCycle cycle;
         static readonly int NightId = Shader.PropertyToID("_Night");
         static readonly int ArenaNightBlendId = Shader.PropertyToID("_ArenaNightBlend");
         static readonly int ArenaGreenBlendId = Shader.PropertyToID("_ArenaGreenBlend");
@@ -81,6 +83,16 @@ namespace S.World
 
         void Update()
         {
+            if (cycle)
+            {
+                TargetIsNight = cycle.TargetIsNight;
+                if (phase != cycle.Phase)
+                {
+                    phase = cycle.Phase;
+                    ApplyPalette();
+                }
+                return;
+            }
             float target = TargetIsNight ? 1f : 0f;
             float greenTarget = TargetIsGreen ? 1f : 0f;
             if (phase == target && greenPhase == greenTarget) return;

@@ -11,6 +11,8 @@ namespace S.Battle
         const float LocomotionPace = .85f;
         const float KnockbackDeceleration = 28f;
         const float HitInterval = .2f;
+        const float HitFlashDuration = .16f;
+        static readonly int HitFlashId = Shader.PropertyToID("_HitFlash");
         const float LootDropPhase = .8f;
         BattleSession session;
         EnemySpec spec;
@@ -24,15 +26,36 @@ namespace S.Battle
         AnimationClip clip;
         float clipAge, cooldown, speed, damage, reach, radius, strafeLeft;
         SkinnedMeshRenderer body;
+        MaterialPropertyBlock hitProperties;
+        float flashRemaining, nextRecoilTime;
         Vector3 inkSize, obstacleNormal;
         float nextPose, probeLeft;
         float interruptedClipAge, nextHitTime;
         bool dropHeart;
         bool attacking, resolved, dead, splashPending, lootPending;
         Vector3 strafe;
+        internal bool PracticeTarget { get; set; }
         public bool IsBoss { get; private set; }
+        internal int SpawnVersion { get; private set; }
+        int focusHits;
+        internal bool CountFocusHit()
+        {
+            focusHits++;
+            if (focusHits < 8)
+            {
+                session.AmmoArt.Focus(this,focusHits,false);
+                return false;
+            }
+            focusHits = 0;
+            session.AmmoArt.Focus(this,0,true);
+            return true;
+        }
         public float Hp { get; private set; }
         public float MaxHp { get; private set; }
+        internal SkinnedMeshRenderer BodyRenderer => body;
+        internal float BodyRadius => radius;
+        static readonly int StatusInk = Shader.PropertyToID("_StatusInk");
+        Vector4 statusInk;
         public Vector3 Aim => transform.TransformPoint(box.center);
 
         public void Init(BattleSession owner, EnemySpec definition, bool asBoss)
@@ -41,8 +64,20 @@ namespace S.Battle
             using var trace = new BattleFrameTrace.Span(FrameTask.Spawn);
             BattleFrameSimulation.Registered(this);
 #endif
+            PracticeTarget = false;
+            SpawnVersion++;
+            focusHits = 0;
             session = owner; spec = definition; IsBoss = asBoss;
             if (!motor) BuildModel();
+            visual.transform.localScale = Vector3.one * (spec.size * spec.BodyScale(IsBoss));
+            var rest = spec.BodyBounds(IsBoss);
+            box.size = rest.size * BoxScale;
+            box.center = rest.center;
+            radius = Mathf.Max(.2f, Mathf.Min(box.size.x, box.size.z) * .5f);
+            floorOffset = spec.hoverHeight - rest.min.y + .015f;
+            if (spec.elite && !IsBoss) session.Contours.Track(body);
+            if (flashRemaining > 0f) SetHitFlash(0f);
+            nextRecoilTime = 0f;
             desiredVelocity = facing = knockbackVelocity = Vector3.zero;
             motor.isKinematic = false;
             motor.linearVelocity = motor.angularVelocity = Vector3.zero;
@@ -64,6 +99,9 @@ namespace S.Battle
             bool bomber = spec.role == EnemyRole.Bomber;
             MaxHp = owner.Director.SpawnHealth(IsBoss, spec.elite, bomber);
             Hp = MaxHp;
+            burnEnd = plagueEnd = frostEnd = frozenUntil = pullUntil = 0;
+            plagueLayers = frostLayers = 0;
+            SetStatusInk(Vector4.zero);
             damage = (IsBoss ? 22 : spec.elite ? 13 : bomber ? 18 : 8) * (1 + .4f * threat);
             speed = (IsBoss ? 2.8f : bomber ? 3.3f : spec.elite ? 2.4f : 2.75f) * LocomotionPace;
             reach = spec.role == EnemyRole.Ranged ? 15f : bomber ? 2.1f : radius + 1.05f;
@@ -97,12 +135,7 @@ namespace S.Battle
                 spec.restBounds = bounds;
                 Destroy(baked);
             }
-            var rest = spec.restBounds;
             box = gameObject.AddComponent<BoxCollider>();
-            box.size = rest.size * BoxScale;
-            box.center = rest.center;
-            radius = Mathf.Max(.2f, Mathf.Min(box.size.x, box.size.z) * .5f);
-            floorOffset = spec.hoverHeight - rest.min.y + .015f;
             motor = gameObject.AddComponent<Rigidbody>();
             crowdAgent.body = motor;
             crowdAgent.box = box;
@@ -135,6 +168,7 @@ namespace S.Battle
                 velocity = (knockbackVelocity + endVelocity) * (.5f * brakingTime / dt);
                 knockbackVelocity = endVelocity;
             }
+            if (Time.time < pullUntil) velocity += pullVelocity;
             Vector2 target = session.ClampToMap(new Vector2(p.x + velocity.x*dt, p.z + velocity.z*dt), radius);
             motor.linearVelocity = new Vector3((target.x-p.x)/dt, 0, (target.y-p.z)/dt);
             if (facing.sqrMagnitude > .001f)
@@ -143,6 +177,7 @@ namespace S.Battle
 
         void OnDisable()
         {
+            if (session && session.Contours && spec != null && spec.elite && !IsBoss) session.Contours.Untrack(body);
             if (session && session.Crowd) session.Crowd.Remove(crowdAgent);
         }
 
@@ -164,6 +199,8 @@ namespace S.Battle
         }
         void Update()
         {
+            if (flashRemaining > 0f)
+                SetHitFlash(Mathf.Max(0f, flashRemaining - session.EffectDeltaTime));
             if (dead)
             {
                 UpdateDeath();
@@ -189,6 +226,8 @@ namespace S.Battle
                 motor.position = new Vector3(p.x, height, p.z);
             float dt = Time.deltaTime;
             desiredVelocity = Vector3.zero;
+            TickStatus();
+            if (dead || frozenUntil > Time.time) return;
             clipAge += clip == spec.walk ? dt * LocomotionPace : dt;
             if (clip == spec.hit)
             {
@@ -200,7 +239,7 @@ namespace S.Battle
                 }
                 return;
             }
-            if (session.RewardPreview)
+            if (PracticeTarget)
             {
                 SamplePose(Mathf.Repeat(clipAge, clip.length), 1f / 24f);
                 return;
@@ -252,6 +291,92 @@ namespace S.Battle
         {
             facing = dir;
         }
+        float burnEnd, burnNext, burnDamage, plagueEnd, plagueNext, plagueRatio;
+        Part burnSource;
+        System.Collections.Generic.Dictionary<Part,int> plagueSources;
+        float frostEnd, frozenUntil, pullUntil;
+        int frostLayers, plagueLayers;
+        Vector3 pullVelocity;
+
+        internal void PullToward(Vector3 point,float speed)
+        {
+            Vector3 delta = Vector3.ProjectOnPlane(point-motor.position,Vector3.up);
+            pullVelocity = Vector3.ClampMagnitude(delta/Time.fixedDeltaTime,speed);
+            pullUntil = Time.time + Time.fixedDeltaTime;
+        }
+
+        internal void ApplyStatus(S.Core.Shot shot,float damage)
+        {
+            float now = Time.time;
+            if (shot.Burn > 0)
+            {
+                if (now >= burnEnd) burnNext = now+.5f;
+                if (now >= burnEnd) session.ModifierArt.StatusDabs(box.bounds, false, 0);
+                burnSource = shot.SourceFrame;
+                burnDamage = shot.Burn*damage;
+                burnEnd = now+3*shot.Duration;
+            }
+            if (shot.Plague > 0)
+            {
+                plagueSources ??= new System.Collections.Generic.Dictionary<Part,int>();
+                if (now >= plagueEnd)
+                {
+                    plagueLayers = 0;
+                    plagueSources.Clear();
+                    plagueNext = now+1;
+                }
+                plagueSources.TryGetValue(shot.SourceFrame, out int layers);
+                plagueSources[shot.SourceFrame] = layers + 1;
+                plagueLayers++;
+                if (plagueLayers == 1) session.ModifierArt.StatusDabs(box.bounds, true, plagueLayers);
+                plagueRatio = shot.Plague;
+                plagueEnd = now+6*shot.Duration;
+            }
+            if (shot.Freeze > 0)
+            {
+                if (now >= frostEnd) frostLayers = 0;
+                frostEnd = now+5*shot.Duration;
+                if (++frostLayers >= 10)
+                {
+                    frostLayers = 0;
+                    frozenUntil = now+2.5f*shot.Duration;
+                    session.ModifierArt.IceChips(box.bounds);
+                    desiredVelocity = Vector3.zero;
+                    Hit(damage*shot.Freeze,Vector3.zero,shot.SourceFrame);
+                }
+            }
+        }
+
+        void SetStatusInk(Vector4 value)
+        {
+            if (statusInk == value) return;
+            statusInk = value;
+            hitProperties ??= new MaterialPropertyBlock();
+            body.GetPropertyBlock(hitProperties);
+            hitProperties.SetVector(StatusInk, value);
+            body.SetPropertyBlock(hitProperties);
+        }
+
+        void TickStatus()
+        {
+            bool frozen = Time.time < frozenUntil;
+            if (statusInk.w > 0 && !frozen) session.ModifierArt.IceChips(box.bounds);
+            SetStatusInk(new Vector4(Time.time < burnEnd ? 1 : 0,
+                Time.time < plagueEnd ? Mathf.Min(1, .35f+.12f*plagueLayers) : 0,
+                Time.time < frostEnd ? frostLayers / 10f : 0, frozen ? 1 : 0));
+            while (!dead && burnEnd > 0 && burnNext <= burnEnd && Time.time >= burnNext)
+            {
+                burnNext += .5f;
+                session.ModifierArt.StatusDabs(box.bounds, false, 0);
+                Hit(burnDamage,Vector3.zero,burnSource);
+            }
+            while (!dead && plagueEnd > 0 && plagueNext <= plagueEnd && Time.time >= plagueNext)
+            {
+                plagueNext++;
+                session.ModifierArt.StatusDabs(box.bounds, true, plagueLayers);
+                Hit(MaxHp*plagueRatio*plagueLayers,Vector3.zero,plagueTick:true);
+            }
+        }
         float slowUntil;
         internal void SlowFor(float seconds) => slowUntil = Mathf.Max(slowUntil, Time.time + seconds);
 
@@ -295,13 +420,44 @@ namespace S.Battle
             }
             else if (clear && distance <= reach + .3f) session.DamagePlayer(damage);
         }
-        public bool Hit(float amount)
+        void SetHitFlash(float remaining)
+        {
+            flashRemaining = remaining;
+            hitProperties ??= new MaterialPropertyBlock();
+            body.GetPropertyBlock(hitProperties);
+            hitProperties.SetFloat(HitFlashId, remaining / HitFlashDuration);
+            body.SetPropertyBlock(hitProperties);
+        }
+
+        public bool Hit(float amount) => Hit(amount, Vector3.zero);
+
+        internal bool Hit(float amount, Vector3 impactDirection, Part sourceFrame = default, bool plagueTick = false)
         {
             if (dead || !session.Playing || amount <= 0f) return false;
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new BattleFrameTrace.Span(FrameTask.Hit);
 #endif
-            Hp = Mathf.Max(0,Hp-amount);
+            if (!PracticeTarget)
+            {
+                float before = Hp;
+                Hp = Mathf.Max(0,Hp-amount);
+                double lost = before - Hp;
+                if (plagueTick)
+                    foreach (var source in plagueSources)
+                        session.RecordDamage(source.Key,lost * source.Value / plagueLayers);
+                else
+                    session.RecordDamage(sourceFrame,lost);
+            }
+            SetHitFlash(HitFlashDuration);
+            impactDirection.y = 0f;
+            if (Hp > 0f && impactDirection.sqrMagnitude > .0001f && Time.time >= nextRecoilTime)
+            {
+                float distance = IsBoss ? .32f : spec.elite ? .65f : 1.15f;
+                // Preserve stronger impulses from station shockwaves.
+                if (knockbackVelocity.sqrMagnitude < 2f * KnockbackDeceleration * distance)
+                    PushOutward(impactDirection.normalized, distance);
+                nextRecoilTime = Time.time + .30f;
+            }
             if (Hp == 0) Die(true);
             else if (amount > 0f && spec.hit && clip != spec.hit && Time.time >= nextHitTime)
             {
@@ -314,6 +470,7 @@ namespace S.Battle
         }
         void Die(bool playerKill)
         {
+            SetStatusInk(Vector4.zero);
             if (dead) return;
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new BattleFrameTrace.Span(FrameTask.Death);

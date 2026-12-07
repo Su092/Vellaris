@@ -2,6 +2,9 @@ Shader "S/Arena/Start Menu Landscape"
 {
     Properties
     {
+        [HideInInspector] _SrcBlend ("Source blend", Float) = 1
+        [HideInInspector] _DstBlend ("Destination blend", Float) = 0
+        [HideInInspector] _ZWrite ("Depth write", Float) = 1
         _Color ("Tint", Color) = (1,1,1,1)
         _Tree ("Canopy shading", Range(0,1)) = 0
         _NightShade ("Night shadow", Color) = (0.38,0.11,0.43,1)
@@ -14,6 +17,8 @@ Shader "S/Arena/Start Menu Landscape"
     {
         Tags { "RenderType"="Opaque" }
         Cull Off
+        Blend [_SrcBlend] [_DstBlend]
+        ZWrite [_ZWrite]
         Pass
         {
             CGPROGRAM

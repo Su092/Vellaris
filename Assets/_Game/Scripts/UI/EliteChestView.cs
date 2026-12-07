@@ -1,0 +1,166 @@
+using System;
+using S.Core;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace S.Battle.UI
+{
+    public sealed class EliteChestView : MonoBehaviour
+    {
+        static readonly Color Ink = BattleItemChoiceView.PlumInk;
+        static readonly Color Cream = new Color32(255, 245, 220, 255);
+        static readonly Color Mint = new Color32(190, 231, 207, 255);
+        static readonly Color Muted = new Color32(118, 82, 98, 255);
+        Font font;
+        BattleItemChoiceView library;
+        RectTransform layout;
+        Part[] lastOffers;
+        bool lastReplacing;
+
+
+        internal static EliteChestView Create(Transform parent, Font font, BattleItemChoiceView library)
+        {
+            var root = new GameObject("Elite chest", typeof(RectTransform), typeof(Image), typeof(EliteChestView));
+            var rect = (RectTransform)root.transform;
+            rect.gameObject.layer = parent.gameObject.layer;
+            rect.SetParent(parent, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            root.GetComponent<Image>().color = Color.clear;
+            var view = root.GetComponent<EliteChestView>();
+            view.font = font;
+            view.library = library;
+            return view;
+        }
+
+        void LateUpdate()
+        {
+            if (!layout) return;
+            var area = ((RectTransform)transform).rect.size;
+            layout.localScale = Vector3.one * Mathf.Min(area.x / layout.sizeDelta.x, area.y / layout.sizeDelta.y);
+        }
+
+        void OnDisable() => lastOffers = null;
+
+        internal void Show(BattleSession game, BattleHeldWeapon[] catalog)
+        {
+            gameObject.SetActive(true);
+            if (lastOffers == game.Offers && lastReplacing == game.ReplacingGun) return;
+            lastOffers = game.Offers;
+            lastReplacing = game.ReplacingGun;
+            if (layout) { layout.gameObject.SetActive(false); Destroy(layout.gameObject); }
+            if (!game.ReplacingGun)
+            {
+                layout = Node(transform, "Reward layout", 0, 0, 1920, 1080);
+                var choices = Instantiate(library, layout, false);
+                choices.ShowChest(game);
+            }
+            else
+            {
+                S.UI.MenuNavigation.Open();
+                layout = Node(transform, "Replacement layout", 0, 0, 1600, 900);
+                Label(layout, "替换武器", -495, 305, 470, 90, 62, Cream);
+                WeaponCard(game, game.ChestGun, -480, true);
+                int index = 0;
+                foreach (var gun in catalog)
+                    if (game.CanSelectWeapon(gun)) WeaponCard(game, gun, 20 + 453 * index++, false);
+                ActionButton(layout, "返回宝箱", 0, -325, 245, game.CancelReplacement);
+            }
+            LateUpdate();
+        }
+
+        void WeaponCard(BattleSession game, BattleHeldWeapon weapon, int x, bool incoming)
+        {
+            var card = CardAt(x, 1f);
+            BindWeapon(card, weapon, "");
+            card.descText.rectTransform.anchoredPosition += Vector2.up * 36f;
+            card.button.enabled = false;
+            if (incoming)
+            {
+                card.cardBase.color = Mint;
+                return;
+            }
+            int overflow = RunState.Overflow(game.RackFor(weapon), game.ChestGun.Round.CorePart);
+            int free = game.Run.FreeBagSlots - game.SelectedParts;
+            bool room = overflow <= free;
+            ActionButton(card.root.transform, room ? "替换" : $"背包还缺 {overflow - free} 格",
+                0, -196, 220, () => game.ReplaceGun(weapon), room);
+        }
+
+        BattleItemChoiceView.CardSlot CardAt(float x, float scale)
+        {
+            var card = library.CloneCard(layout);
+            var rect = (RectTransform)card.root.transform;
+            rect.anchoredPosition = new Vector2(x, -10);
+            rect.localScale = Vector3.one * scale;
+            rect.localRotation = Quaternion.identity;
+            return card;
+        }
+
+        internal static void BindWeapon(BattleItemChoiceView.CardSlot card, BattleHeldWeapon weapon, string tag)
+        {
+            card.nameText.text = BattlePauseView.WeaponName(weapon.Round.pattern);
+            card.tagText.text = tag;
+            card.descText.text = PartDetailView.GunDescription(weapon.Round.CorePart);
+            card.descText.alignment = TextAnchor.UpperCenter;
+            card.iconFrame.enabled = false;
+            card.iconImage.enabled = false;
+            card.levelText.enabled = false;
+            foreach (var mark in card.rarityMarks) mark.gameObject.SetActive(false);
+            foreach (var dot in card.scopeDots) dot.gameObject.SetActive(false);
+            Model(card.root.transform, weapon, 0, 138, 254, 143);
+        }
+
+        static void Model(Transform parent, BattleHeldWeapon weapon, float x, float y, float w, float h)
+        {
+            var mount = Node(parent, "Weapon preview", x, y, w, h);
+            var preview = mount.gameObject.AddComponent<StationWeaponPreview>();
+            preview.picture = Node(mount, "Model", 0, 0, w, h).gameObject.AddComponent<RawImage>();
+            preview.picture.raycastTarget = false;
+            preview.Show(weapon);
+        }
+
+        void ActionButton(Transform parent, string caption, float x, float y, float width, Action action, bool enabled = true)
+        {
+            bool footer = parent == layout;
+            var face = Fill(parent, caption, x, y, width, 52, footer ? Cream : enabled ? Ink : Muted);
+            var button = face.gameObject.AddComponent<Button>();
+            button.targetGraphic = face;
+            button.interactable = enabled;
+            button.onClick.AddListener(() => action());
+            Label(face.transform, caption, 0, 0, width - 8, 48, 24, footer ? Ink : Cream);
+        }
+
+        void Label(Transform parent, string caption, float x, float y, float w, float h, int size, Color color)
+        {
+            var label = Node(parent, "Caption", x, y, w, h).gameObject.AddComponent<Text>();
+            label.font = font;
+            label.fontSize = size;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = size - 5;
+            label.resizeTextMaxSize = size;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.raycastTarget = false;
+            label.color = color;
+            label.text = caption;
+        }
+
+        static Image Fill(Transform parent, string name, float x, float y, float w, float h, Color color)
+        {
+            var image = Node(parent, name, x, y, w, h).gameObject.AddComponent<Image>();
+            image.color = color;
+            return image;
+        }
+
+        static RectTransform Node(Transform parent, string name, float x, float y, float w, float h)
+        {
+            var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+            rect.gameObject.layer = parent.gameObject.layer;
+            rect.SetParent(parent, false);
+            rect.anchoredPosition = new Vector2(x, y);
+            rect.sizeDelta = new Vector2(w, h);
+            return rect;
+        }
+    }
+}

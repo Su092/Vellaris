@@ -393,7 +393,6 @@ MonoBehaviour:
   idle: {fileID: 7400000, guid: 5675e3f381e9a0d4180e38ac5b3a00e2, type: 2}
   run: {fileID: 7400000, guid: a96c60553a967f24ea3687d62813724a, type: 2}
   defaultWeapon: {fileID: 8676316713657851108, guid: 93333366d0235654ebdb7410bbdf63d4, type: 3}
-  additionalWeapons: []
   rightHandGrip: {x: 0.03, y: 0.13, z: 0.03}
   firstPersonHands: {fileID: 4300000, guid: 91b8ad10eff4d1844885b2cd9af33539, type: 2}
   handsOffset: {x: -0.08, y: -0.806, z: 0.418}
@@ -651,7 +650,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::S.Battle.BattleSession
   waves:
     startCount: 2
-    endCount: 9
+    endCount: 7
     startCap: 14
     endCap: 72
     startInterval: 2.4
@@ -660,11 +659,12 @@ MonoBehaviour:
     firstElite: 240
     eliteInterval: 90
     bossAt: 480
-    nearRadius: 12
+    nearRadius: 20
     farRadius: 21
   pickupRadius: 1.65
   worldRewards:
     stationPrefab: {fileID: 7459924130398809410, guid: 453b3f6dc6eab0d4184054b0a431e114, type: 3}
+    shopPrefab: {fileID: 2789543891017757396, guid: 0fdc772169ec2014ca33c6c9f59f94ae, type: 3}
     chestPrefab: {fileID: 6465963723426641266, guid: 4640c3c4f3c48c34fa13efc69620ed8c, type: 3}
     stationGuideMaterial: {fileID: 2100000, guid: 610a8c11d6b646be90b9a25af83ba5d0, type: 2}
     chestExperience: 120

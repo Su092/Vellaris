@@ -10,7 +10,13 @@ namespace S.Battle
         bool hornEcho;
         MaterialPropertyBlock echoProperties;
         MaterialPropertyBlock haloProperties;
+        MaterialPropertyBlock magneticFlash;
+        static readonly int ImpactTint = Shader.PropertyToID("_ImpactTint");
+        static readonly int RingInk = Shader.PropertyToID("_RingInk");
+        static readonly int CoreInk = Shader.PropertyToID("_CoreInk");
         BattleEnemy receiver;
+        int receiverGeneration;
+        Transform contactAnchor;
         Vector3 localPoint;
         Quaternion localRotation;
         static readonly int Phase = Shader.PropertyToID("_Phase");
@@ -34,8 +40,9 @@ namespace S.Battle
                 fx => fx.gameObject.SetActive(false), fx => Destroy(fx.gameObject));
         }
 
-        internal void Play(BattleSession owner, InstrumentRound round, Vector3 point, Vector3 normal, float scale, BattleEnemy follow = null)
+        internal void Play(BattleSession owner, InstrumentRound round, Vector3 point, Vector3 normal, float scale, BattleEnemy follow = null, Transform magneticBone = null)
         {
+            bool magnetic = magneticBone;
             session = owner;
             elapsed = 0;
             mesh.sharedMesh = round.impact;
@@ -48,7 +55,12 @@ namespace S.Battle
                 if (echoProperties == null) echoProperties = new MaterialPropertyBlock();
                 echoProperties.SetFloat(Phase, 0f);
             }
-            flashRenderer.SetPropertyBlock(hornEcho ? echoProperties : null);
+            if (magnetic && magneticFlash == null)
+            {
+                magneticFlash = new MaterialPropertyBlock();
+                magneticFlash.SetVector(ImpactTint,new Vector4(1f,.72f,.67f,1f));
+            }
+            flashRenderer.SetPropertyBlock(magnetic ? magneticFlash : hornEcho ? echoProperties : null);
             var focus = round as FocusRound;
             bool resonance = focus && focus.impactHaloMaterial;
             if (resonance)
@@ -65,6 +77,12 @@ namespace S.Battle
                     haloProperties = new MaterialPropertyBlock();
                 }
                 halo.sharedMaterial = focus.impactHaloMaterial;
+                haloProperties.Clear();
+                if (magnetic)
+                {
+                    haloProperties.SetVector(RingInk,new Vector4(.45f,.22f,.47f,1f));
+                    haloProperties.SetVector(CoreInk,new Vector4(1f,.67f,.46f,1f));
+                }
                 haloProperties.SetFloat(Phase, 0f);
                 halo.SetPropertyBlock(haloProperties);
             }
@@ -75,8 +93,10 @@ namespace S.Battle
             receiver = (resonance || hornEcho) && follow && follow.Hp > 0f ? follow : null;
             if (receiver)
             {
-                localPoint = receiver.transform.InverseTransformPoint(transform.position);
-                localRotation = Quaternion.Inverse(receiver.transform.rotation) * transform.rotation;
+                receiverGeneration = receiver.SpawnVersion;
+                contactAnchor = magnetic ? magneticBone : receiver.transform;
+                localPoint = contactAnchor.InverseTransformPoint(transform.position);
+                localRotation = Quaternion.Inverse(contactAnchor.rotation) * transform.rotation;
             }
             transform.localScale = Vector3.one * extent;
             mesh.transform.localScale = Vector3.one * (hornEcho ? 1f : .12f);
@@ -87,8 +107,8 @@ namespace S.Battle
             if (!session) { Destroy(gameObject); return; }
             if (receiver)
             {
-                if (receiver.gameObject.activeInHierarchy && receiver.Hp > 0f)
-                    transform.SetPositionAndRotation(receiver.transform.TransformPoint(localPoint), receiver.transform.rotation * localRotation);
+                if (receiver.gameObject.activeInHierarchy && receiver.SpawnVersion == receiverGeneration && receiver.Hp > 0f)
+                    transform.SetPositionAndRotation(contactAnchor.TransformPoint(localPoint), contactAnchor.rotation * localRotation);
                 else receiver = null;
             }
             elapsed += session.EffectDeltaTime;

@@ -1,0 +1,494 @@
+using System;
+using System.Collections;
+using System.Linq;
+using System.Reflection;
+using S.Battle;
+using S.Battle.UI;
+using UnityEngine.EventSystems;
+using S.Core;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+// Executes the arena's firing and reward entry points without generating platform mouse events.
+public static class WeaponCyclePlayCheck
+{
+    const string Armed = "WeaponCyclePlayCheck.Running";
+    static IEnumerator exercise;
+    static double deadline;
+    static BattleSession game;
+    const BindingFlags Methods = BindingFlags.Instance | BindingFlags.NonPublic;
+    public static void Run()
+    {
+        if (!Application.isBatchMode) throw new InvalidOperationException("Use the WeaponCycle test suite");
+        EditorSceneManager.OpenScene("Assets/_Game/Res/Scene/Arena/Arena_Scene_Map01.unity");
+        SessionState.SetBool(Armed,true);
+        EditorApplication.EnterPlaymode();
+    }
+    [InitializeOnLoadMethod] static void Register() => EditorApplication.update += Tick;
+    static void Tick()
+    {
+        if (!SessionState.GetBool(Armed,false) || !Application.isPlaying) return;
+        try
+        {
+            if (exercise == null) { deadline = EditorApplication.timeSinceStartup+75; exercise=Exercise(); }
+            Check(EditorApplication.timeSinceStartup<deadline,"scene timed out");
+            if (exercise.MoveNext()) return;
+            Debug.Log("WEAPON CYCLE PLAY PASS");
+            SessionState.SetBool(Armed,false);
+            EditorApplication.Exit(0);
+        }
+        catch(Exception e)
+        {
+            Debug.LogException(e);
+            SessionState.SetBool(Armed,false);
+            EditorApplication.Exit(1);
+        }
+    }
+    static void Check(bool ok,string message)
+    {
+        if (!ok) throw new InvalidOperationException(message);
+    }
+    static object Call(string name,params object[] args)
+        => typeof(BattleSession).GetMethod(name,Methods).Invoke(game,args);
+    static bool MeshIs(string objectName,string meshName)
+    {
+        var obj=GameObject.Find(objectName);
+        return obj && obj.TryGetComponent(out MeshFilter filter) && filter.sharedMesh && filter.sharedMesh.name==meshName;
+    }
+    static bool FlightIs(string meshName) => Object.FindObjectsByType<BattleProjectile>(FindObjectsSortMode.None)
+        .Any(p=>p.TryGetComponent(out MeshFilter filter) && filter.sharedMesh && filter.sharedMesh.name==meshName);
+    static bool FocusImpactAt(Vector3 point,float distance,bool magnetic)
+    {
+        var properties=new MaterialPropertyBlock();
+        foreach (var impact in Object.FindObjectsByType<InstrumentImpact>(FindObjectsSortMode.None))
+        {
+            if (Vector3.Distance(impact.transform.position,point)>distance) continue;
+            var halo=impact.transform.Find("Resonance rings");
+            if (!halo || !halo.GetComponent<MeshRenderer>().enabled) continue;
+            var flash=impact.transform.Find("Impact mesh");
+            if (flash.GetComponent<MeshFilter>().sharedMesh.name!="Battle_Model_FocusSpark") continue;
+            halo.GetComponent<MeshRenderer>().GetPropertyBlock(properties);
+            bool ringTint=properties.GetVector("_RingInk").w>0;
+            flash.GetComponent<MeshRenderer>().GetPropertyBlock(properties);
+            bool sparkTint=properties.GetVector("_ImpactTint").w>0;
+            if (ringTint==magnetic && sparkTint==magnetic) return true;
+        }
+        return false;
+    }
+    static void Fire(Vector3 point) { game.Gun.Tick(1); Call("TryFireWeapon",point); }
+    static void Equip(params Part[] items)
+    {
+        Array.Clear(game.Run.Equipment,0,game.Run.Equipment.Length);
+        for (int i=0;i<items.Length;i++) game.Run.Equipment[i]=new ChainItem(items[i]);
+        game.Gun.Refresh();
+    }
+    static IEnumerator VerifyStationFeedback()
+    {
+        var station = Object.FindAnyObjectByType<UpgradeStationView>();
+        var slot = station.bag[0].target;
+        var item = game.Run.Bag[0];
+        Check(item != null, "Discard fixture needs a bag item");
+        var dock = (RectTransform)station.discard.transform;
+        var pointer = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
+        void Hover(RectTransform rect)
+        {
+            pointer.position = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center));
+            pointer.pointerCurrentRaycast = new RaycastResult { gameObject = rect.gameObject };
+            slot.OnDrag(pointer);
+        }
+
+        var equipped = station.equipment[0].target;
+        slot.OnPointerEnter(pointer);
+        var ink = station.detail.GetComponent<CanvasGroup>();
+        Check(ink && ink.alpha == 0, "Detail must wait for first hover");
+        while (ink.alpha < 1) yield return null;
+        slot.OnPointerExit(pointer);
+        equipped.OnPointerEnter(pointer);
+        Check(ink.alpha == 1 && station.detail.title.text == Parts.Name(game.Run.Equipment[0].Kind),
+            "Changing slots should update the visible detail");
+        equipped.OnPointerExit(pointer);
+
+        var savedBag = (ChainItem[])game.Run.Bag.Clone();
+        for (int i = 0; i < savedBag.Length; i++) game.Run.Bag[i] = item;
+        equipped.OnPointerClick(pointer);
+        var outline = station.layout.Find("Full slots outline").GetComponent<UnityEngine.UI.Graphic>();
+        Check(outline.enabled && game.Run.Bag.All(value => value == item), "Full bag needs feedback");
+        while (outline.enabled) yield return null;
+        Array.Copy(savedBag, game.Run.Bag, savedBag.Length);
+
+        slot.OnBeginDrag(pointer);
+        Hover(dock);
+        slot.OnEndDrag(pointer);
+        Check(game.Run.Bag[0] == item, "Early release discarded an item");
+
+        slot.OnBeginDrag(pointer);
+        Hover(dock);
+        double deadline = Time.unscaledTimeAsDouble + 1.55;
+        while (Time.unscaledTimeAsDouble < deadline) yield return null;
+        Check(game.Run.Bag[0] == item, "Holding alone discarded an item");
+        Hover(station.bag[0].root);
+        Hover(dock);
+        slot.OnEndDrag(pointer);
+        Check(game.Run.Bag[0] == item, "Re-entering did not reset the discard timer");
+
+        slot.OnBeginDrag(pointer);
+        Hover(dock);
+        deadline = Time.unscaledTimeAsDouble + 1.55;
+        while (Time.unscaledTimeAsDouble < deadline) yield return null;
+        slot.OnEndDrag(pointer);
+        Check(game.Run.Bag[0] == null, "Completed hold and release did not discard");
+    }
+
+    static IEnumerator Exercise()
+    {
+        Time.captureDeltaTime=1f/60f;
+        while (!(game = Object.FindAnyObjectByType<BattleSession>())) yield return null;
+        yield return null;
+        game.enabled=false;
+        game.pickupRadius=0;
+        Check(game.Run.Equipment[0].Kind==Part.DewCore && game.Gun.Ammo==50,"opening loadout");
+        game.Collect(game.Run.Need);
+        Check(game.Screen==ScreenState.Upgrade,"XP opens reward");
+        var offered=game.Offers[0];
+        game.Choose(0);
+        Check(game.Playing && game.Run.Bag[0].Kind==offered,"reward stored");
+        int bagStart = game.Run.Equipment.Length;
+        Check(!(bool)Call("MovePart",bagStart,1),"assembly requires station");
+        var world = typeof(BattleSession).GetField("worldRewards",Methods).GetValue(game);
+        var stationPrefab = (Animator)world.GetType().GetField("stationPrefab",Methods).GetValue(world);
+        var station = Object.Instantiate(stationPrefab,game.transform.position+Vector3.up*.1f,Quaternion.identity);
+        world.GetType().GetMethod("RegisterStation",Methods).Invoke(world,new object[]{station});
+        world.GetType().GetMethod("Tick",Methods).Invoke(world,new object[]{0f,true});
+        Check(game.Screen==ScreenState.Bag && game.Offers==null,"station opens assembly");
+        var stationFeedback = VerifyStationFeedback();
+        while (stationFeedback.MoveNext()) yield return null;
+        game.Run.StoreReward(offered);
+        Check((bool)Call("MovePart",bagStart,1),"equip reward");
+        game.Run.StoreReward(offered);
+        Check((bool)Call("MovePart",bagStart,1) && game.Run.Equipment[1].Level==2,"merge reward");
+        var stationView = Object.FindAnyObjectByType<UpgradeStationView>();
+        typeof(UpgradeStationView).GetMethod("Refresh", Methods).Invoke(stationView,null);
+        var mergedSlot = stationView.equipment[1].target;
+        var pointer = new PointerEventData(EventSystem.current);
+        mergedSlot.OnPointerEnter(pointer);
+        var expected = BattleItemChoiceView.GetInfo(offered, 2).Description;
+        Check(stationView.detail.tier.text == "II" && stationView.detail.description.text.EndsWith(expected) &&
+            expected != BattleItemChoiceView.GetInfo(offered).Description, "merged slot shows level II effect values");
+        mergedSlot.OnPointerExit(pointer);
+        Check((bool)Call("MovePart",1,bagStart) && (bool)Call("MovePart",0,11),"last slot usable at station");
+        game.Resume();
+        float waveEnd=Time.time+1.6f;
+        while(Time.time<waveEnd) yield return null;
+        var sky=game.transform.position+Vector3.up*30;
+        Fire(sky);
+        Check(game.Gun.Ammo==49 && game.Gun.LastFiredSlot==11,"assembled gun fires from last slot");
+        yield return null;
+        var hud=Object.FindAnyObjectByType<S.Battle.UI.BattleHudView>();
+        var highlights=(UnityEngine.UI.Image[])hud.GetType().GetField("slotSelection",Methods).GetValue(hud);
+        Check(highlights[2].enabled && !highlights[0].enabled,"HUD shows fired slot on last page");
+
+        var front=game.transform.forward;
+        var point=(Vector3)Call("GroundBelow",game.transform.position+front*6);
+        var target=(BattleEnemy)Call("SpawnAt",game.roster[0],false,point);
+        typeof(BattleEnemy).GetField("speed",Methods).SetValue(target,0f);
+        Physics.SyncTransforms();
+        Equip(Part.Magnet);
+        float before=target.Hp;
+        Fire(target.Aim);
+        Check(FlightIs("MagnetPositiveProjectile"),"positive pole uses imported projectile");
+        float end=Time.time+.35f;
+        while(Time.time<end) yield return null;
+        Fire(target.Aim);
+        Check(FlightIs("MagnetNegativeProjectile"),"negative pole uses imported projectile");
+        end=Time.time+1f;
+        float joinedAt=-1,formedAt=-1,landedAt=-1,peakY=0,lastY=0;
+        Vector3 lastOrb=Vector3.zero;
+        bool fell=false,damageAtLanding=false;
+        float hpAtMerge=0;
+        while(Time.time<end)
+        {
+            var plus=GameObject.Find("正极");
+            var minus=GameObject.Find("负极");
+            if (plus && minus && joinedAt<0)
+            {
+                joinedAt=Time.time;
+                hpAtMerge=target.Hp;
+            }
+            var orb=GameObject.Find("共鸣闪电球");
+            if (orb)
+            {
+                Check(!plus && !minus && MeshIs("共鸣闪电球","MagnetLightningOrb"),"paired glyphs replaced by one lightning orb");
+                lastOrb=orb.transform.position;
+                lastY=lastOrb.y-target.transform.position.y;
+                if (formedAt<0) { formedAt=Time.time; peakY=lastY; }
+                fell |= peakY-lastY>.19f;
+            }
+            else if (formedAt>=0 && landedAt<0 && FocusImpactAt(lastOrb,.57f,true))
+            {
+                landedAt=Time.time;
+                damageAtLanding=target.Hp<hpAtMerge;
+            }
+            yield return null;
+        }
+        Check(joinedAt>=0 && formedAt>joinedAt && formedAt-joinedAt<.17f && fell && landedAt>formedAt &&
+            landedAt-joinedAt<.29f && damageAtLanding,"fast merge, lightning ball descent and contact damage");
+        Check(!GameObject.Find("正极") && !GameObject.Find("负极"),"resonated glyphs retire after impact");
+        Check(target.Hp<=before-19.7f,"two magnetic hits and dual-pole damage: "+(before-target.Hp));
+        float magnetEnd=Time.time+4.1f;
+        while(Time.time<magnetEnd) yield return null;
+        before=target.Hp;
+        Equip(Part.Gravity);
+        int ammo=game.Gun.Ammo;
+        Fire(target.Aim);
+        Check(FlightIs("GravityProjectile"),"gravity uses imported projectile");
+        end=Time.time+.45f;
+        while(Time.time<end) yield return null;
+        Check(game.Gun.Ammo==ammo-6 && target.Hp==before && GameObject.Find("引力弹黑洞"),"gravity contact and fee");
+
+        var particles=GameObject.Find("引力场粒子").GetComponent<ParticleSystem>();
+        Check(MeshIs("引力弹黑洞","GravityWellCore") && particles.particleCount>0,"gravity well core and attraction particles");
+        Check(Vector3.Dot(particles.transform.up,Vector3.up)>.9999f &&
+            Vector3.Dot(GameObject.Find("引力弹黑洞").transform.up,Vector3.up)>.9999f,"horizontal gravity field and core");
+        int restingCount=particles.particleCount;
+        end=Time.time+1f;
+        bool gravityPulse=false;
+        while(Time.time<end)
+        {
+            gravityPulse |= particles.particleCount>restingCount;
+            yield return null;
+        }
+        Check(gravityPulse && Mathf.Abs(before-target.Hp-18*.55f*.3f)<.001f,"gravity pulse coincides with first damage tick");
+        Equip(Part.ChargeLaser);
+        game.Gun.Tick(1);
+        ammo=game.Gun.Ammo;
+        game.Gun.Trigger(true,true,0,out _);
+        game.Gun.Trigger(false,true,2f,out _);
+        Check(game.Gun.LaserChargeProgress==1f,"full charge value exposed to presentation");
+        var ammoArt=typeof(BattleSession).GetProperty("AmmoArt",Methods).GetValue(game);
+        var muzzle=(Vector3)typeof(BattleSession).GetProperty("MuzzlePosition",Methods).GetValue(game);
+        var laserDirection=(target.Aim-muzzle).normalized;
+        ammoArt.GetType().GetMethod("UpdateCharge",Methods).Invoke(ammoArt,new object[]{game.Gun.LaserChargeProgress,muzzle,laserDirection});
+        Check(MeshIs("蓄力枪口","LaserMuzzleCharge"),"charging uses muzzle model");
+        ammoArt.GetType().GetMethod("UpdateCharge",Methods).Invoke(ammoArt,new object[]{0f,muzzle,laserDirection});
+        Check(game.Gun.Trigger(false,false,0,out var laser) && game.Gun.Ammo==ammo,"full native charge");
+        var wall=GameObject.CreatePrimitive(PrimitiveType.Cube);
+        wall.transform.position=target.Aim+laserDirection*3.5f;
+        wall.transform.localScale=Vector3.one*.9f;
+        Physics.SyncTransforms();
+        Call("FireGroup",laser,(Vector3?)target.Aim);
+        end=Time.time+3.65f;
+        bool actorFlash=false, wallEnd=false;
+        while(Time.time<end)
+        {
+            actorFlash |= MeshIs("LaserActorContact FX","LaserActorContact");
+            wallEnd |= MeshIs("激光墙面终点","LaserSurfaceEnd");
+            yield return null;
+        }
+        Object.Destroy(wall);
+        Check(!game.Gun.Channeling && game.Gun.Ammo==ammo-35,"35 paid laser ticks");
+        Check(actorFlash && wallEnd,"laser shows distinct actor and wall effects");
+
+        game.Gun.StartReload();
+        game.Gun.Tick(game.Gun.ReloadDuration);
+        Equip(Part.Palu);
+        ammo=game.Gun.Ammo;
+        var landing=(Vector3)Call("GroundBelow",game.transform.position+front*4);
+        for(int i=0;i<4;i++) Fire(landing);
+        Check(FlightIs("PaluThrowOrb"),"Palu uses imported throwing orb");
+        end=Time.time+1.3f;
+        bool hatch=false;
+        while(Time.time<end)
+        {
+            hatch |= MeshIs("PaluHatchUpper FX","PaluHatchUpper");
+            yield return null;
+        }
+        Check(hatch && MeshIs("帕鲁","PaluAlly"),"Palu spawns with hatch and ally meshes");
+        var allies=Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None).Where(r=>r.name=="帕鲁").ToArray();
+        Check(game.Gun.Ammo==ammo-20 && allies.Length==3,"paid throws and summon cap: "+allies.Length);
+        var near=(BattleEnemy)Call("SpawnAt",game.roster[0],false,landing+front*2);
+        before=near.Hp;
+        end=Time.time+1.6f;
+        while(Time.time<end) yield return null;
+        Check(near.Hp<before && game.Gun.Ammo==ammo-20,"friendly autonomous shots");
+        end=Time.time+5;
+        while(Time.time<end) yield return null;
+        Check(!GameObject.Find("帕鲁"),"allies expire");
+        Equip(Part.DewCore,Part.DewCore,Part.ImpactRelay,Part.ChargeLaser);
+        ammo=game.Gun.Ammo;
+        Fire(landing);
+        end=Time.time+.2f;
+        while(Time.time<end) yield return null;
+        Check(Object.FindObjectsByType<LineRenderer>(FindObjectsSortMode.None).Any(line=>line.name=="蓄力激光"),"impact produced free laser");
+        end=Time.time+.65f;
+        while(Time.time<end) yield return null;
+        Check(game.Gun.Ammo==ammo-1 && !game.Gun.Channeling,"free relay ticks");
+        Fire(landing);
+        end=Time.time+.65f;
+        while(Time.time<end) yield return null;
+        Check(game.Gun.Ammo==ammo-6,"ordinary right laser pays five ticks");
+        game.Gun.StartReload();
+        game.Gun.Tick(game.Gun.ReloadDuration);
+        Check(game.Gun.Ammo==game.Gun.Capacity,"reload completes loop");
+
+        foreach (var old in Object.FindObjectsByType<BattleEnemy>(FindObjectsSortMode.None))
+            if (old.Hp>0) old.Hit(old.MaxHp);
+        // Exercise each native projectile/beam path using the same gun and fresh stationary targets.
+        foreach (var kind in new[]{Part.DewCore,Part.FocusCore,Part.SeedCore,Part.GrenadeCore,Part.HornCore})
+        {
+            var foe=(BattleEnemy)Call("SpawnAt",game.roster[0],false,point);
+            typeof(BattleEnemy).GetField("speed",Methods).SetValue(foe,0f);
+            Physics.SyncTransforms();
+            Equip(kind);
+            if (kind==Part.FocusCore) typeof(BattleEnemy).GetProperty("Hp").SetValue(foe,300f);
+            before=foe.Hp;
+            var aim=kind==Part.GrenadeCore ? point+game.transform.right*1.2f : foe.Aim;
+            Fire(aim);
+            end=Time.time+2;
+            while(foe.Hp==before && Time.time<end) yield return null;
+            float coefficient=kind switch { Part.FocusCore=>.3f, Part.SeedCore=>.8f,
+                Part.GrenadeCore=>.85f, Part.HornCore=>.7f, _=>1f };
+            Check(Mathf.Abs(before-foe.Hp-18*coefficient)<.01f,"native impact "+kind+" damage "+(before-foe.Hp));
+            if (kind==Part.FocusCore)
+            {
+                Check(FocusImpactAt(foe.Aim,foe.GetComponent<BoxCollider>().bounds.extents.magnitude+.2f,false),
+                    "ordinary focus uses its original spark and ring colour after magnetic impacts");
+                for(int i=1;i<8;i++) { Fire(aim); yield return null; }
+                Check(Mathf.Abs(before-foe.Hp-18*(8*.3f+3))<.001f,"focus eighth hit");
+                var mark=GameObject.Find("Focus progress sprite");
+                Check(mark && mark.TryGetComponent(out UnityEngine.UI.RawImage ring) && ring.texture &&
+                    ring.texture.name=="Battle_UI_FocusProgress","focus progress rendered from the 2D atlas");
+            }
+            foe.Hit(foe.Hp);
+        }
+        Equip(Part.Magnet);
+        var left=(BattleEnemy)Call("SpawnAt",game.roster[0],false,point-game.transform.right*1.8f);
+        var right=(BattleEnemy)Call("SpawnAt",game.roster[0],false,point+game.transform.right*1.8f);
+        var middle=(BattleEnemy)Call("SpawnAt",game.roster[0],false,point);
+        foreach(var foe in new[]{left,right,middle})
+            typeof(BattleEnemy).GetField("speed",Methods).SetValue(foe,0f);
+        Physics.SyncTransforms();
+        Fire(left.Aim);
+        end=Time.time+.35f;
+        while(Time.time<end) yield return null;
+        before=middle.Hp;
+        Fire(right.Aim);
+        end=Time.time+.4f;
+        bool crossingSpark=false;
+        while(Time.time<end)
+        {
+            crossingSpark |= FocusImpactAt(middle.Aim,middle.GetComponent<BoxCollider>().bounds.extents.magnitude+.15f,true);
+            yield return null;
+        }
+        Check(crossingSpark,"crossing target receives tinted focus spark and expanding rings");
+        var link=GameObject.Find("磁力线").GetComponent<LineRenderer>();
+        Check(link.positionCount>2 && middle.Hp<before,"magnetic arc hits crossing target");
+        Vector3 mid=link.GetPosition(link.positionCount/2);
+        end=Time.time+.12f;
+        while(Time.time<end) yield return null;
+        Check(Vector3.Distance(mid,link.GetPosition(link.positionCount/2))>.0001f,"magnetic line moves between fixed targets");
+        foreach (var old in Object.FindObjectsByType<BattleEnemy>(FindObjectsSortMode.None))
+            if (old.Hp>0) old.Hit(old.Hp);
+        while (link) yield return null;
+        // Fire through the same projectile collision path as player input, on the arena mesh.
+        var floorA = (Vector3)Call("GroundBelow", landing - game.transform.right * 1.6f);
+        var floorB = (Vector3)Call("GroundBelow", landing + game.transform.right * 1.6f);
+        Fire(floorA);
+        end = Time.time + .25f;
+        while (Time.time < end) yield return null;
+        Check(!GameObject.Find("磁力线"), "A single terrain pole should remain unpaired");
+        Fire(floorB);
+        end = Time.time + .5f;
+        while (!GameObject.Find("磁力线") && Time.time < end) yield return null;
+        var terrainArc = GameObject.Find("磁力线");
+        Check(terrainArc, "Two opposite floor hits must form a magnetic line");
+        var wire = terrainArc.GetComponent<LineRenderer>();
+        var from = wire.GetPosition(0);
+        var to = wire.GetPosition(wire.positionCount - 1);
+        Check(Vector3.Distance(from, floorB) < 1f && Vector3.Distance(to, floorA) < 1f,
+            "Floor arc ends at the two impact positions");
+        var walkingKind = game.roster.First(spec => spec.hoverHeight == 0 && !spec.elite && !spec.boss);
+        var crossing = (BattleEnemy)Call("SpawnAt", walkingKind, false, (from + to) * .5f - Vector3.up * .12f);
+        typeof(BattleEnemy).GetField("speed",Methods).SetValue(crossing,0f);
+        Physics.SyncTransforms();
+        before = crossing.Hp;
+        end = Time.time + .7f;
+        while (crossing.Hp == before && Time.time < end) yield return null;
+        Check(crossing.Hp < before, "Terrain arc damages a crossing enemy");
+        crossing.Hit(crossing.Hp);
+        while (terrainArc) yield return null;
+
+        foreach (bool floorFirst in new[] { true, false })
+        {
+            var host = (BattleEnemy)Call("SpawnAt",game.roster[0],false,point);
+            typeof(BattleEnemy).GetField("speed",Methods).SetValue(host,0f);
+            Physics.SyncTransforms();
+            Fire(floorFirst ? floorA : host.Aim);
+            end = Time.time + .3f;
+            while (Time.time < end) yield return null;
+            Fire(floorFirst ? host.Aim : floorA);
+            end = Time.time + .5f;
+            while (!GameObject.Find("磁力线") && Time.time < end) yield return null;
+            var mixedArc = GameObject.Find("磁力线");
+            Check(mixedArc, "Terrain/enemy pairing in either impact order");
+            host.Hit(host.Hp);
+            yield return null;
+            yield return null;
+            Check(!mixedArc, "Mixed link retires with its enemy");
+        }
+
+        // Measure each tier from actual impact and keep an eligible target alive for the whole lifetime.
+        foreach(int tier in new[]{2,3})
+        {
+            Equip(Part.Palu);
+            typeof(ChainItem).GetProperty("Level").SetValue(game.Run.Equipment[0],tier);
+            game.Gun.Refresh();
+            var dummy=(BattleEnemy)Call("SpawnAt",game.roster[0],false,landing+front*2);
+            typeof(BattleEnemy).GetField("speed",Methods).SetValue(dummy,0f);
+            typeof(BattleEnemy).GetProperty("Hp").SetValue(dummy,1000f);
+            Physics.SyncTransforms();
+            Fire(landing);
+            end=Time.time+2;
+            while(!GameObject.Find("帕鲁") && Time.time<end) yield return null;
+            var ally=GameObject.Find("帕鲁");
+            Check(ally,"summon landed tier "+tier);
+            float lifetime=tier==2 ? 10 : 15;
+            float spawned=Time.time;
+            while(Time.time<spawned+lifetime-.2f) yield return null;
+            Check(ally && 1000f-dummy.Hp>10*18*(tier==2 ? .54f : .72f),"summon keeps firing tier "+tier);
+            while(Time.time<spawned+lifetime+.2f) yield return null;
+            Check(!ally,"summon lifetime tier "+tier);
+            dummy.Hit(dummy.Hp);
+        }
+        foreach (int tier in new[]{1,2,3})
+        {
+            Equip(Part.GrenadeCore);
+            typeof(ChainItem).GetProperty("Level").SetValue(game.Run.Equipment[0],tier);
+            game.Gun.Refresh();
+            Fire(sky);
+            var shell=Object.FindAnyObjectByType<WaterGrenade>();
+            Check(shell && Mathf.Approximately((float)typeof(WaterGrenade).GetField("blastRadius",Methods).GetValue(shell),5.5f),
+                "grenade base radius tier "+tier);
+            end=Time.time+3.2f;
+            while(Time.time<end) yield return null;
+        }
+        Array.Clear(game.Run.Bag,0,game.Run.Bag.Length);
+        for (int i=0;i<14;i++) game.Run.StoreReward(Part.DewCore);
+        Call("OpenChestReward",0,null);
+        Check(game.Offers.Length==4 && game.Offers.Distinct().Count()==4,"four distinct chest parts");
+        var selected=game.Offers[1];
+        game.Choose(1);
+        Check(!game.Playing && game.Run.Bag[14]==null,"first chest pick remains pending");
+        game.Choose(4);
+        Call("ConfirmChest");
+        Check(game.Playing && game.Run.Bag[14].Kind==selected,"confirmation grants both picks");
+        Call("OpenChestReward",game.Run.Need,null);
+        game.Choose(0);
+        Check(game.Screen==ScreenState.Upgrade && game.Run.Pending==1,"full bag blocks collection");
+        game.Choose(-1);
+        Check(game.Screen==ScreenState.Upgrade && game.Run.Pending==1,"chest skip preserves pending level");
+        game.Choose(-1);
+        Check(game.Playing,"level reward resolves after chest");
+    }
+}

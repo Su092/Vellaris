@@ -10,6 +10,8 @@ namespace S.Battle
         const int EnemyMask = 1 << BattleSession.EnemyLayer;
         readonly HashSet<BattleEnemy> struck = new HashSet<BattleEnemy>();
         HornWave horn;
+        readonly PartFlight flight = new PartFlight();
+        float lifetime;
         MeshRenderer surface;
         static readonly Collider[] fanBuffer = new Collider[96];
         MeshFilter mesh;
@@ -41,9 +43,11 @@ namespace S.Battle
             round = ammo;
             shot = fired;
             origin = start;
-            velocity = direction * (shot.Speed * round.speed);
+            velocity = direction * (shot.Speed);
             scale = shot.Radius / .085f;
             travelled = 0;
+            lifetime = shot.Range/velocity.magnitude;
+            flight.Reset();
             struck.Clear();
             mesh.sharedMesh = round.flight;
             transform.SetPositionAndRotation(start, Quaternion.LookRotation(direction));
@@ -65,9 +69,12 @@ namespace S.Battle
             game.InstrumentImpacts.Get().Play(game, round, point, outward, scale);
         }
 
-        internal static void Hit(BattleSession game, BattleEnemy enemy, float amount)
+        internal static bool Hit(BattleSession game, BattleEnemy enemy, float amount, Part sourceFrame, Vector3 direction = default)
         {
-            if (enemy.Hit(amount)) game.Hud.ConfirmHit(enemy.Hp <= 0);
+            if (!enemy.Hit(amount, direction, sourceFrame)) return false;
+            bool killed = enemy.Hp <= 0;
+            game.Hud.ConfirmHit(killed);
+            return killed;
         }
 
         void Update()
@@ -81,33 +88,35 @@ namespace S.Battle
                 if (horn.Advance(dt)) session.InstrumentShots.Release(this);
                 return;
             }
-            Vector3 step = velocity * dt;
+            dt = Mathf.Min(dt,lifetime);
+            lifetime -= dt;
+            Vector3 step = flight.Step(session,shot,transform.position,transform.forward,velocity.magnitude,dt);
+            if (step.sqrMagnitude < 1e-10f && lifetime <= 0) { session.InstrumentShots.Release(this); return; }
             if (step.sqrMagnitude < 1e-10f) return;
             Vector3 dir = step.normalized;
-            float distance = Mathf.Min(step.magnitude, shot.Range * round.range - travelled);
+            float distance = Mathf.Min(step.magnitude, shot.Range - travelled);
             float radius = round.size * scale * .45f;
             const int mask = EnemyMask | BattleSession.MapMask;
-            if (Physics.SphereCast(transform.position, radius, dir, out var hit, distance, mask, QueryTriggerInteraction.Ignore))
+            if (flight.Sweep(transform.position,radius,dir,distance,mask,shot.Pierce,Contact))
             {
-                Contact(hit, dir);
+                session.InstrumentShots.Release(this);
                 return;
             }
             transform.position += dir * distance;
             transform.rotation = Quaternion.LookRotation(dir);
             travelled += distance;
-            if (travelled >= shot.Range * round.range)
+            if (lifetime <= 0 || travelled >= shot.Range)
                 session.InstrumentShots.Release(this);
         }
 
         void Contact(RaycastHit hit, Vector3 dir)
         {
-            bool actor = hit.collider.TryGetComponent<BattleEnemy>(out var enemy);
+            hit.collider.TryGetComponent<BattleEnemy>(out var enemy);
             // An overlapping sweep can report a zero contact point.
             if (hit.distance <= 0) hit.point = hit.collider.ClosestPoint(transform.position);
             if (hit.normal.sqrMagnitude < .01f) hit.normal = -dir;
             round.ImpactAt(session, shot, hit, dir);
-            if (actor) Hit(session, enemy, shot.Damage * round.damage);
-            session.InstrumentShots.Release(this);
+            session.Contact(shot,enemy,hit.point,hit.normal,dir,shot.Damage);
         }
 
         void OnDestroy() => horn?.Dispose();
@@ -115,8 +124,14 @@ namespace S.Battle
         void AdvanceFan(float dt)
         {
             float previous = travelled;
-            travelled = Mathf.Min(previous + velocity.magnitude * dt, shot.Range * round.range);
+            travelled = Mathf.Min(previous + velocity.magnitude * dt, shot.Range);
             Vector3 axis = transform.forward;
+            if (shot.Trajectory != default)
+            {
+                var step = flight.Step(session,shot,origin+axis*previous,axis,velocity.magnitude,dt);
+                if (step.sqrMagnitude > 0) axis = step.normalized;
+                transform.rotation = Quaternion.LookRotation(axis);
+            }
             bool blocked = Physics.Raycast(origin + axis * previous, axis, out var wall,
                 travelled - previous, BattleSession.MapMask, QueryTriggerInteraction.Ignore);
             if (blocked) travelled = previous + wall.distance;
@@ -134,15 +149,19 @@ namespace S.Battle
                 if (!collider.TryGetComponent<BattleEnemy>(out var enemy) || struck.Contains(enemy)) continue;
                 Vector3 point = collider.ClosestPoint(origin);
                 Vector3 local = Quaternion.Inverse(transform.rotation) * (point - origin);
-                if (local.z < 0 || Mathf.Abs(local.x) > local.z || local.magnitude + .6f < previous) continue;
+                if (local.z < 0 || Mathf.Abs(local.x) > local.z*shot.Spread*shot.Area || local.magnitude + .6f < previous) continue;
                 if (Mathf.Abs(local.y) > 1.0f * scale || Physics.Linecast(origin, point, BattleSession.MapMask)) continue;
                 struck.Add(enemy);
-                enemy.SlowFor(2f);
-                Hit(session, enemy, shot.Damage * round.damage);
+                enemy.SlowFor(2f*shot.Duration);
+                session.Contact(shot,enemy,point,-axis,axis,shot.Damage);
                 Burst(session, round, shot, point, -transform.forward);
             }
-            if (blocked) Burst(session, round, shot, wall.point, wall.normal);
-            if (blocked || travelled >= shot.Range * round.range) session.InstrumentShots.Release(this);
+            if (blocked)
+            {
+                Burst(session,round,shot,wall.point,wall.normal);
+                session.Contact(shot,null,wall.point,wall.normal,axis,shot.Damage);
+            }
+            if (blocked || travelled >= shot.Range) session.InstrumentShots.Release(this);
         }
     }
 }

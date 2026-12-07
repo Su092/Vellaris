@@ -70,6 +70,18 @@ public static class BattleHudPlayCheck
         var health = hud.transform.Find("Battle_Prefab_HPBar/Health Value").GetComponent<Text>();
         var ammo = hud.transform.Find("Ammo").GetComponent<Text>();
         Require(menus && !menus.enabled && idle && health.text=="100 / 100", "Initial HUD setup");
+        // Check health before the uncontrolled wave can damage the player or drop healing.
+        var healthBar = health.GetComponentInParent<BattleHudBar>();
+        var fill = healthBar.transform.Find("Fill Mask/Fill").GetComponent<Image>();
+        var edge = hud.GetComponentInChildren<BattleDamageVignette>();
+        foreach (var step in CheckHealth(game, health, healthBar, fill, edge)) yield return step;
+
+        game.DamagePlayer(5);
+        Require(game.Hp==95 && health.text=="95 / 100" && edge.enabled,"Second accepted hit did not refresh feedback");
+        game.Pause();
+        Require(!edge.enabled && !fill.transform.parent.Find("Damage Trail").GetComponent<Image>().enabled,
+                "Pause left injury graphics visible");
+        game.Resume();
         var enemy = Object.FindAnyObjectByType<BattleEnemy>();
         while (!enemy) { yield return null; enemy = Object.FindAnyObjectByType<BattleEnemy>(); }
         game.enabled = false; // Hold the director steady while checking individual marker lifetimes.
@@ -83,7 +95,8 @@ public static class BattleHudPlayCheck
         // Fixed frame steps keep successive projectiles inside the same burst on any test machine.
         Time.captureDeltaTime = 1f / 60f;
         float hp = enemy.Hp;
-        ShootAt(game,enemy,5);
+        float initialEnemyHp = hp;
+        ShootAt(game,enemy,5,Part.SeedCore);
         while (enemy.Hp == hp) yield return null;
         Require(enemy.Hp==hp-5 && reticle.sprite==idle && ne.enabled && se.enabled &&
                 ne.color.g > .9f, "First hit must add light strokes over the original reticle");
@@ -121,11 +134,13 @@ public static class BattleHudPlayCheck
         Require(ne.color.g < .5f, "A same-frame hit masked the kill confirmation");
         Time.captureDeltaTime = 0f;
         Require(ActiveEnemyMarkers(map)==marked-1,$"Enemy still marked after death: {marked} -> {ActiveEnemyMarkers(map)}");
-        game.DamagePlayer(5);
         Require(game.Gun.TryFire(out _), "Unable to spend ammunition");
-        while (health.text!="95 / 100" || ammo.text!="29 / 30") yield return null;
+        while (ammo.text!=$"{game.Gun.Ammo} / {game.Gun.Capacity}") yield return null;
         game.Gun.StartReload();
         while (ammo.text!="装填中") yield return null;
+        var reload = (RectTransform)ammo.transform.Find("Reload track/Reload progress");
+        Require(reload.gameObject.activeInHierarchy && Mathf.Abs(reload.anchorMax.x -
+                (1f - game.Gun.ReloadLeft / game.Gun.ReloadDuration)) < .02f, "Reload progress mismatch");
         var pointer = new PointerEventData(EventSystem.current) { button=PointerEventData.InputButton.Left };
         ExecuteEvents.Execute(hud.PauseButton.gameObject,pointer,ExecuteEvents.pointerClickHandler);
         Require(game.Screen==ScreenState.Pause && menus.enabled && Time.timeScale==0,"Pause action");
@@ -134,18 +149,246 @@ public static class BattleHudPlayCheck
         Require(reticle.enabled && reticle.sprite == idle && !ne.enabled, "Resume left stale hit feedback");
         game.Collect(game.Run.Need);
         Require(game.Screen==ScreenState.Upgrade && menus.enabled,"Upgrade menu");
-        game.OpenBag();Require(game.Screen==ScreenState.Bag && menus.enabled,"Bag menu");
-        game.Resume();game.Choose(-1);
+        game.Choose(-1);
         Require(game.Playing && !menus.enabled && Time.timeScale==1,"Return to gameplay");
         while(hud.transform.Find("Battle_Prefab_XPBar/Level").GetComponent<Text>().text!="Lv. 2") yield return null;
         game.waves.bossAt = 0;
         game.enabled = true;
         while (!game.Boss || !hud.BossBar.gameObject.activeSelf) yield return null;
         Require(hud.BossBar.Value == 1f,"Boss health bar did not initialize");
+        var bossInk = hud.BossBar.GetComponent<CanvasGroup>();
+        Require(bossInk && bossInk.alpha > 0, "Boss entrance should show actual health immediately");
+        while (bossInk.alpha < 1) yield return null;
+        float expectedDamage = initialEnemyHp - 5 + game.Boss.Hp;
         ShootAt(game,game.Boss,game.Boss.MaxHp+1);
         while (game.Screen!=ScreenState.Victory) yield return null;
+        foreach (var frame in VerifyResultIntro(hud,"成功")) yield return frame;
         while (hud.BossBar.gameObject.activeSelf) yield return null;
-        Require(menus.enabled, "Victory menu missing");
+        var victory = hud.transform.Find("Settlement/Battle_Prefab_Settlement(Clone)");
+        Require(menus.enabled && victory && victory.Find("Summary/Heading").GetComponent<Text>().text == "成功",
+            "Victory opens the successful settlement");
+        Require(victory.Find("Summary/Damage 1 Value").GetComponent<Text>().text == expectedDamage.ToString("0.#") &&
+            victory.Find("Summary/Damage 2 Value").GetComponent<Text>().text == "5",
+            "Damage stays with the firing weapon, includes the boss and excludes overkill");
+        var eliteKind = Array.Find(game.roster, spec => spec.elite && !spec.boss);
+        var spawn = typeof(BattleSession).GetMethod("SpawnAt", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var elite = (BattleEnemy)spawn.Invoke(game, new object[]{ eliteKind, false, game.transform.position + Vector3.forward * 8 });
+        VerifyEliteContour(elite, eliteKind);
+
+        game.Restart();
+        while (game) yield return null;
+        game = Object.FindAnyObjectByType<BattleSession>();
+        Require(game && game.Hp == 100f, "Restart did not reset player health");
+        var newHud = Object.FindAnyObjectByType<BattleHudView>();
+        Require(newHud, "Restart did not create a HUD");
+        var newEdge = newHud.GetComponentInChildren<BattleDamageVignette>();
+        Require(newEdge && !newEdge.enabled, "Restart showed stale damage feedback");
+        var newBar = newHud.transform.Find("Battle_Prefab_HPBar");
+        game.DamagePlayer(100f);
+        Require(game.Screen == ScreenState.Defeat && newEdge.enabled &&
+                newBar.Find("Health Value").GetComponent<Text>().text == "0 / 100", "Lethal hit lost its feedback");
+        foreach (var frame in VerifyResultIntro(newHud,"失败")) yield return frame;
+        while (newEdge.enabled || newBar.Find("Fill Mask/Damage Trail").GetComponent<Image>().enabled) yield return null;
+        Require(!newBar.Find("Fill Mask/Fill").GetComponent<Image>().enabled, "Zero HP still shows a fill");
+        var defeat = newHud.transform.Find("Settlement/Battle_Prefab_Settlement(Clone)");
+        Require(defeat && defeat.Find("Summary/Heading").GetComponent<Text>().text == "失败" && defeat.Find("Return").GetComponent<Button>().interactable &&
+            defeat.Find("Summary/Kills/Value").GetComponent<Text>().text == game.Kills.ToString(), "Lethal hit opens settlement");
+
+        game.Restart();
+        while (game) yield return null;
+        game = Object.FindAnyObjectByType<BattleSession>();
+        game.Pause();
+        var pause = Object.FindAnyObjectByType<BattlePauseView>();
+        while (!pause.actions.interactable) yield return null;
+        Require(!EventSystem.current.currentSelectedGameObject, "Pause should open without selection");
+        ExecuteEvents.Execute(pause.buttons[1].gameObject, pointer, ExecuteEvents.pointerClickHandler);
+        while (game.Screen == ScreenState.Pause) yield return null;
+        var finalHud = Object.FindAnyObjectByType<BattleHudView>();
+        foreach (var frame in VerifyResultIntro(finalHud,"失败")) yield return frame;
+        var screen = finalHud.transform.Find("Settlement/Battle_Prefab_Settlement(Clone)");
+        Require(game.Screen == ScreenState.Defeat && game.Hp == 100 && screen && !pause.gameObject.activeSelf,
+            "Giving up opens the settlement prefab");
+        Require(screen.Find("Summary/Kills/Value").GetComponent<Text>().text == game.Kills.ToString() &&
+            screen.Find("Summary/Level badge/Level").GetComponent<Text>().text == $"Lv. {game.Run.Level}" &&
+            screen.Find("Weapon 1/Slot 1/Part").GetComponent<Image>().sprite &&
+            screen.Find("Weapon 1/Slot 12") && !screen.Find("Weapon 2").gameObject.activeSelf, "Settlement shows current run");
+        Require(screen.Find("Summary/Heading").GetComponent<Text>().text == "失败" &&
+            screen.Find("Summary/Damage 1 Value").GetComponent<Text>().text == "0", "New run damage and surrender outcome");
+        var partSlot = screen.Find("Weapon 1/Slot 1");
+        ExecuteEvents.Execute(partSlot.gameObject,pointer,ExecuteEvents.pointerEnterHandler);
+        var popup = screen.GetComponentInChildren<PartDetailView>();
+        Require(popup && popup.title.text == Parts.Name(game.Run.Equipment[0].Kind) &&
+            popup.tier.text == "I" && popup.description.text.Contains("自身"), "Hover shows actual equipped part details");
+        ExecuteEvents.Execute(partSlot.gameObject,pointer,ExecuteEvents.pointerExitHandler);
+        var empty = screen.Find("Weapon 1/Slot 12");
+        ExecuteEvents.Execute(empty.gameObject,pointer,ExecuteEvents.pointerEnterHandler);
+        while (popup.gameObject.activeSelf) yield return null;
+        var back = screen.Find("Return").GetComponent<Button>();
+        Require(!EventSystem.current.currentSelectedGameObject, "Settlement should have no initial selection");
+        ExecuteEvents.Execute(back.gameObject,pointer,ExecuteEvents.pointerClickHandler);
+        while (game) yield return null;
+        Require(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "StartRoom_Scene_Interior",
+            "Settlement return destination");
+    }
+
+    static IEnumerable VerifyResultIntro(BattleHudView hud, string outcome)
+    {
+        var overlay = hud.transform.Find("Settlement");
+        var sheet = overlay.Find("Battle_Prefab_Settlement(Clone)").GetComponent<CanvasGroup>();
+        var cue = overlay.Find("Result cue").GetComponent<Text>();
+        var back = sheet.transform.Find("Return").GetComponent<Button>();
+        Require(sheet.alpha == 0 && !back.interactable && cue.text == outcome, "Result starts before the report");
+        bool cueShown = false, fadingIn = false;
+        while (!back.interactable)
+        {
+            Require(Time.timeScale == 0 && !sheet.blocksRaycasts && !sheet.interactable, "Input enabled during result intro");
+            cueShown |= cue && cue.color.a > .5f && sheet.alpha == 0;
+            fadingIn |= sheet.alpha > 0 && sheet.alpha < 1;
+            yield return null;
+        }
+        Require(cueShown && fadingIn && sheet.alpha == 1 && sheet.blocksRaycasts && sheet.interactable &&
+            !EventSystem.current.currentSelectedGameObject, "Result intro should finish with no selection");
+    }
+
+    static void VerifyEliteContour(BattleEnemy elite, EnemySpec spec)
+    {
+        var model = elite.transform.GetChild(0);
+        float scale = model.localScale.x / spec.size;
+        Require(Mathf.Abs(scale * scale * scale - 1.4f) < .001f, "Elite volume");
+        var body = model.Find("Body").GetComponent<SkinnedMeshRenderer>();
+        const int layer = 29, size = 192;
+        var camera = new GameObject("Contour check").AddComponent<Camera>();
+        var contours = camera.gameObject.AddComponent<EliteContours>();
+        contours.Track(body);
+        var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        var screen = RenderTexture.GetTemporary(size,size,24);
+        var pixels = new Texture2D(size,size,TextureFormat.RGB24,false);
+        var previous = RenderTexture.active;
+        int oldLayer = body.gameObject.layer;
+        try
+        {
+            body.gameObject.layer = wall.layer = layer;
+            var bounds = elite.GetComponent<BoxCollider>().bounds;
+            float extent = bounds.extents.magnitude;
+            camera.enabled = false;
+            camera.allowMSAA = false; // Compare exact pixel coverage in the silhouette mask.
+            camera.orthographic = true;
+            camera.orthographicSize = extent * 1.25f;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.black;
+            camera.cullingMask = 1 << layer;
+            camera.targetTexture = screen;
+            camera.transform.position = bounds.center - Vector3.forward * (extent * 4 + 2);
+            wall.transform.position = bounds.center - Vector3.forward * (extent * 2 + 1);
+            wall.transform.localScale = new Vector3(extent * 4, extent * 4, .1f);
+            Color32[] Render(bool outline)
+            {
+                contours.enabled = outline;
+                camera.Render();
+                RenderTexture.active = screen;
+                pixels.ReadPixels(new Rect(0,0,size,size),0,0);
+                return pixels.GetPixels32();
+            }
+            int ChangedPixels()
+            {
+                var plain = Render(false);
+                var highlighted = Render(true);
+                int changed = 0;
+                for (int i = 0; i < plain.Length; i++)
+                    if (highlighted[i].r > plain[i].r + 20) changed++;
+                return changed;
+            }
+            wall.SetActive(false);
+            var plain = Render(false);
+            var outlined = Render(true);
+            int boundary = 0, redBoundary = 0, interiorChanges = 0;
+            for (int y = 1; y < size - 1; y++)
+                for (int x = 1; x < size - 1; x++)
+                {
+                    int i = y * size + x;
+                    if (plain[i].r == 0 && plain[i].b == 0) continue;
+                    bool atEdge = false;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            var neighbor = plain[i + dy * size + dx];
+                            atEdge |= neighbor.r == 0 && neighbor.b == 0;
+                        }
+                    if (atEdge)
+                    {
+                        boundary++;
+                        if (outlined[i].r > outlined[i].g + 60) redBoundary++;
+                    }
+                    else if (outlined[i].r > plain[i].r + 20) interiorChanges++;
+                }
+            Require(boundary > 12 && redBoundary > boundary * .90f && interiorChanges == 0,
+                $"Elite silhouette coverage {redBoundary}/{boundary}, internal strokes {interiorChanges}");
+            wall.SetActive(true);
+            Require(ChangedPixels() == 0, "Elite outline must not show through an opaque wall");
+            wall.transform.position += Vector3.right * wall.transform.localScale.x * .5f;
+            var halfPlain = Render(false);
+            var halfOutlined = Render(true);
+            int visibleEdge = 0;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    int i = y * size + x;
+                    bool inked = halfOutlined[i].r > halfPlain[i].r + 20;
+                    if (x > size / 2) Require(!inked, "Covered half leaked outline");
+                    if (x < size / 2 - 1)
+                    {
+                        Require(inked == (outlined[i].r > plain[i].r + 20), "Partial cover changed exposed contour");
+                        if (inked) visibleEdge++;
+                    }
+                }
+            Require(visibleEdge > 0, "Partial cover hid the entire outline");
+        }
+        finally
+        {
+            contours.enabled = false;
+            body.gameObject.layer = oldLayer;
+            camera.targetTexture = null;
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(screen);
+            Object.Destroy(pixels);
+            Object.Destroy(wall);
+            Object.Destroy(camera.gameObject);
+        }
+    }
+
+    static IEnumerable CheckHealth(BattleSession game, Text label, BattleHudBar bar, Image fill, BattleDamageVignette edge)
+    {
+        Require(edge && !edge.enabled && !edge.raycastTarget && edge.transform.GetSiblingIndex() == 0,
+                "Damage edge must start invisible, behind the HUD with no input blocking");
+        Require(edge.rectTransform.anchorMin == Vector2.zero && edge.rectTransform.anchorMax == Vector2.one &&
+                edge.rectTransform.offsetMin == Vector2.zero && edge.rectTransform.offsetMax == Vector2.zero,
+                "Damage edge must stretch to the screen bounds");
+        Color idle = fill.color;
+        double started = Time.unscaledTimeAsDouble;
+        game.DamagePlayer(40);
+        var trail = fill.transform.parent.Find("Damage Trail").GetComponent<Image>();
+        float fullWidth = trail.rectTransform.anchoredPosition.x;
+        Color flash = trail.color;
+        Require(label.text == "60 / 100" && Mathf.Approximately(bar.Value, .6f) &&
+                trail.enabled && flash.g > idle.g && edge.enabled, "Damage should flash the lost HP and screen edge");
+        game.DamagePlayer(30);
+        Require(game.Hp == 60f && Mathf.Approximately(trail.rectTransform.anchoredPosition.x, fullWidth),
+                "An ignored hit changed the HUD");
+        while (Time.unscaledTimeAsDouble - started < .20) yield return null;
+        Require(trail.enabled && trail.color.g < flash.g && trail.rectTransform.anchoredPosition.x < fullWidth &&
+                trail.rectTransform.anchoredPosition.x > fill.rectTransform.anchoredPosition.x,
+                "Lost HP did not change color and drain toward current HP");
+
+        // This uses the heart pickup's actual healing path, during an unfinished damage animation.
+        typeof(BattleSession).GetMethod("CollectHeart", System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic).Invoke(game, null);
+        Require(label.text == "100 / 100" && !trail.enabled && fill.color.g > idle.g && bar.Value < 1f,
+                "Healing did not interrupt the damage trail and start its own refill");
+        double healedAt = Time.unscaledTimeAsDouble;
+        while (Time.unscaledTimeAsDouble - healedAt < .22) yield return null;
+        Require(bar.Value == 1f, "Healing did not refill quickly");
+        while (Time.unscaledTimeAsDouble - healedAt < .36) yield return null;
+        Require(fill.color == idle && !edge.enabled && !trail.enabled, "Health feedback did not settle to idle");
     }
 
     static int ActiveEnemyMarkers(Transform map)
@@ -156,12 +399,17 @@ public static class BattleHudPlayCheck
         return count;
     }
 
-    static void ShootAt(BattleSession game,BattleEnemy enemy,float damage)
+    static void ShootAt(BattleSession game,BattleEnemy enemy,float damage,Part frame = Part.DewCore)
     {
         Physics.SyncTransforms();
         var bounds=enemy.GetComponent<BoxCollider>().bounds;
         var start=bounds.center+Vector3.up*(bounds.extents.y+.3f);
-        var shot=new Shot { Damage=damage, Speed=100, Radius=.1f, Range=5 };
+        var source = new GunRuntime(new[] {new ChainItem(Part.DewCore)},frame);
+        Require(source.TryFire(out var shot), "Test weapon could not fire");
+        shot.Damage = damage;
+        shot.Speed = 100;
+        shot.Radius = .1f;
+        shot.Range = 5;
         BattleProjectile.Launch(game,start,Vector3.down,shot,true);
     }
     static void Require(bool condition,string message)

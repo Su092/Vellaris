@@ -1,6 +1,11 @@
 Shader "S/Battle/Resonant Contact"
 {
-    Properties { [PerRendererData] _Phase ("Pulse phase", Range(0,1)) = 0 }
+    Properties
+    {
+        [PerRendererData] _Phase ("Pulse phase", Range(0,1)) = 0
+        [PerRendererData] _RingInk ("Ring ink", Vector) = (.50,.77,.65,1)
+        [PerRendererData] _CoreInk ("Core ink", Vector) = (1,.95,.82,1)
+    }
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" }
@@ -13,6 +18,7 @@ Shader "S/Battle/Resonant Contact"
             #pragma fragment frag
             #include "UnityCG.cginc"
             float _Phase;
+            half4 _RingInk, _CoreInk;
             half4 frag(v2f_img i) : SV_Target
             {
                 float2 p = i.uv*2-1;
@@ -28,7 +34,7 @@ Shader "S/Battle/Resonant Contact"
                           * smoothstep(.12,.27,r) * (1-smoothstep(.30,.67,r+t*.24));
                 float core = exp(-r*r*24)*(1-t);
                 float alpha = saturate(ring*.87+echo+rays+core) * (1-smoothstep(.38,1,t));
-                return half4(lerp(half3(.50,.77,.65),half3(1,.95,.82),saturate(core+rays+echo)),alpha);
+                return half4(lerp(_RingInk.rgb,_CoreInk.rgb,saturate(core+rays+echo)),alpha);
             }
             ENDCG
         }

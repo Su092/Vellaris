@@ -1,9 +1,0 @@
-{
-  "model": "gpt-image-2",
-  "prompt": "A production game HUD sprite atlas. All original artwork on a genuinely TRANSPARENT RGBA canvas, isolates separated by generous clear gutters. Extremely clean matte flat candy silhouettes, restrained two-plane cel shading, warm ivory accents, deep berry plum shadows, small soft offset dark edges. Faithful to the whimsical graphic language of the reference HUD. Every shape straight on, precisely centered within its assigned cell. No written text, no numbers, letters, labels, captions, guides, cast shadow, screenshot, scenery, checkerboard, gradients, 3D render or white page.Six assets on a STRICT 3 column x 2 row equal invisible grid, centers at x=16.7%,50%,83.3% and y=25%,75%. TOP LEFT: empty perfectly round minimap BACKPLATE, flat solid dusty plum disk bordered by a delicate ivory line and subtle lower edge. Flat uniform blank interior to be alpha-adjusted later. NO markers, compass, ticks, map, paths, landscape, player, radar or grid. TOP MIDDLE: one standalone upward-facing PLAYER heading pip, a clean warm-IVORY navigation arrowhead with pointed tip, distinct concave V notch at bottom, broad enough to read at 22px, deep plum offset keyline. TOP RIGHT: a raspberry soft-square pause button with two simple warm-ivory pause bars. BOTTOM LEFT: empty square item slot, muted plum interior and subtle ivory rim, softly rounded corners. BOTTOM MIDDLE: selected version of exactly that same empty square slot, with a warm golden rim and plum interior. BOTTOM RIGHT: plain empty deep plum short capsule-shaped timer backplate, aspect 2.7 to 1, absolutely no clock icon. All controls equally clean, no extra handles, rivets or ornaments. Sprite art must not touch cell edges.",
-  "status": "complete",
-  "references": [
-    "#8"
-  ],
-  "task_id": "task_01M8NJH4A7XJ5SY6GW0WMXDPPA"
-}

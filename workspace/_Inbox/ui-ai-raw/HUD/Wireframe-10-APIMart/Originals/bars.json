@@ -1,9 +1,0 @@
-{
-  "model": "gpt-image-2",
-  "prompt": "A production game HUD sprite atlas. All original artwork on a genuinely TRANSPARENT RGBA canvas, isolates separated by generous clear gutters. Extremely clean matte flat candy silhouettes, restrained two-plane cel shading, warm ivory accents, deep berry plum shadows, small soft offset dark edges. Faithful to the whimsical graphic language of the reference HUD. Every shape straight on, precisely centered within its assigned cell. No written text, no numbers, letters, labels, captions, guides, cast shadow, screenshot, scenery, checkerboard, gradients, 3D render or white page.Six separate HORIZONTAL gauge sprites, STRICT TWO COLUMNS, THREE ROWS. Centers x=25%,75%; y=16.7%,50%,83.3%. All 6 assets must be VERY LONG narrow round-ended horizontal lozenges spanning 83% of each cell WIDTH, occupying less than 27% of its height. One long slim shape PER CELL. Entire sheet is flat front view, absolutely no symbols or ticks or icons or text. The LEFT COLUMN contains only EMPTY muted plum gauge rails, blank solid uniform muted plum core with fine warm-ivory edge. RIGHT COLUMN contains matching FULL color fill PIECES only, with no outer housing, no dark inset, no unfilled region; clean simple capsule shape and a single understated upper-left light facet. ROW ONE is player life: left broad dark-plum blank rounded track, right solid vivid watermelon pink fill. ROW TWO XP: left slimmer plum blank rounded track, right solid bright turquoise-cyan fill. ROW THREE boss: left extra-thin very long aubergine blank capsule track, right bright raspberry-magenta fill. Big clear margins around all six assets; consistent widths, do not connect them.",
-  "status": "complete",
-  "references": [
-    "#8"
-  ],
-  "task_id": "task_01M8NJH4215F22YWPG1JG3XM7X"
-}

@@ -16,11 +16,12 @@ namespace S.Battle
         [SerializeField] AnimationClip idle, run;
         [SerializeField] Mesh firstPersonHands;
         [SerializeField] BattleHeldWeapon defaultWeapon;
-        [SerializeField] BattleHeldWeapon[] additionalWeapons;
-        int selectedWeapon;
+        internal BattleHeldWeapon WeaponPrefab { get; private set; }
         internal InstrumentRound Round => weapon.Round;
         [SerializeField] Vector3 rightHandGrip = new Vector3(.03f, .13f, .03f);
         [SerializeField] Vector3 handsOffset = new Vector3(-.08f, -.806f, .418f);
+        [SerializeField, Tooltip("Optional vertical field of view for the hands. Zero uses the scene camera.")]
+        float handsFieldOfView;
         [SerializeField] Vector3 firstPersonWeaponOffset = new Vector3(0f, -.09f, 0f);
         [SerializeField] Vector3 shoulderOffset = new Vector3(.78f, .22f, -3.1f);
         [SerializeField, Min(.05f)] float switchDuration = .36f;
@@ -33,6 +34,7 @@ namespace S.Battle
         const float RunHandsDrop = .084f;
         static readonly Quaternion HandsRotation = Quaternion.Euler(-30f, 0f, 0f);
         static readonly int HandsProperty = Shader.PropertyToID("_FirstPersonHands");
+        static readonly int HandProjectionY = Shader.PropertyToID("_HandProjectionY");
         MaterialPropertyBlock shading;
         Transform bodyRoot, rightHand, weaponMount;
         BattleHeldWeapon weapon;
@@ -56,11 +58,12 @@ namespace S.Battle
 
         internal Vector3 MuzzlePosition => weapon.MuzzlePosition;
         internal void PlayShot() => weapon.Fire();
+        internal void UpdateCharge() => weapon.UpdateCharge(battle.Gun.ChargeActive, Time.deltaTime);
 
         void Awake()
         {
             battle = GetComponent<BattleSession>();
-            viewCamera = battle.eyes;
+            viewCamera = battle ? battle.eyes : GetComponentInChildren<Camera>();
             eyeLocal = transform.InverseTransformPoint(viewCamera.transform.position);
             controller = GetComponent<CharacterController>();
             movement = GetComponent<LandscapeWalkTest>();
@@ -74,10 +77,16 @@ namespace S.Battle
             skin = body.GetComponentInChildren<SkinnedMeshRenderer>();
             fullBody = skin.sharedMesh;
             shading = new MaterialPropertyBlock();
-            rightHand = bodyRoot.Find("Rig/Root/Bounce/Hips/Chest/Arm.R/Hand.R");
-            weaponMount = new GameObject("Right hand weapon mount").transform;
-            weaponMount.SetParent(transform, false);
-            weapon = Instantiate(defaultWeapon, weaponMount, false);
+            if (handsFieldOfView > 0f)
+                shading.SetFloat(HandProjectionY, 1f / Mathf.Tan(.5f * Mathf.Deg2Rad * handsFieldOfView));
+            if (battle)
+            {
+                rightHand = bodyRoot.Find("Rig/Root/Bounce/Hips/Chest/Arm.R/Hand.R");
+                weaponMount = new GameObject("Right hand weapon mount").transform;
+                weaponMount.SetParent(transform, false);
+                WeaponPrefab = defaultWeapon;
+                weapon = Instantiate(defaultWeapon, weaponMount, false);
+            }
             SetBodyVisible(false);
             if (!body.TryGetComponent<Animator>(out var animator)) animator = body.AddComponent<Animator>();
             animator.applyRootMotion = false;
@@ -94,38 +103,43 @@ namespace S.Battle
             output.SetSourcePlayable(mixer);
             graph.Play();
             graph.Evaluate(0f);
-            UpdateWeaponMount();
+            if (weapon) UpdateWeaponMount();
+        }
+
+        internal void EquipWeapon(BattleHeldWeapon prefab)
+        {
+            var next = Instantiate(prefab,weaponMount,false);
+            next.SetView(skin.sharedMesh == fullBody,shading);
+            weapon.gameObject.SetActive(false);
+            Destroy(weapon.gameObject);
+            weapon = next;
+            WeaponPrefab = prefab;
         }
 
         void LateUpdate()
         {
-            if (!battle.Playing) return;
-            if (Input.GetKeyDown(KeyCode.V)) thirdPerson = !thirdPerson;
+            if (battle && !battle.Playing) return;
+            if (!battle)
+            {
+                skin.enabled = movement.isActiveAndEnabled;
+                if (!skin.enabled) return;
+            }
+            if (battle && Input.GetKeyDown(KeyCode.V)) thirdPerson = !thirdPerson;
             float dt = Time.deltaTime;
 
             var velocity = controller.velocity;
             float speed = new Vector2(velocity.x, velocity.z).magnitude;
             runWeight = Mathf.MoveTowards(runWeight, Mathf.InverseLerp(.08f, 1.8f, speed), dt * 7f);
-            UpdateCamera(dt);
+            if (battle) UpdateCamera(dt);
+            else bodyRoot.localPosition = handsOffset - Vector3.up * (RunHandsDrop * runWeight);
             mixer.SetInputWeight(0, 1f - runWeight);
             mixer.SetInputWeight(1, runWeight);
             // Advance the run cycle by distance travelled, including partial-speed movement.
             runMotion.SetSpeed(Mathf.Clamp(speed, 0f, PlayerDef.SprintSpeed) / PlayerDef.WalkSpeed);
             graph.Evaluate(dt);
+            if (!weapon) return;
             UpdateWeaponMount();
             weapon.Tick(battle.Gun, dt);
-        }
-
-        internal void CycleWeapon(int step)
-        {
-            if (additionalWeapons == null || additionalWeapons.Length == 0) return;
-            int count = additionalWeapons.Length + 1;
-            selectedWeapon = (selectedWeapon + step + count) % count;
-            var prefab = selectedWeapon == 0 ? defaultWeapon : additionalWeapons[selectedWeapon - 1];
-            weapon.gameObject.SetActive(false);
-            Destroy(weapon.gameObject);
-            weapon = Instantiate(prefab, weaponMount, false);
-            weapon.SetView(bodyRoot.parent == transform, shading);
         }
 
         void UpdateWeaponMount()
@@ -185,7 +199,7 @@ namespace S.Battle
             skin.shadowCastingMode = showBody ? ShadowCastingMode.On : ShadowCastingMode.Off;
             shading.SetFloat(HandsProperty, showBody ? 0f : 1f);
             skin.SetPropertyBlock(shading);
-            weapon.SetView(showBody, shading);
+            if (weapon) weapon.SetView(showBody, shading);
         }
 
         internal Vector3 ShotDirection(Vector3 origin, float range)

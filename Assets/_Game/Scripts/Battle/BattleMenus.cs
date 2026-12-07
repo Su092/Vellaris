@@ -1,20 +1,113 @@
+using System.Collections.Generic;
+using S.UI;
 using UnityEngine;
 using S.Core;
+using S.Battle.UI;
 
 namespace S.Battle
 {
     public sealed class BattleMenus : MonoBehaviour
     {
         BattleSession game;
-        int selected = -1;
         GUIStyle label, title, cell, panel;
-        GUIStyle localLabel, localTitle, localCell, slotLabel, localSlotLabel;
+        GUIStyle localLabel, localTitle, localCell;
+        readonly Dictionary<Rect, ButtonFocusWave> buttonWaves = new Dictionary<Rect, ButtonFocusWave>();
+        GUIStyle buttonCaption;
         readonly GUIContent measure = new GUIContent();
         [SerializeField] Font textFont;
         [SerializeField] Font headingFont;
         [SerializeField] Font localizedFont;
-        public void Bind(BattleSession session) => game = session;
-        void OnDisable() => selected = -1;
+        [SerializeField] BattleItemChoiceView itemChoice;
+        [SerializeField] BattlePauseView pausePrefab;
+        [SerializeField] RectTransform settlementPrefab;
+        BattlePauseView pause;
+        EliteChestView chest;
+        internal BattleHeldWeapon[] WeaponChoices => stationPrefab.weaponChoices;
+        [SerializeField] UpgradeStationView stationPrefab;
+        UpgradeStationView station;
+        [SerializeField] Sprite shopPlatform, refreshArt, roundButton;
+        [SerializeField] PartDetailView shopDetail;
+        ShopView shop;
+
+        internal void SetShopOpen(bool open)
+        {
+            if (!open)
+            {
+                if (shop) shop.gameObject.SetActive(false);
+                return;
+            }
+            if (!shop)
+                shop = ShopView.Create(transform, game, itemChoice, localizedFont, shopPlatform, refreshArt, roundButton, shopDetail);
+            shop.Open();
+        }
+
+
+        internal void SetStationOpen(bool open)
+        {
+            if (open)
+            {
+                if (!station) station = Instantiate(stationPrefab,transform,false);
+                station.Open(game,itemChoice,game.GetComponent<BattlePlayerView>().WeaponPrefab);
+            }
+            else if (station) station.gameObject.SetActive(false);
+        }
+
+
+        internal void OpenSettlement()
+        {
+            var overlay = new GameObject("Settlement", typeof(RectTransform));
+            overlay.transform.SetParent(transform, false);
+            var settlement = overlay.AddComponent<BattleSettlementView>();
+            settlement.Open(settlementPrefab, game, WeaponChoices, itemChoice, shopDetail);
+        }
+
+        internal void OpenPause()
+        {
+            if (!pause) pause = Instantiate(pausePrefab, transform, false);
+            pause.Open(game, itemChoice);
+        }
+
+        internal void HidePause() { if (pause) pause.gameObject.SetActive(false); }
+        internal void PauseEscape() => pause.Escape();
+
+        bool ShouldShowItemChoice => game && !game.Playing && game.Screen == ScreenState.Upgrade
+            && game.Offers != null && itemChoice != null;
+
+        public void Bind(BattleSession session)
+        {
+            game = session;
+            SyncItemChoice();
+        }
+        void OnEnable() => SyncItemChoice();
+        void OnDisable()
+        {
+            if (chest) chest.gameObject.SetActive(false);
+            buttonWaves.Clear();
+            if (itemChoice) itemChoice.Hide();
+        }
+        void LateUpdate() => SyncItemChoice();
+
+        void SyncItemChoice()
+        {
+            if (!itemChoice) return;
+            if (ShouldShowItemChoice && game.Reward == RewardSource.EliteChest)
+            {
+                itemChoice.Hide();
+                if (!chest) chest = EliteChestView.Create(transform, localizedFont, itemChoice);
+                chest.Show(game, WeaponChoices);
+                return;
+            }
+            if (chest) chest.gameObject.SetActive(false);
+            if (ShouldShowItemChoice)
+            {
+                bool room = System.Array.IndexOf(game.Run.Bag, null) >= 0;
+                itemChoice.Show(game.Offers, room, game.Choose);
+            }
+            else
+            {
+                itemChoice.Hide();
+            }
+        }
 
         void Prepare()
         {
@@ -24,11 +117,60 @@ namespace S.Battle
             localLabel = new GUIStyle(label) { font = localizedFont };
             localTitle = new GUIStyle(title) { font = localizedFont };
             localCell = new GUIStyle(cell) { font = localizedFont };
-            slotLabel = new GUIStyle(label) { fontSize = cell.fontSize, alignment = TextAnchor.MiddleCenter };
-            localSlotLabel = new GUIStyle(slotLabel) { font = localizedFont };
+            buttonCaption = new GUIStyle(localCell);
+            foreach (var state in new[] { buttonCaption.normal, buttonCaption.hover, buttonCaption.active,
+                                          buttonCaption.focused })
+            {
+                state.background = null;
+#if UNITY_EDITOR
+                state.scaledBackgrounds = null;
+#endif
+            }
             panel = new GUIStyle(GUI.skin.box);
+
         }
-        bool Button(float x,float y,float w,float h,string text) => GUI.Button(new Rect(x,y,w,h),text,localCell);
+        bool Button(float x, float y, float w, float h, string text)
+        {
+            var rect = new Rect(x, y, w, h);
+            GUIStyle style = localCell;
+            if (Event.current.type == EventType.Repaint)
+            {
+                bool hover = GUI.enabled && rect.Contains(Event.current.mousePosition);
+                buttonWaves.TryGetValue(rect, out var wave);
+                bool focused = GUI.enabled && GUI.GetNameOfFocusedControl() == text;
+                wave.SetFocus(hover || focused);
+                wave.Advance();
+                buttonWaves[rect] = wave;
+                if (wave.IsVisible)
+                {
+                    DrawButtonBackground(rect, wave, hover);
+                    style = buttonCaption;
+                }
+            }
+            GUI.SetNextControlName(text);
+            return GUI.Button(rect, text, style);
+        }
+
+        // IMGUI has no deformable Graphic. Clip the skin's background into the
+        // same narrow strips, and let GUI.Button draw the caption and handle input.
+        void DrawButtonBackground(Rect rect, ButtonFocusWave wave, bool hover)
+        {
+            int spans = Mathf.CeilToInt(rect.width / 8f);
+            for (int i = 0; i < spans; i++)
+            {
+                float t = (float)i / spans;
+                float left = Mathf.Lerp(rect.xMin, rect.xMax, t);
+                float right = Mathf.Lerp(rect.xMin, rect.xMax, (i + 1f) / spans);
+                Vector2 a = wave.Deform(new Vector2(left, rect.yMin), rect);
+                Vector2 b = wave.Deform(new Vector2(right, rect.yMax), rect);
+                var strip = Rect.MinMaxRect(a.x, a.y, b.x, b.y);
+                float width = strip.width * spans;
+                GUI.BeginClip(strip);
+                localCell.Draw(new Rect(-t * width, 0, width, strip.height), GUIContent.none,
+                    hover, hover && Input.GetMouseButton(0), false, false);
+                GUI.EndClip();
+            }
+        }
 
         // Use the actual face for each part of a mixed caption. IMGUI can resolve
         // fallback text differently from Font.RequestCharactersInTexture.
@@ -62,7 +204,8 @@ namespace S.Battle
         }
         void OnGUI()
         {
-            if (!game) return;
+            if (SceneLoadingView.IsLoading || !game || game.Screen == ScreenState.Defeat || game.Screen == ScreenState.Victory) return;
+            if (ShouldShowItemChoice || game.Screen == ScreenState.Shop || game.Screen == ScreenState.Pause || game.Screen == ScreenState.Bag) return;
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new BattleFrameTrace.Span(FrameTask.HudGUI);
 #endif
@@ -73,6 +216,7 @@ namespace S.Battle
             DrawMenu();
             GUI.matrix=previous;
         }
+
         void DrawMenu()
         {
             if (game.Playing)
@@ -81,33 +225,17 @@ namespace S.Battle
                     GUI.Label(new Rect(280, 320, 400, 40), game.InteractionPrompt, localTitle);
                 return;
             }
-            if (game.Screen == ScreenState.Bag)
-            {
-                GUI.Box(new Rect(115,74,730,389),"",panel);
-                GUI.Label(new Rect(142,90,250,27),"装备",localLabel);
-                for(int i=0;i<8;i++) Slot(i,142+(i%4)*171,125+(i/4)*38);
-                GUI.Label(new Rect(142,204,250,27),"背包",localLabel);
-                for(int i=0;i<15;i++) Slot(i+8,142+(i%5)*136,238+(i/5)*39,130);
-                if(selected>=8 && Button(142,396,120,36,"丢弃"))
-                {
-                    game.Run.Bag[selected-8]=null; selected=-1;
-                }
-                if(Button(687,396,122,36,"返回")) {selected=-1;game.Resume();}
-                return;
-            }
             GUI.Box(new Rect(210,175,540,190),"",panel);
             if(game.Screen==ScreenState.Upgrade)
             {
-                bool chest = game.Reward == RewardSource.EliteChest;
-                string heading = chest ? (game.FirstChestPick < 0 ? "精英宝箱 · 选择两件" : "精英宝箱 · 再选一件")
-                    : game.Reward == RewardSource.UpgradeStation ? "升级台 · 选择一件" : "升级";
+                string heading = game.Reward == RewardSource.EliteChest ? "精英宝箱" : "升级";
                 MixedLabel(new Rect(225,188,510,34), title, localTitle, null, heading,
                     game.Reward == RewardSource.Level ? $"Lv.{game.Run.Level}" : null);
                 bool room = System.Array.IndexOf(game.Run.Bag, null) >= 0;
                 float spacing = 495f / game.Offers.Length;
                 for (int i = 0; i < game.Offers.Length; i++)
                 {
-                    GUI.enabled = room && i != game.FirstChestPick;
+                    GUI.enabled = room;
                     if (Button(235 + i * spacing,243,spacing - 8,50,Parts.Name(game.Offers[i])))
                     {
                         game.Choose(i);
@@ -115,31 +243,11 @@ namespace S.Battle
                     }
                 }
                 GUI.enabled = true;
-                if (Button(chest ? 395 : 337,312,chest ? 170 : 130,32,room ? "背包" : "整理背包")) game.OpenBag();
-                if (!chest && Button(493,312,130,32,"跳过")) game.Choose(-1);
+                if (!room) GUI.Label(new Rect(245,303,470,32),"背包已满（15/15）",localTitle);
+                if (Button(395,344,170,30,"跳过")) game.Choose(-1);
                 return;
             }
-            bool paused=game.Screen==ScreenState.Pause;
-            GUI.Label(new Rect(230,201,500,40),paused?"暂停":game.Screen==ScreenState.Victory?"胜利":"失败",localTitle);
-            if(paused && Button(335,277,134,41,"继续"))game.Resume();
-            if(Button(paused?490:410,277,140,41,"重新开始"))game.Restart();
-        }
-        void Slot(int i,float x,float y,float width=164)
-        {
-            var item=game.Run.At(i);
-            var old=GUI.backgroundColor;
-            if(i==selected) GUI.backgroundColor=new Color(.58f,.85f,1f);
-            var rect = new Rect(x,y,width,33);
-            bool pressed = GUI.Button(rect, item == null ? "—" : string.Empty, localCell);
-            if (item != null)
-                MixedLabel(rect, slotLabel, localSlotLabel, null, Parts.Name(item.Kind), $"Lv.{item.Level}");
-            if(pressed)
-            {
-                if(selected<0) {if(item!=null)selected=i;}
-                else if(selected==i)selected=-1;
-                else if(game.Run.Move(selected,i)) {game.Gun.Refresh();selected=-1;}
-            }
-            GUI.backgroundColor=old;
+
         }
     }
 }

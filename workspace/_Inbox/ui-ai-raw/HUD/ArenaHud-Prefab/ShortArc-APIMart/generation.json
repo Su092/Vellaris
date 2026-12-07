@@ -1,7 +1,0 @@
-{
-  "provider": "APIMart",
-  "model": "gpt-image-2",
-  "prompt": "Single minimal 2D videogame reticle icon for a soft flat HUD. Exactly TWO isolated thin ivory strokes like tiny gently curved brackets at the 9 and 3 oclock positions of the same invisible large circle, perfectly symmetric, facing each other, left stroke convex left and right convex right. Each is ONLY a SHORT central 44 degree slice of the circumference with rounded ends. Picture a broken circle with eighty percent erased: only the two short side slivers remain. Vertical extent of either stroke is approximately 0.38 times the distance between their outer edges. Each stroke is approximately 6 times taller than thick, soft round caps, clean even weight, gently curved, very widely separated, perfectly empty center, no dot, no other marks or rings. Pure solid ivory silhouettes on a perfectly solid pitch black background, front orthographic 2D graphic with sharp antialiased contours. Centered square canvas. No lettering, no lighting, no highlights, no shadows, no gradients.",
-  "status": "completed",
-  "task_id": "task_01M8NTF0FF19VQ4BNZQPQJC5TQ"
-}

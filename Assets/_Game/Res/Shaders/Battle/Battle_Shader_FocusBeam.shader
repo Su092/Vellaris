@@ -31,7 +31,11 @@ Shader "S/Battle/Resonant Beam"
             half4 frag(Varyings i) : SV_Target
             {
                 half facing = abs(dot(normalize(i.normal),(i.view * rsqrt(max(dot(i.view,i.view),1e-8)))));
-                return half4(lerp(half3(.48,.72,.62),half3(1,.97,.84),smoothstep(.06,.72,facing)),1);
+                half3 glaze = lerp(half3(.69,.85,.77),half3(1,.98,.87),smoothstep(.08,.64,facing));
+                #ifndef UNITY_COLORSPACE_GAMMA
+                    glaze = GammaToLinearSpace(glaze);
+                #endif
+                return half4(glaze,1);
             }
             ENDCG
         }

@@ -115,6 +115,7 @@ MonoBehaviour:
   muzzle: {fileID: 8199448542339549231}
   fire: {fileID: 7400000, guid: 283ccc2447f60bc4bbd8b9e44d9a9e4a, type: 2}
   reload: {fileID: 7400000, guid: 76e458d3115f81748ae330ce6e9dd6d5, type: 2}
+  chargeLoop: {fileID: 7400000, guid: d51ac507fd75fd548adf98caff3f2318, type: 2}
 --- !u!4 &3496158832509900384 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -6607590735522635079, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}

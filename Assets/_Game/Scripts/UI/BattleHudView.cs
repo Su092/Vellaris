@@ -8,7 +8,7 @@ namespace S.Battle.UI
 {
     public sealed class BattleHudView : MonoBehaviour
     {
-        public enum Marker { Enemy, Chest, Upgrade }
+        public enum Marker { Enemy, Chest, Upgrade, Shop }
         [SerializeField] BattleHudBar boss, health, experience;
         [SerializeField] Text timerText, healthText, levelText, ammoText;
         [SerializeField] Image reticle, playerArrow;
@@ -17,6 +17,44 @@ namespace S.Battle.UI
         [SerializeField] Image[] markerTemplates, slotSelection, slotIcons;
         [SerializeField] Button pauseButton;
         [SerializeField, Min(1)] float mapRange = 32f;
+        [SerializeField] Sprite shopMarker, waterIcon;
+        internal Sprite WaterIcon => waterIcon;
+        Text waterLabel;
+        RectTransform waterIconRect;
+        int shownWater = -1;
+
+        void CreateWaterCounter()
+        {
+            var group = (RectTransform)new GameObject("Water points", typeof(RectTransform), typeof(Canvas)).transform;
+            group.SetParent(timerText.transform.parent, false);
+            group.anchorMin = group.anchorMax = Vector2.one;
+            group.pivot = new Vector2(1, .5f);
+            group.sizeDelta = new Vector2(215, 76);
+            group.anchoredPosition = new Vector2(timerText.rectTransform.anchoredPosition.x + timerText.rectTransform.rect.xMax, -123);
+            var overlay = group.GetComponent<Canvas>();
+            overlay.overrideSorting = true;
+            overlay.sortingOrder = 80;
+
+            var image = new GameObject("Water icon", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            image.rectTransform.SetParent(group, false);
+            waterIconRect = image.rectTransform;
+            waterIconRect.anchorMin = waterIconRect.anchorMax = new Vector2(1, .5f);
+            waterIconRect.pivot = new Vector2(1, .5f);
+            waterIconRect.sizeDelta = new Vector2(72, 72);
+            image.sprite = waterIcon;
+            image.raycastTarget = false;
+            waterLabel = Instantiate(timerText, group, false);
+            waterLabel.name = "Balance";
+            var labelRect = waterLabel.rectTransform;
+            labelRect.anchorMin = labelRect.anchorMax = new Vector2(1, .5f);
+            labelRect.pivot = new Vector2(1, .5f);
+            labelRect.sizeDelta = new Vector2(144, 72);
+            labelRect.anchoredPosition = Vector2.zero;
+            waterLabel.alignment = TextAnchor.MiddleRight;
+            waterLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+            waterLabel.verticalOverflow = VerticalWrapMode.Overflow;
+        }
+
         public Button PauseButton => pauseButton;
         public BattleHudBar BossBar => boss;
         public event Action PauseRequested;
@@ -26,11 +64,20 @@ namespace S.Battle.UI
         readonly Stack<Image> unusedEnemyMarkers = new Stack<Image>();
         readonly ChainItem[] shownItems = new ChainItem[3];
         BattleSession game;
-        int shownHp = -1, shownSeconds = -1, selectedSlot = -1;
+        BattleHudHealthFeedback healthFeedback;
+        int shownSeconds = -1, selectedSlot = -1;
         (int xp, int need, int level) shownExperience;
         (int ammo, int capacity, bool reloading) shownWeapon;
         float shownBossHp = -1f, shownBossMax = -1f;
         Transform player;
+        Image reloadTrack, reloadFill;
+        Color ammoInk;
+        Vector3 ammoScale;
+        float reloadFlashUntil;
+        bool flashingAmmo;
+        CanvasGroup bossAppearance;
+        Vector2 bossHome;
+        float bossEntrance;
 
         void OnEnable()
         {
@@ -41,30 +88,54 @@ namespace S.Battle.UI
         {
             pauseButton.onClick.RemoveListener(RequestPause);
             hitMarker.enabled = false;
+            healthFeedback?.Clear();
         }
         internal void Bind(BattleSession session)
         {
             game = session;
+            if (!reloadTrack)
+            {
+                ammoInk = ammoText.color;
+                ammoScale = ammoText.rectTransform.localScale;
+                reloadTrack = MakeLine(ammoText.transform, "Reload track", new Color32(81, 35, 62, 150));
+                var track = reloadTrack.rectTransform;
+                track.anchorMin = new Vector2(.15f, 0);
+                track.anchorMax = new Vector2(.85f, 0);
+                track.sizeDelta = new Vector2(0, 3);
+                track.anchoredPosition = Vector2.zero;
+                reloadFill = MakeLine(track, "Reload progress", new Color32(150, 225, 201, 255));
+                reloadFill.rectTransform.anchorMin = Vector2.zero;
+                reloadFill.rectTransform.offsetMin = reloadFill.rectTransform.offsetMax = Vector2.zero;
+                reloadTrack.gameObject.SetActive(false);
+                if (!boss.TryGetComponent(out bossAppearance)) bossAppearance = boss.gameObject.AddComponent<CanvasGroup>();
+                bossHome = ((RectTransform)boss.transform).anchoredPosition;
+            }
+            if (!waterLabel) CreateWaterCounter();
             SetMapPlayer(session.transform);
+            healthFeedback ??= new BattleHudHealthFeedback(health, BattleDamageVignette.Create(transform));
+            SetHealthLabel(session.Hp, PlayerDef.MaxHp);
+            healthFeedback.Snap(Fraction(session.Hp, PlayerDef.MaxHp));
             SyncValues();
         }
 
-        internal void SetPlaying(bool value)
+        internal void SetPlaying(bool value, bool keepHealthFeedback)
         {
             pauseButton.interactable = value;
             reticle.enabled = value;
             hitMarker.enabled = value;
+            if (!value && !keepHealthFeedback) healthFeedback?.Clear();
         }
 
         void SyncValues()
         {
-            int hp = Mathf.CeilToInt(game.Hp);
-            if (hp != shownHp)
-            {
-                SetHealth(hp, (int)PlayerDef.MaxHp);
-                shownHp = hp;
-            }
             var run = game.Run;
+            int visibleWater = Mathf.Min(run.WaterPoints, 9999);
+            if (shownWater != visibleWater)
+            {
+                shownWater = visibleWater;
+                waterLabel.text = shownWater.ToString();
+                waterIconRect.anchoredPosition = new Vector2(-waterLabel.preferredWidth - 5f, 0);
+            }
             var xp = (run.Xp, run.Need, run.Level);
             if (xp != shownExperience)
             {
@@ -83,7 +154,23 @@ namespace S.Battle.UI
             {
                 if (weapon.reloading) SetText(ammoText, "装填中");
                 else SetAmmo(weapon.Ammo, weapon.Capacity);
+                if (shownWeapon.reloading && !weapon.reloading && gun.Ammo == gun.Capacity)
+                {
+                    reloadFlashUntil = Time.unscaledTime + .22f;
+                    flashingAmmo = true;
+                }
                 shownWeapon = weapon;
+            }
+            if (reloadTrack.gameObject.activeSelf != weapon.reloading)
+                reloadTrack.gameObject.SetActive(weapon.reloading);
+            if (weapon.reloading)
+                reloadFill.rectTransform.anchorMax = new Vector2(1f - Fraction(gun.ReloadLeft, gun.ReloadDuration), 1);
+            if (flashingAmmo)
+            {
+                float flash = Mathf.Clamp01((reloadFlashUntil - Time.unscaledTime) / .22f);
+                ammoText.color = Color.Lerp(ammoInk, new Color32(255, 225, 154, 255), flash);
+                ammoText.rectTransform.localScale = ammoScale * (1f + .08f * flash);
+                flashingAmmo = flash > 0;
             }
             var target = game.Boss;
             float hpNow = target ? target.Hp : 0f;
@@ -94,15 +181,27 @@ namespace S.Battle.UI
                 shownBossHp = hpNow;
                 shownBossMax = hpMax;
             }
+            int firstSlot = gun.LastFiredSlot / shownItems.Length * shownItems.Length;
             for (int i = 0; i < shownItems.Length; i++)
             {
-                var item = run.Equipment[i];
-                if (item == shownItems[i] && selectedSlot == gun.LastFiredSlot) continue;
-                Sprite icon = item == null ? null : Parts.IsBullet(item.Kind) ? bulletIcon : modifierIcon;
-                SetSlot(i, icon, item != null && Parts.IsBullet(item.Kind) && i == gun.LastFiredSlot);
+                int slot = firstSlot + i;
+                var item = slot < run.ActiveSlots ? run.Equipment[slot] : null;
+                bool bullet = gun.IsBulletSlot(slot);
+                Sprite icon = item == null ? null : bullet ? bulletIcon : modifierIcon;
+                if (item == shownItems[i] && selectedSlot == gun.LastFiredSlot && slotIcons[i].sprite == icon) continue;
+                SetSlot(i, icon, bullet && slot == gun.LastFiredSlot);
                 shownItems[i] = item;
             }
             selectedSlot = gun.LastFiredSlot;
+        }
+
+        static Image MakeLine(Transform parent, string name, Color tint)
+        {
+            var image = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            image.transform.SetParent(parent, false);
+            image.color = tint;
+            image.raycastTarget = false;
+            return image;
         }
 
         void RequestPause() => PauseRequested?.Invoke();
@@ -111,13 +210,38 @@ namespace S.Battle.UI
         public void SetBoss(float current, float max)
         {
             boss.SetValue(Fraction(current, max));
-            boss.gameObject.SetActive(current > 0 && max > 0);
+            bool visible = current > 0 && max > 0;
+            if (visible && !boss.gameObject.activeSelf && bossAppearance)
+            {
+                bossEntrance = 0;
+                DrawBossEntrance();
+            }
+            boss.gameObject.SetActive(visible);
         }
+        void DrawBossEntrance()
+        {
+            float t = Mathf.SmoothStep(0, 1, bossEntrance);
+            bossAppearance.alpha = Mathf.Lerp(.15f, 1f, t);
+            ((RectTransform)boss.transform).anchoredPosition = bossHome + Vector2.up * (8f * (1f - t));
+        }
+
         public void SetHealth(int current, int max)
         {
-            health.SetValue(Fraction(current, max));
-            SetText(healthText, $"{current} / {max}");
+            float normalized = Fraction(current, max);
+            if (healthFeedback == null) health.SetValue(normalized);
+            else healthFeedback.Snap(normalized);
+            SetHealthLabel(current, max);
         }
+        internal void AnimateHealth(float current, float max)
+        {
+            SetHealthLabel(current, max);
+            float normalized = Fraction(current, max);
+            if (isActiveAndEnabled) healthFeedback.Change(normalized, Time.unscaledTimeAsDouble);
+            else healthFeedback.Snap(normalized);
+        }
+        void SetHealthLabel(float current, float max)
+            => SetText(healthText, $"{Mathf.CeilToInt(current)} / {Mathf.CeilToInt(max)}");
+
         public void SetExperience(int current, int max, int level)
         {
             experience.SetValue(Fraction(current, max));
@@ -138,7 +262,8 @@ namespace S.Battle.UI
             if (!target) return;
             RemoveMarker(target);
             var icon = kind == Marker.Enemy && unusedEnemyMarkers.Count > 0
-                ? unusedEnemyMarkers.Pop() : Instantiate(markerTemplates[(int)kind], map, false);
+                ? unusedEnemyMarkers.Pop() : Instantiate(markerTemplates[(int)(kind == Marker.Shop ? Marker.Upgrade : kind)], map, false);
+            if (kind == Marker.Shop) icon.sprite = shopMarker;
             icon.enabled = false;
             icon.transform.SetSiblingIndex(playerArrow.transform.GetSiblingIndex());
             markers.Add(target, icon);
@@ -161,6 +286,12 @@ namespace S.Battle.UI
         void LateUpdate()
         {
             if (game) SyncValues();
+            if (bossAppearance && boss.gameObject.activeSelf && bossEntrance < 1f)
+            {
+                bossEntrance = Mathf.MoveTowards(bossEntrance, 1, Time.unscaledDeltaTime / .2f);
+                DrawBossEntrance();
+            }
+            healthFeedback?.Tick(Time.unscaledTimeAsDouble);
             if (player) playerArrow.rectTransform.localRotation = Quaternion.Euler(0, 0, -player.eulerAngles.y);
             foreach (var pair in markers)
             {

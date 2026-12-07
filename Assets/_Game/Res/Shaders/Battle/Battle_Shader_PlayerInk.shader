@@ -2,9 +2,11 @@ Shader "S/Battle/Player Ink"
 {
     Properties
     {
+        [PerRendererData] _ImpactTint ("Impact tint", Vector) = (1,1,1,1)
         _MainTex ("Body and eye atlas", 2D) = "white" {}
         _PorcelainGrey ("Porcelain grey mix", Range(0, 1)) = 0
         [PerRendererData] _WaterCrownGlaze ("Water crown glaze", Float) = 0
+        [PerRendererData] _HandProjectionY ("Hand projection scale", Float) = 0
         [PerRendererData] _FirstPersonHands ("First person hands", Float) = 0
     }
     SubShader
@@ -19,8 +21,8 @@ Shader "S/Battle/Player Ink"
             #include "../Arena/Arena_Shader_Palette.cginc"
 
             sampler2D _MainTex;
-            float4 _MainTex_ST;
-            float _WaterCrownGlaze, _FirstPersonHands, _ArenaNightBlend, _PorcelainGrey;
+            float4 _MainTex_ST, _ImpactTint;
+            float _HandProjectionY, _WaterCrownGlaze, _FirstPersonHands, _ArenaNightBlend, _PorcelainGrey;
 
             struct Varyings
             {
@@ -36,7 +38,11 @@ Shader "S/Battle/Player Ink"
                 o.pos = UnityObjectToClipPos(v.vertex);
                 // Reserve near-camera depth for the hands while retaining their own depth order.
                 if (_FirstPersonHands > .5)
+                {
+                    if (_HandProjectionY > 0)
+                        o.pos.xy *= _HandProjectionY / abs(UNITY_MATRIX_P._m11);
                     o.pos.z = lerp(UNITY_NEAR_CLIP_VALUE * o.pos.w, o.pos.z, .015);
+                }
                 o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 o.viewAndCrease = float4(WorldSpaceViewDir(v.vertex), v.texcoord1.x);
@@ -70,7 +76,7 @@ Shader "S/Battle/Player Ink"
                     colour = pigment * lerp(.86 * shade, light, diffuse) * (1 - .15 * i.viewAndCrease.w);
                     colour = lerp(colour, light, .43 * glint);
                 }
-                return OutputColour(colour);
+                return OutputColour(colour * _ImpactTint.rgb);
             }
             ENDCG
         }

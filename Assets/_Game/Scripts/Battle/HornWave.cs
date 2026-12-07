@@ -42,6 +42,7 @@ namespace S.Battle
         Shot shot;
         Vector3 origin, forward, center;
         Quaternion rotation;
+        readonly PartFlight flight = new PartFlight();
         float age, lifetime, baseRadius, speed, phase;
         bool maskDirty;
 
@@ -67,11 +68,11 @@ namespace S.Battle
             rotation = surface.transform.rotation;
             forward = surface.transform.forward;
             center = origin;
+            flight.Reset();
             age = 0f;
-            float baseLifetime = ammo is HornRound horn ? horn.flightLifetime : HornRound.DefaultLifetime;
-            lifetime = Mathf.Max(.01f, baseLifetime * (1f + shot.RangeBonus));
+            lifetime = shot.Life;
             phase = UnityEngine.Random.Range(0f, 95f);
-            speed = shot.Speed * round.speed;
+            speed = shot.Speed;
             baseRadius = 1.05f * round.size * shot.Radius / .085f;
             struck.Clear();
             float radius = Radius(0);
@@ -121,7 +122,13 @@ namespace S.Battle
 
         bool AdvanceTo(float nextTime)
         {
-            Vector3 delta = origin + forward * (speed * nextTime) - center;
+            Vector3 delta = flight.Step(session,shot,center,forward,speed,nextTime-age);
+            if (delta.sqrMagnitude > 0 && shot.Trajectory != default)
+            {
+                forward = delta.normalized;
+                rotation = Quaternion.LookRotation(forward);
+                renderer.transform.rotation = rotation;
+            }
             bool stopped = Physics.Linecast(center, center + delta, out var wall, BattleSession.MapMask,
                 QueryTriggerInteraction.Ignore);
             if (stopped)
@@ -142,9 +149,10 @@ namespace S.Battle
                 Array.Resize(ref contacts, contacts.Length * 2);
             if (count > 0 && delta.sqrMagnitude > 0f)
                 Sweep(center, delta, Radius(age), radius, count);
+            if (stopped) session.Contact(shot,null,wall.point,wall.normal,forward,shot.Damage);
             center += delta;
             age = nextTime;
-            return stopped || struck.Count >= MaxTargets;
+            return stopped || struck.Count >= MaxTargets + shot.Pierce;
         }
 
         void Sweep(Vector3 start, Vector3 travel, float oldRadius, float newRadius, int count)
@@ -197,9 +205,9 @@ namespace S.Battle
             candidates.Sort(CompareHits);
             foreach (var c in candidates)
             {
-                if (float.IsInfinity(c.fraction) || struck.Count >= MaxTargets) break;
+                if (float.IsInfinity(c.fraction) || struck.Count >= MaxTargets + shot.Pierce) break;
                 if (!struck.Add(c.enemy)) continue;
-                InstrumentProjectile.Hit(session, c.enemy, shot.Damage * round.damage);
+                session.Contact(shot,c.enemy,c.point,c.normal,forward,shot.Damage);
                 session.InstrumentImpacts.Get().Play(session, round, c.point, c.normal, shot.Radius / .085f, c.enemy);
             }
         }

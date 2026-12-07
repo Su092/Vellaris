@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 536e45df70cb1ab40a7f0cf00ab3f611, type: 3}
+  m_Name: Battle_Round_SeedPistol
+  m_EditorClassIdentifier: Assembly-CSharp::S.Battle.WaterGrenadeRound
+  pattern: 0
+  flight: {fileID: 4300000, guid: a86fa0002c1430840b57665b2b89ecc4, type: 2}
+  impact: {fileID: 4300000, guid: a86fa0002c1430840b57665b2b89ecc4, type: 2}
+  cadence: 3.5
+  speed: 0.3
+  damage: 2.2
+  range: 1
+  size: 0.27
+  impactSize: 5.5
+  landingPatterns:
+  - count: 32
+    reach: 0.84
+    height: 0.48
+    dropRadius: 0.024
+    crownHeight: 1.32
+    lobes: 0
+  - count: 44
+    reach: 1.04
+    height: 0.21
+    dropRadius: 0.019
+    crownHeight: 0.66
+    lobes: 0
+  - count: 24
+    reach: 1.02
+    height: 0.34
+    dropRadius: 0.036
+    crownHeight: 1
+    lobes: 5
+  landingCrown: {fileID: 4300000, guid: 9c0b8cfdbb9ecb747a0ae5bda573726d, type: 2}
+  hardSpeedRetention: 0.5
+  softSpeedRetention: 0.2
+  gravityMultiplier: 1.35
+  contactMaterial: {fileID: 13400000, guid: d08f04ca978f81b4d890688174595d89, type: 2}

@@ -27,14 +27,14 @@ namespace S.Player
         void Awake()
         {
             capsule = GetComponent<CharacterController>();
-            playArea = terrain.GetComponent<LandscapePlayArea>();
+            if (terrain) playArea = terrain.GetComponent<LandscapePlayArea>();
             pitch = Mathf.DeltaAngle(0f, eyes.localEulerAngles.x);
         }
 
         void Start() => SetCursor(true);
         void OnDisable() => SetCursor(false);
 
-        static void SetCursor(bool captured)
+        internal static void SetCursor(bool captured)
         {
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             if (BattleFrameSimulation.Auto) captured = false;
@@ -90,13 +90,14 @@ namespace S.Player
             Vector3 position = transform.position;
             var target = new Vector2(position.x + delta.x, position.z + delta.z);
             float inset = capsule.radius + capsule.skinWidth;
-            target = playArea.ClampPosition(target, inset);
+            if (playArea) target = playArea.ClampPosition(target, inset);
             delta.x = target.x - position.x;
             delta.z = target.y - position.z;
             if (capsule.isGrounded && verticalSpeed < 0f) verticalSpeed = -2f;
             verticalSpeed -= rules.Gravity * dt;
             delta.y = verticalSpeed * dt;
             capsule.Move(delta);
+            if (!playArea) return;
             // Slopes and obstacle contacts can deflect the controller outwards during Move.
             Vector3 resolved = transform.position;
             var horizontal = new Vector2(resolved.x, resolved.z);

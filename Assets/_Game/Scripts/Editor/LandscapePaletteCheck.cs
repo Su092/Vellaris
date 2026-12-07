@@ -92,6 +92,11 @@ public static class LandscapePaletteCheck
         Require(!palette.TargetIsGreen && !palette.TargetIsNight, "Day selection should exit green");
 
         BattleEnemy survivingElite = null;
+        // Exercise the encounter triggers without unrelated waves killing the stationary player
+        // or dropping experience close enough to open the upgrade screen.
+        battle.waves.startCount = battle.waves.endCount = 0;
+        battle.waves.nearRadius = 40f;
+        battle.waves.farRadius = 48f;
         battle.enabled = true;
         for (int stage = 0; stage < 4; stage++)
         {
