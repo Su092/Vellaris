@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
-using UnityEngine;
 using S.Core;
+using S.Core.Balance;
+using UnityEngine;
 
 namespace S.Battle
 {
@@ -10,9 +11,6 @@ namespace S.Battle
     internal sealed class HornWave
     {
         const int Grid = 21;
-        const int MaxTargets = 5;
-        const float ExpansionSpeed = 0.7f; // Radius increase in metres per second.
-        // The authored bowl is 0.16 units deep at unit radius.
         const float MeshDepth = .16f;
         const float FrontDepth = 1.15f;
         const int EnemyMask = 1 << BattleSession.EnemyLayer;
@@ -20,6 +18,8 @@ namespace S.Battle
         static readonly int Progress = Shader.PropertyToID("_Progress");
         static readonly int WavePhase = Shader.PropertyToID("_WavePhase");
         static readonly Vector3[] front = BuildFront();
+        static readonly byte[] openDisc = BuildOpenDisc();
+        static Texture2D sharedOpenMask;
 
         struct Candidate
         {
@@ -33,8 +33,7 @@ namespace S.Battle
         readonly HashSet<BattleEnemy> struck = new HashSet<BattleEnemy>();
         readonly byte[] visible = new byte[Grid * Grid];
         readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
-        readonly Texture2D mask = new Texture2D(Grid, Grid, TextureFormat.R8, false, true)
-        { name = "Horn wave visibility", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+        Texture2D dynamicMask;
         Collider[] contacts = new Collider[16];
         MeshRenderer renderer;
         BattleSession session;
@@ -43,8 +42,9 @@ namespace S.Battle
         Vector3 origin, forward, center;
         Quaternion rotation;
         readonly PartFlight flight = new PartFlight();
-        float age, lifetime, baseRadius, speed, phase;
-        bool maskDirty;
+        float age, lifetime, baseRadius, speed, phase, expansionSpeed = .7f;
+        int maxTargets = 5;
+        bool maskDirty, hasOcclusion;
 
         static Vector3[] BuildFront()
         {
@@ -53,9 +53,34 @@ namespace S.Battle
             {
                 float x = 2f * ((i % Grid + .5f) / Grid) - 1f;
                 float y = 2f * ((i / Grid + .5f) / Grid) - 1f;
-                points[i] = new Vector3(x, y, -FrontDepth * (x*x + y*y));
+                points[i] = new Vector3(x, y, -FrontDepth * (x * x + y * y));
             }
             return points;
+        }
+
+        static byte[] BuildOpenDisc()
+        {
+            var disc = new byte[Grid * Grid];
+            for (int i = 0; i < front.Length; i++)
+            {
+                var p = front[i];
+                disc[i] = p.x * p.x + p.y * p.y <= 1f ? (byte)255 : (byte)0;
+            }
+            return disc;
+        }
+
+        static Texture2D GetSharedOpenMask()
+        {
+            if (sharedOpenMask) return sharedOpenMask;
+            sharedOpenMask = new Texture2D(Grid, Grid, TextureFormat.R8, false, true)
+            {
+                name = "Horn wave open visibility",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            sharedOpenMask.SetPixelData(openDisc, 0);
+            sharedOpenMask.Apply(false, true);
+            return sharedOpenMask;
         }
 
         public void Begin(BattleSession owner, InstrumentRound ammo, Shot fired, MeshRenderer surface)
@@ -73,35 +98,75 @@ namespace S.Battle
             lifetime = shot.Life;
             phase = UnityEngine.Random.Range(0f, 95f);
             speed = shot.Speed;
+
+            if (GameDataCatalog.Current.TryGetSpecialAmmoById("Horn_Default", out var cfg))
+            {
+                expansionSpeed = cfg.EffectRadius > 0f ? cfg.EffectRadius : .7f;
+                maxTargets = cfg.MaxCount > 0 ? cfg.MaxCount : 5;
+            }
+            else
+            {
+                expansionSpeed = .7f;
+                maxTargets = 5;
+            }
+
             baseRadius = 1.05f * round.size * shot.Radius / .085f;
             struck.Clear();
-            float radius = Radius(0);
-            bool nearCover = Physics.CheckSphere(origin, radius * Mathf.Sqrt(1f + FrontDepth * FrontDepth), BattleSession.MapMask, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < front.Length; i++)
+            float radius = Radius(0f);
+            bool nearCover = Physics.CheckSphere(origin, radius * Mathf.Sqrt(1f + FrontDepth * FrontDepth),
+                BattleSession.MapMask, QueryTriggerInteraction.Ignore);
+
+            Buffer.BlockCopy(openDisc, 0, visible, 0, openDisc.Length);
+            hasOcclusion = false;
+            maskDirty = false;
+            if (nearCover)
             {
-                var p = front[i];
-                bool inside = p.x*p.x + p.y*p.y <= 1f;
-                bool blocked = inside && nearCover && Physics.Linecast(origin, origin + rotation * (radius * p),
-                    BattleSession.MapMask, QueryTriggerInteraction.Ignore);
-                visible[i] = inside && !blocked ? (byte)255 : (byte)0;
+                for (int i = 0; i < front.Length; i++)
+                {
+                    if (visible[i] == 0) continue;
+                    if (Physics.Linecast(origin, origin + rotation * (radius * front[i]),
+                        BattleSession.MapMask, QueryTriggerInteraction.Ignore))
+                    {
+                        visible[i] = 0;
+                        hasOcclusion = true;
+                        maskDirty = true;
+                    }
+                }
             }
-            maskDirty = true;
             Pose();
         }
 
-        float Radius(float time) => baseRadius * .24f + ExpansionSpeed * time;
+        float Radius(float time) => baseRadius * .24f + expansionSpeed * time;
 
         void Pose()
         {
             renderer.transform.position = center;
             renderer.transform.localScale = new Vector3(1f, 1f, FrontDepth / MeshDepth) * Radius(age);
-            if (maskDirty)
+            Texture2D activeMask;
+            if (!hasOcclusion)
             {
-                mask.SetPixelData(visible, 0);
-                mask.Apply(false, false);
-                maskDirty = false;
+                activeMask = GetSharedOpenMask();
             }
-            properties.SetTexture(Mask, mask);
+            else
+            {
+                if (!dynamicMask)
+                {
+                    dynamicMask = new Texture2D(Grid, Grid, TextureFormat.R8, false, true)
+                    {
+                        name = "Horn wave visibility",
+                        wrapMode = TextureWrapMode.Clamp,
+                        filterMode = FilterMode.Bilinear
+                    };
+                }
+                if (maskDirty)
+                {
+                    dynamicMask.SetPixelData(visible, 0);
+                    dynamicMask.Apply(false, false);
+                    maskDirty = false;
+                }
+                activeMask = dynamicMask;
+            }
+            properties.SetTexture(Mask, activeMask);
             properties.SetFloat(Progress, age / lifetime);
             properties.SetFloat(WavePhase, phase + age * 5.2f);
             renderer.SetPropertyBlock(properties);
@@ -112,18 +177,15 @@ namespace S.Battle
             float endTime = Mathf.Min(lifetime, age + dt);
             bool stopped = false;
             while (age < endTime && !stopped)
-            {
-                // Sweep the expanding face in short intervals, including during a slow frame.
                 stopped = AdvanceTo(Mathf.Min(endTime, age + 1f / 30f));
-            }
             Pose();
             return stopped || age >= lifetime;
         }
 
         bool AdvanceTo(float nextTime)
         {
-            Vector3 delta = flight.Step(session,shot,center,forward,speed,nextTime-age);
-            if (delta.sqrMagnitude > 0 && shot.Trajectory != default)
+            Vector3 delta = flight.Step(session, shot, center, forward, speed, nextTime - age);
+            if (delta.sqrMagnitude > 0f && shot.Trajectory != default)
             {
                 forward = delta.normalized;
                 rotation = Quaternion.LookRotation(forward);
@@ -143,16 +205,14 @@ namespace S.Battle
             Vector3 centre = center + (delta - forward * depth) * .5f;
             Vector3 half = new Vector3(radius + Mathf.Abs(local.x) * .5f, radius + Mathf.Abs(local.y) * .5f,
                 (Mathf.Abs(local.z) + depth) * .5f + .001f);
-            int count;
-            while ((count = Physics.OverlapBoxNonAlloc(centre, half, contacts, rotation,
-                       EnemyMask | BattleSession.MapMask, QueryTriggerInteraction.Ignore)) == contacts.Length)
-                Array.Resize(ref contacts, contacts.Length * 2);
+            int count = S.Infrastructure.PhysicsQuery.PhysicsQueryService.OverlapBox(
+                centre, half, rotation, EnemyMask | BattleSession.MapMask, ref contacts);
             if (count > 0 && delta.sqrMagnitude > 0f)
                 Sweep(center, delta, Radius(age), radius, count);
-            if (stopped) session.Contact(shot,null,wall.point,wall.normal,forward,shot.Damage);
+            if (stopped) session.Contact(shot, null, wall.point, wall.normal, forward, shot.Damage);
             center += delta;
             age = nextTime;
-            return stopped || struck.Count >= MaxTargets + shot.Pierce;
+            return stopped || struck.Count >= maxTargets + shot.Pierce;
         }
 
         void Sweep(Vector3 start, Vector3 travel, float oldRadius, float newRadius, int count)
@@ -167,6 +227,7 @@ namespace S.Battle
                     candidates.Add(new Candidate { collider = c, enemy = enemy, fraction = float.PositiveInfinity });
             }
             if (!map && candidates.Count == 0) return;
+
             for (int i = 0; i < front.Length; i++)
             {
                 if (visible[i] == 0) continue;
@@ -179,6 +240,7 @@ namespace S.Battle
                 if (map && Physics.Raycast(ray, out var block, length, BattleSession.MapMask, QueryTriggerInteraction.Ignore))
                 {
                     visible[i] = 0;
+                    hasOcclusion = true;
                     maskDirty = true;
                     clear = block.distance;
                 }
@@ -203,17 +265,21 @@ namespace S.Battle
                 }
             }
             candidates.Sort(CompareHits);
-            foreach (var c in candidates)
+            for (int i = 0; i < candidates.Count; i++)
             {
-                if (float.IsInfinity(c.fraction) || struck.Count >= MaxTargets + shot.Pierce) break;
+                var c = candidates[i];
+                if (float.IsInfinity(c.fraction) || struck.Count >= maxTargets + shot.Pierce) break;
                 if (!struck.Add(c.enemy)) continue;
-                session.Contact(shot,c.enemy,c.point,c.normal,forward,shot.Damage);
+                session.Contact(shot, c.enemy, c.point, c.normal, forward, shot.Damage);
                 session.InstrumentImpacts.Get().Play(session, round, c.point, c.normal, shot.Radius / .085f, c.enemy);
             }
         }
 
         static int CompareHits(Candidate a, Candidate b) => a.fraction.CompareTo(b.fraction);
 
-        public void Dispose() => UnityEngine.Object.Destroy(mask);
+        public void Dispose()
+        {
+            if (dynamicMask) UnityEngine.Object.Destroy(dynamicMask);
+        }
     }
 }

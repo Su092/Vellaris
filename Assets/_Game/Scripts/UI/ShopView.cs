@@ -8,8 +8,8 @@ namespace S.Battle.UI
 {
     public sealed class ShopView : MonoBehaviour
     {
-        static readonly Color Cream = BattleItemChoiceView.IvoryInk;
-        static readonly Color Plum = BattleItemChoiceView.PlumInk;
+        static readonly Color Cream = PartVisualLibrary.IvoryInk;
+        static readonly Color Plum = PartVisualLibrary.PlumInk;
         static readonly Color Mint = new Color32(185, 230, 201, 255);
 
         sealed class Offer
@@ -22,18 +22,16 @@ namespace S.Battle.UI
         }
 
         BattleSession game;
-        BattleItemChoiceView library;
+        IPartVisualProvider library;
         Font font;
         Sprite pill;
         RectTransform layout;
         PartDetailView detail;
         Button refresh;
         Offer[] offers;
-        RectTransform pressedFace;
-        Action commit;
-        float pressedTime;
+        UiPressAnimator pressAnimator;
 
-        internal static ShopView Create(Transform parent, BattleSession game, BattleItemChoiceView library,
+        internal static ShopView Create(Transform parent, BattleSession game, IPartVisualProvider library,
             Font font, Sprite platform, Sprite refreshArt, Sprite pill, PartDetailView detailPrefab)
         {
             var root = new GameObject("Water shop", typeof(RectTransform), typeof(Image), typeof(ShopView));
@@ -54,13 +52,13 @@ namespace S.Battle.UI
 
         void Build(Sprite platform, Sprite refreshArt, PartDetailView detailPrefab)
         {
-            layout = Node(transform, "Shop layout", 0, 0, 1600, 900);
-            Label(layout, "水源商店", -132, 264, 750, 82, 54, Cream);
-            var stone = Artwork(layout, "Floating stone", platform, -132, -35, 1110, 181);
-            var row = Node(stone.transform, "Merchandise", 0, 95, stone.rectTransform.rect.width, 212);
+            layout = Node(transform, "Shop layout", 0f, 0f, 1600f, 900f);
+            Label(layout, "水源商店", -132f, 264f, 750f, 82f, 54, Cream);
+            var stone = Artwork(layout, "Floating stone", platform, -132f, -35f, 1110f, 181f);
+            var row = Node(stone.transform, "Merchandise", 0f, 95f, stone.rectTransform.rect.width, 212f);
             var arrangement = row.gameObject.AddComponent<HorizontalLayoutGroup>();
             arrangement.childAlignment = TextAnchor.MiddleCenter;
-            arrangement.spacing = 24;
+            arrangement.spacing = 24f;
             arrangement.childControlWidth = arrangement.childControlHeight = false;
             arrangement.childForceExpandWidth = arrangement.childForceExpandHeight = false;
             detail = Instantiate(detailPrefab, layout, false);
@@ -68,37 +66,37 @@ namespace S.Battle.UI
             offers = new Offer[game.ActiveShop.Count];
             for (int i = 0; i < offers.Length; i++)
                 offers[i] = CreateOffer(row, i);
-            refresh = Action(layout, "Restock", 571, 100, 124, 124, refreshArt, Color.white);
+            refresh = Action(layout, "Restock", 571f, 100f, 124f, 124f, refreshArt, Color.white);
             BindPress(refresh, Restock);
-            Label(layout, "刷新商品", 571, 8, 240, 50, 31, Cream);
-            var cost = Artwork(layout, "Refresh cost", pill, 571, -41, 108, 48);
+            Label(layout, "刷新商品", 571f, 8f, 240f, 50f, 31, Cream);
+            var cost = Artwork(layout, "Refresh cost", pill, 571f, -41f, 108f, 48f);
             StylePill(cost);
-            Artwork(cost.transform, "Currency", game.Hud.WaterIcon, -18, 0, 47, 47);
-            Label(cost.transform, RunState.ShopStock.RefreshCost.ToString(), 20, 0, 46, 46, 29, Plum);
-            var leave = Action(layout, "离开商店", 571, -162, 205, 60, pill, Cream);
-            Label(leave.targetGraphic.transform, "离开商店", 0, 0, 190, 58, 28, Plum);
+            Artwork(cost.transform, "Currency", game.Hud.WaterIcon, -18f, 0f, 47f, 47f);
+            Label(cost.transform, RunState.ShopStock.RefreshCost.ToString(), 20f, 0f, 46f, 46f, 29, Plum);
+            var leave = Action(layout, "离开商店", 571f, -162f, 205f, 60f, pill, Cream);
+            Label(leave.targetGraphic.transform, "离开商店", 0f, 0f, 190f, 58f, 28, Plum);
             BindPress(leave, game.Resume);
             detail.transform.SetAsLastSibling();
         }
 
         Offer CreateOffer(RectTransform row, int slot)
         {
-            var root = Node(row, "Offer " + (slot + 1), 0, 0, 178, 212);
+            var root = Node(row, "Offer " + (slot + 1), 0f, 0f, 178f, 212f);
             root.gameObject.SetActive(false);
             var hit = root.gameObject.AddComponent<Image>();
             hit.color = Color.clear;
             var offer = new Offer();
             offer.target = root.gameObject.AddComponent<PartSlotTarget>();
-            offer.target.ring = Artwork(root, "Focus", null, 0, 42, 151, 151);
+            offer.target.ring = Artwork(root, "Focus", null, 0f, 42f, 151f, 151f);
             offer.target.ring.color = Mint;
-            var inspect = Action(root, "Rarity", 0, 42, 140, 140, null, Color.white);
+            var inspect = Action(root, "Rarity", 0f, 42f, 140f, 140f, null, Color.white);
             offer.frame = (Image)inspect.targetGraphic;
-            offer.art = Artwork(root, "Part", null, 0, 42, 108, 108);
+            offer.art = Artwork(root, "Part", null, 0f, 42f, 108f, 108f);
             inspect.onClick.AddListener(() => detail.Show(offer.target, offer.item));
 
-            offer.purchase = Action(root, "Buy", 0, -82, 132, 50, pill, Cream);
-            Artwork(offer.purchase.targetGraphic.transform, "Currency", game.Hud.WaterIcon, -23, 0, 45, 45);
-            offer.price = Label(offer.purchase.targetGraphic.transform, "", 21, 0, 60, 50, 30, Plum);
+            offer.purchase = Action(root, "Buy", 0f, -82f, 132f, 50f, pill, Cream);
+            Artwork(offer.purchase.targetGraphic.transform, "Currency", game.Hud.WaterIcon, -23f, 0f, 45f, 45f);
+            offer.price = Label(offer.purchase.targetGraphic.transform, "", 21f, 0f, 60f, 50f, 30, Plum);
             BindPress(offer.purchase, () => Buy(slot));
             return offer;
         }
@@ -141,52 +139,28 @@ namespace S.Battle.UI
 
         void Restock()
         {
-            if (!game.ActiveShop.Refresh()) return;
+            if (!game.RefreshShop()) return;
             detail.gameObject.SetActive(false);
             SyncOffers();
         }
 
         void BindPress(Button button, Action action)
         {
-            button.onClick.AddListener(() =>
-            {
-                if (pressedFace || !button.IsInteractable()) return;
-                pressedFace = button.targetGraphic.rectTransform;
-                pressedTime = Time.unscaledTime;
-                commit = action;
-            });
+            button.onClick.AddListener(() => pressAnimator.TryBegin(button, action));
         }
 
         void LateUpdate()
         {
             Fit();
-            if (!pressedFace) return;
-            float t = Mathf.Clamp01((Time.unscaledTime - pressedTime) / library.SelectionDuration);
-            pressedFace.localScale = BattleItemChoiceView.SelectionStretch(t, out float spring);
-            pressedFace.anchoredPosition = Vector2.up * (spring * pressedFace.rect.height * .06f);
-            if (t < 1f) return;
-            var action = commit;
-            ResetPress();
-            action();
+            pressAnimator.Tick(library.SelectionDuration);
         }
 
-        void OnDisable() => ResetPress();
-
-        void ResetPress()
-        {
-            if (pressedFace)
-            {
-                pressedFace.localScale = Vector3.one;
-                pressedFace.anchoredPosition = Vector2.zero;
-            }
-            pressedFace = null;
-            commit = null;
-        }
+        void OnDisable() => pressAnimator.Reset();
 
         void Fit()
         {
             var area = ((RectTransform)transform).rect.size;
-            layout.localScale = Vector3.one * Mathf.Min(area.x / 1600, area.y / 900);
+            layout.localScale = Vector3.one * Mathf.Min(area.x / 1600f, area.y / 900f);
         }
 
         static RectTransform Node(Transform parent, string name, float x, float y, float w, float h)
@@ -224,14 +198,14 @@ namespace S.Battle.UI
             face.type = Image.Type.Sliced;
             face.pixelsPerUnitMultiplier = 2f;
             face.material = library.CardWash;
-            face.color = BattleItemChoiceView.CardBaseColor;
+            face.color = PartVisualLibrary.CardBaseColor;
         }
 
         WaveButton Action(Transform parent, string name, float x, float y, float w, float h, Sprite art, Color tint)
         {
             var hit = Node(parent, name, x, y, w, h);
             hit.gameObject.AddComponent<Image>().color = Color.clear;
-            var face = Node(hit, "Face", 0, 0, w, h).gameObject.AddComponent<StartMenuButtonSurface>();
+            var face = Node(hit, "Face", 0f, 0f, w, h).gameObject.AddComponent<StartMenuButtonSurface>();
             face.raycastTarget = false;
             face.sprite = art;
             if (art == pill)
@@ -241,7 +215,7 @@ namespace S.Battle.UI
             else
             {
                 face.preserveAspect = true;
-                tint.a = BattleItemChoiceView.CardBaseColor.a / 255f;
+                tint.a = PartVisualLibrary.CardBaseColor.a / 255f;
                 face.color = tint;
             }
             var button = hit.gameObject.AddComponent<WaveButton>();

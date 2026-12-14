@@ -7,16 +7,19 @@ namespace S.Battle.UI
 {
     public sealed class EliteChestView : MonoBehaviour
     {
-        static readonly Color Ink = BattleItemChoiceView.PlumInk;
+        static readonly Color Ink = PartVisualLibrary.PlumInk;
         static readonly Color Cream = new Color32(255, 245, 220, 255);
         static readonly Color Mint = new Color32(190, 231, 207, 255);
         static readonly Color Muted = new Color32(118, 82, 98, 255);
+
         Font font;
         BattleItemChoiceView library;
         RectTransform layout;
+        RectTransform rewardLayout;
+        BattleItemChoiceView rewardChoices;
+        RectTransform replacementLayout;
         Part[] lastOffers;
         bool lastReplacing;
-
 
         internal static EliteChestView Create(Transform parent, Font font, BattleItemChoiceView library)
         {
@@ -49,23 +52,36 @@ namespace S.Battle.UI
             if (lastOffers == game.Offers && lastReplacing == game.ReplacingGun) return;
             lastOffers = game.Offers;
             lastReplacing = game.ReplacingGun;
-            if (layout) { layout.gameObject.SetActive(false); Destroy(layout.gameObject); }
+
             if (!game.ReplacingGun)
             {
-                layout = Node(transform, "Reward layout", 0, 0, 1920, 1080);
-                var choices = Instantiate(library, layout, false);
-                choices.ShowChest(game);
+                if (replacementLayout) replacementLayout.gameObject.SetActive(false);
+                if (!rewardLayout)
+                {
+                    rewardLayout = Node(transform, "Reward layout", 0f, 0f, 1920f, 1080f);
+                    rewardChoices = Instantiate(library, rewardLayout, false);
+                }
+                rewardLayout.gameObject.SetActive(true);
+                layout = rewardLayout;
+                rewardChoices.ShowChest(game);
             }
             else
             {
+                if (rewardLayout) rewardLayout.gameObject.SetActive(false);
+                if (replacementLayout)
+                {
+                    replacementLayout.gameObject.SetActive(false);
+                    Destroy(replacementLayout.gameObject);
+                }
                 S.UI.MenuNavigation.Open();
-                layout = Node(transform, "Replacement layout", 0, 0, 1600, 900);
-                Label(layout, "替换武器", -495, 305, 470, 90, 62, Cream);
+                replacementLayout = Node(transform, "Replacement layout", 0f, 0f, 1600f, 900f);
+                layout = replacementLayout;
+                Label(layout, "替换武器", -495f, 305f, 470f, 90f, 62, Cream);
                 WeaponCard(game, game.ChestGun, -480, true);
                 int index = 0;
                 foreach (var gun in catalog)
                     if (game.CanSelectWeapon(gun)) WeaponCard(game, gun, 20 + 453 * index++, false);
-                ActionButton(layout, "返回宝箱", 0, -325, 245, game.CancelReplacement);
+                ActionButton(layout, "返回宝箱", 0f, -325f, 245f, game.CancelReplacement);
             }
             LateUpdate();
         }
@@ -85,14 +101,14 @@ namespace S.Battle.UI
             int free = game.Run.FreeBagSlots - game.SelectedParts;
             bool room = overflow <= free;
             ActionButton(card.root.transform, room ? "替换" : $"背包还缺 {overflow - free} 格",
-                0, -196, 220, () => game.ReplaceGun(weapon), room);
+                0f, -196f, 220f, () => game.ReplaceGun(weapon), room);
         }
 
         BattleItemChoiceView.CardSlot CardAt(float x, float scale)
         {
             var card = library.CloneCard(layout);
             var rect = (RectTransform)card.root.transform;
-            rect.anchoredPosition = new Vector2(x, -10);
+            rect.anchoredPosition = new Vector2(x, -10f);
             rect.localScale = Vector3.one * scale;
             rect.localRotation = Quaternion.identity;
             return card;
@@ -109,14 +125,20 @@ namespace S.Battle.UI
             card.levelText.enabled = false;
             foreach (var mark in card.rarityMarks) mark.gameObject.SetActive(false);
             foreach (var dot in card.scopeDots) dot.gameObject.SetActive(false);
-            Model(card.root.transform, weapon, 0, 138, 254, 143);
+            Model(card.root.transform, weapon, 0f, 138f, 254f, 143f);
         }
 
         static void Model(Transform parent, BattleHeldWeapon weapon, float x, float y, float w, float h)
         {
+            var existing = parent.Find("Weapon preview");
+            if (existing && existing.TryGetComponent<StationWeaponPreview>(out var reused))
+            {
+                reused.Show(weapon);
+                return;
+            }
             var mount = Node(parent, "Weapon preview", x, y, w, h);
             var preview = mount.gameObject.AddComponent<StationWeaponPreview>();
-            preview.picture = Node(mount, "Model", 0, 0, w, h).gameObject.AddComponent<RawImage>();
+            preview.picture = Node(mount, "Model", 0f, 0f, w, h).gameObject.AddComponent<RawImage>();
             preview.picture.raycastTarget = false;
             preview.Show(weapon);
         }
@@ -124,12 +146,12 @@ namespace S.Battle.UI
         void ActionButton(Transform parent, string caption, float x, float y, float width, Action action, bool enabled = true)
         {
             bool footer = parent == layout;
-            var face = Fill(parent, caption, x, y, width, 52, footer ? Cream : enabled ? Ink : Muted);
+            var face = Fill(parent, caption, x, y, width, 52f, footer ? Cream : enabled ? Ink : Muted);
             var button = face.gameObject.AddComponent<Button>();
             button.targetGraphic = face;
             button.interactable = enabled;
             button.onClick.AddListener(() => action());
-            Label(face.transform, caption, 0, 0, width - 8, 48, 24, footer ? Ink : Cream);
+            Label(face.transform, caption, 0f, 0f, width - 8f, 48f, 24, footer ? Ink : Cream);
         }
 
         void Label(Transform parent, string caption, float x, float y, float w, float h, int size, Color color)

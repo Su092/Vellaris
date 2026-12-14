@@ -1,3 +1,4 @@
+using S.Infrastructure.Flow;
 using UnityEngine;
 
 namespace S.UI
@@ -50,7 +51,7 @@ namespace S.UI
             loading = true;
             try
             {
-                SceneLoadingView.Load("Arena_Scene_Map01");
+                SceneFlowService.Load(SceneId.ArenaMap01);
                 return true;
             }
             catch

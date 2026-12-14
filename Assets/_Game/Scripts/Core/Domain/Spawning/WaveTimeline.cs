@@ -1,0 +1,69 @@
+using System;
+using S.Core.Balance;
+
+namespace S.Core.Spawning
+{
+    internal sealed class WaveTimeline
+    {
+        readonly SpawnRules rules;
+        readonly bool trial;
+        readonly IGameDataCatalog catalog;
+        readonly SpawnRuleRow map;
+        float waveLeft, nextElite;
+        bool bossIssued;
+
+        public float Elapsed { get; private set; }
+        public float Pressure => Math.Min(1f, Elapsed / Math.Max(1f, rules.rampSeconds));
+        float WavePressure => trial ? 1f : Pressure;
+
+        float EliteInterval
+        {
+            get
+            {
+                float trialMul = trial ? map.TrialEliteIntervalMul : 1f;
+                return Math.Max(1f, rules.eliteInterval * trialMul);
+            }
+        }
+
+        public int Cap => BlendCount(rules.startCap, rules.endCap);
+        public int WaveSize => BlendCount(rules.startCount, rules.endCount);
+        public float Interval => Math.Max(.1f, rules.startInterval + (rules.endInterval - rules.startInterval) * WavePressure);
+
+        public WaveTimeline(SpawnRules rules, bool trial = false)
+        {
+            this.rules = rules;
+            catalog = GameDataCatalog.Current;
+            map = catalog.GetSpawnRule(rules.MapId);
+            this.trial = trial;
+            nextElite = trial ? Math.Min(rules.firstElite, EliteInterval) : rules.firstElite;
+        }
+
+        public float SpawnHealth(bool boss, bool elite, bool bomber, string modelName = null)
+        {
+            var role = bomber ? EnemyArchetypeRole.Bomber : EnemyArchetypeRole.Melee;
+            ref readonly var enemy = ref catalog.GetEnemyStats(modelName, role, elite, boss);
+            float trialMul = trial ? map.TrialHpMul : 1f;
+            return enemy.BaseHp * (1f + map.HpThreatBonus * Pressure) * trialMul;
+        }
+
+        int BlendCount(int a, int b) => Math.Max(1, (int)Math.Round(a + (b - a) * WavePressure));
+
+        public void Tick(float dt, int regularAlive, out int regular, out int elites, out bool boss)
+        {
+            regular = elites = 0;
+            boss = false;
+            if (dt <= 0f) return;
+            Elapsed += dt;
+            while (nextElite < rules.bossAt && nextElite <= Elapsed)
+            {
+                elites++;
+                nextElite += EliteInterval;
+            }
+            if (!bossIssued && Elapsed >= rules.bossAt) boss = bossIssued = true;
+            waveLeft -= dt;
+            if (waveLeft > 0f) return;
+            regular = Math.Min(WaveSize, Math.Max(0, Cap - regularAlive));
+            waveLeft = Interval;
+        }
+    }
+}

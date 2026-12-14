@@ -1,0 +1,5 @@
+id	baseDuration	tickInterval	maxStacks	controlDuration	moveSpeedScale
+Burn	3	0.5	1	0	1
+Plague	6	1	999	0	1
+Freeze	5	0	10	2.5	0
+BellSlow	2	0	1	2	0.5

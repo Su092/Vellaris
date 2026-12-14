@@ -1,10 +1,32 @@
 using System;
+using S.Core.Spawning;
+using S.Core.Balance;
 
 namespace S.Core
 {
     [Serializable]
     public sealed class SpawnRules
     {
+        public const string DefaultMapId = "Map01";
+        [NonSerialized] public string MapId = DefaultMapId;
+
+        public void Apply(in SpawnRuleRow row)
+        {
+            MapId = row.MapId;
+            startCount = row.StartCount;
+            endCount = row.EndCount;
+            startCap = row.StartCap;
+            endCap = row.EndCap;
+            startInterval = row.StartInterval;
+            endInterval = row.EndInterval;
+            rampSeconds = row.RampSeconds;
+            firstElite = row.FirstElite;
+            eliteInterval = row.EliteInterval;
+            bossAt = row.BossAt;
+            nearRadius = row.NearRadius;
+            farRadius = row.FarRadius;
+        }
+
         public int startCount = 2, endCount = 7;
         public int startCap = 14, endCap = 72;
         public float startInterval = 2.4f, endInterval = 1.0f;
@@ -15,46 +37,26 @@ namespace S.Core
 
     public sealed class RunDirector
     {
-        readonly SpawnRules rules;
-        readonly bool trial;
-        float waveLeft, nextElite;
-        bool bossIssued;
-        public float Elapsed { get; private set; }
-        public float Pressure => Math.Min(1f, Elapsed / Math.Max(1f, rules.rampSeconds));
-        float WavePressure => trial ? 1f : Pressure;
-        float EliteInterval => Math.Max(1f, rules.eliteInterval * (trial ? .5f : 1f));
-        public int Cap => BlendCount(rules.startCap, rules.endCap);
-        public int WaveSize => BlendCount(rules.startCount, rules.endCount);
-        public float Interval => Math.Max(.1f, rules.startInterval + (rules.endInterval - rules.startInterval) * WavePressure);
-        public float SpawnHealth(bool boss, bool elite, bool bomber)
-        {
-            float baseHealth = boss ? 1250f : elite ? 145f : bomber ? 64f : 84f;
-            return baseHealth * (1f + .8f * Pressure) * (trial ? 2f : 1f);
-        }
+        readonly WaveTimeline timeline;
+
+        public float Elapsed => timeline.Elapsed;
+        public float Pressure => timeline.Pressure;
+        public int Cap => timeline.Cap;
+        public int WaveSize => timeline.WaveSize;
+        public float Interval => timeline.Interval;
 
         public RunDirector(SpawnRules rules, bool trial = false)
         {
-            this.rules = rules;
-            this.trial = trial;
-            nextElite = trial ? Math.Min(rules.firstElite, EliteInterval) : rules.firstElite;
+            timeline = new WaveTimeline(rules, trial);
         }
-        int BlendCount(int a, int b) => Math.Max(1, (int)Math.Round(a + (b - a) * WavePressure));
-        public void Tick(float dt, int regularAlive, out int regular, out int elites, out bool boss)
-        {
-            regular = elites = 0;
-            boss = false;
-            if (dt <= 0) return;
-            Elapsed += dt;
-            while (nextElite < rules.bossAt && nextElite <= Elapsed)
-            {
-                elites++;
-                nextElite += EliteInterval;
-            }
-            if (!bossIssued && Elapsed >= rules.bossAt) boss = bossIssued = true;
-            waveLeft -= dt;
-            if (waveLeft > 0) return;
-            regular = Math.Min(WaveSize, Math.Max(0, Cap - regularAlive));
-            waveLeft = Interval;
-        }
+
+        public float SpawnHealth(bool boss, bool elite, bool bomber) =>
+            timeline.SpawnHealth(boss, elite, bomber);
+
+        public float SpawnHealth(bool boss, bool elite, bool bomber, string modelName) =>
+            timeline.SpawnHealth(boss, elite, bomber, modelName);
+
+        public void Tick(float dt, int regularAlive, out int regular, out int elites, out bool boss) =>
+            timeline.Tick(dt, regularAlive, out regular, out elites, out boss);
     }
 }

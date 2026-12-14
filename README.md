@@ -1,5 +1,7 @@
 # S 游戏工程
 
+开发维护请先看 [实施记录与 TSV 改表流程](IMPLEMENTATION_REPORT.md) 和 [通用功能入口登记表](COMMON_FUNCTION_REGISTRY.md)。编辑模式下使用 `Tools/Validation/Project Regression (Edit Mode)` 检查数据、业务入口、HUD 与资源。
+
 用 Unity 打开本仓库根目录。制作源文件、参考素材、预览、验证工具和构建产物集中在 `workspace/`。
 
 ## 第一张游戏地图

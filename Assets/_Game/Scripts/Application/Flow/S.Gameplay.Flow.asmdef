@@ -1,0 +1,8 @@
+{
+    "name": "S.Gameplay.Flow",
+    "references": [
+        "S.Gameplay.Domain"
+    ],
+    "noEngineReferences": true,
+    "autoReferenced": true
+}

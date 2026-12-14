@@ -124,7 +124,7 @@ namespace S.Battle
                 skin.enabled = movement.isActiveAndEnabled;
                 if (!skin.enabled) return;
             }
-            if (battle && Input.GetKeyDown(KeyCode.V)) thirdPerson = !thirdPerson;
+            if (battle && S.Infrastructure.Flow.BattleInputSnapshot.Sample().SwitchViewDown) thirdPerson = !thirdPerson;
             float dt = Time.deltaTime;
 
             var velocity = controller.velocity;

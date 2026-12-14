@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
-using UnityEngine;
 using S.Battle.UI;
+using S.Core;
+using S.Core.Balance;
+using S.Infrastructure.PhysicsQuery;
 using S.World;
+using UnityEngine;
 using Random = UnityEngine.Random;
 
 namespace S.Battle
@@ -15,11 +18,11 @@ namespace S.Battle
         float shopElapsed;
         enum Site { Station, Chest, Shop }
         readonly List<Animator> shops = new List<Animator>();
-        readonly Dictionary<Animator, S.Core.RunState.ShopStock> stocks = new Dictionary<Animator, S.Core.RunState.ShopStock>();
+        readonly Dictionary<Animator, RunState.ShopStock> stocks = new Dictionary<Animator, RunState.ShopStock>();
         [SerializeField] Material stationGuideMaterial;
         [SerializeField, Min(1)] int chestExperience = 120;
         [SerializeField, Tooltip("Optional base pool for chest rolls before the one-tier rarity increase.")]
-        S.Core.Part[] eliteChestPool = Array.Empty<S.Core.Part>();
+        Part[] eliteChestPool = Array.Empty<Part>();
 
         readonly List<Animator> stations = new List<Animator>(), chests = new List<Animator>();
         static readonly int Open = Animator.StringToHash("Open");
@@ -37,15 +40,24 @@ namespace S.Battle
         {
             game = owner;
             area = arena;
+            shopElapsed = 0f;
             elapsed = 0f;
             firstStationPending = true;
-            nextCheck = Random.Range(20f, 25f);
+            ref readonly var ec = ref GameDataCatalog.Current.Economy;
+            if (!owner.IsPractice)
+            {
+                shopInterval = ec.ShopSpawnInterval;
+                chestExperience = ec.ChestOpenXp;
+            }
+            nextCheck = Random.Range(ec.FirstStationMin, ec.FirstStationMax);
         }
 
         internal static float SpawnChance(float seconds)
         {
-            // Checks are at most 9.6 seconds apart, so a guaranteed roll occurs by 96 seconds.
-            return seconds >= 86.4f ? 1f : 1f - Mathf.Exp(-Mathf.Pow(seconds / 67.2f, 5f));
+            ref readonly var ec = ref GameDataCatalog.Current.Economy;
+            return seconds >= ec.StationGuaranteeAt
+                ? 1f
+                : 1f - Mathf.Exp(-Mathf.Pow(seconds / ec.StationWeibullScale, ec.StationWeibullPower));
         }
 
         internal void Tick(float dt, bool interact)
@@ -72,6 +84,7 @@ namespace S.Battle
             FindNearby(chests, Site.Chest, ref nearest);
             FindNearby(shops, Site.Shop, ref nearest);
             if (!interact || !nearby) return;
+
             var item = nearby;
             nearby = null;
             if (nearbyKind == Site.Shop)
@@ -96,8 +109,9 @@ namespace S.Battle
 
         void FindNearby(List<Animator> items, Site kind, ref float nearest)
         {
-            foreach (var item in items)
+            for (int i = 0; i < items.Count; i++)
             {
+                var item = items[i];
                 Vector3 at = item.transform.position;
                 float distance = (at - game.transform.position).sqrMagnitude;
                 if (kind != Site.Chest) item.SetBool(SpecialIdle, distance <= 25f);
@@ -112,6 +126,7 @@ namespace S.Battle
         void AdvanceStations(float dt)
         {
             elapsed += dt;
+            ref readonly var ec = ref GameDataCatalog.Current.Economy;
             while (elapsed >= nextCheck)
             {
                 float due = nextCheck;
@@ -121,7 +136,7 @@ namespace S.Battle
                     elapsed -= due;
                     nextCheck = 0f;
                 }
-                nextCheck += Random.Range(6.4f, 9.6f);
+                nextCheck += Random.Range(ec.StationCheckMin, ec.StationCheckMax);
             }
         }
 
@@ -135,7 +150,6 @@ namespace S.Battle
                 Vector2 p = area.ClampPosition(center + direction * Random.Range(12f, 28f), 2f);
                 if ((p - center).sqrMagnitude >= 36f && PlaceAt(p, shop)) return true;
             }
-            // Dense cover near the player must not postpone a successful roll.
             float radius = area.Radius - 2f;
             for (float x = -radius; x <= radius; x += 4f)
                 for (float z = -radius; z <= radius; z += 4f)
@@ -151,28 +165,33 @@ namespace S.Battle
             Bounds bounds = game.ground.bounds;
             var ray = new Ray(new Vector3(p.x, bounds.max.y + 1f, p.y), Vector3.down);
             if (!game.ground.Raycast(ray, out var hit, bounds.size.y + 2f) || hit.normal.y < .8f) return false;
-            var obstacles = Physics.OverlapSphere(hit.point + Vector3.up, 1.15f,
-                BattleSession.MapMask | (1 << BattleSession.PlayerLayer), QueryTriggerInteraction.Ignore);
-            foreach (var obstacle in obstacles)
-                if (obstacle != game.ground) return false;
-            foreach (var station in stations)
-                if ((hit.point - station.transform.position).sqrMagnitude < 9f) return false;
-            foreach (var chest in chests)
-                if ((hit.point - chest.transform.position).sqrMagnitude < 9f) return false;
-            foreach (var store in shops)
-                if ((hit.point - store.transform.position).sqrMagnitude < 9f) return false;
+
+            using (var scope = PhysicsQueryService.OverlapSphere(hit.point + Vector3.up, 1.15f,
+                BattleSession.MapMask | (1 << BattleSession.PlayerLayer)))
+            {
+                for (int i = 0; i < scope.Count; i++)
+                    if (scope.Buffer[i] != game.ground) return false;
+            }
+
+            for (int i = 0; i < stations.Count; i++)
+                if ((hit.point - stations[i].transform.position).sqrMagnitude < 9f) return false;
+            for (int i = 0; i < chests.Count; i++)
+                if ((hit.point - chests[i].transform.position).sqrMagnitude < 9f) return false;
+            for (int i = 0; i < shops.Count; i++)
+                if ((hit.point - shops[i].transform.position).sqrMagnitude < 9f) return false;
+
             if (shop)
             {
                 var item = Place(shopPrefab, hit.point);
                 shops.Add(item);
-                stocks.Add(item, new S.Core.RunState.ShopStock(game.Run));
+                stocks.Add(item, new RunState.ShopStock(game.Run));
                 game.Hud.AddMarker(item.transform, BattleHudView.Marker.Shop);
             }
             else RegisterStation(Place(stationPrefab, hit.point));
             return true;
         }
 
-        internal void RemoveShop(S.Core.RunState.ShopStock stock)
+        internal void RemoveShop(RunState.ShopStock stock)
         {
             var index = shops.FindIndex(item => stocks[item] == stock);
             if (index < 0) return;
@@ -195,7 +214,7 @@ namespace S.Battle
             }
         }
 
-        Animator Place(Animator prefab, Vector3 ground)
+        static Animator Place(Animator prefab, Vector3 ground)
         {
             var yaw = Quaternion.AngleAxis(Random.Range(0f, 360f), Vector3.up);
             return UnityEngine.Object.Instantiate(prefab, ground, yaw * prefab.transform.rotation);

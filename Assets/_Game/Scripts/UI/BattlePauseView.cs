@@ -1,9 +1,11 @@
 using System;
+using S.Core;
+using S.Core.Balance;
+using S.Infrastructure.Flow;
+using S.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using S.Core;
-using S.UI;
 
 namespace S.Battle.UI
 {
@@ -17,53 +19,23 @@ namespace S.Battle.UI
             public Text levelText;
             public PartSlotTarget target;
 
-            public void Bind(ChainItem item, BattleItemChoiceView library)
+            public void Bind(ChainItem item, BattleItemChoiceView library) =>
+                Bind(item, (IPartVisualProvider)library);
+
+            internal void Bind(ChainItem item, IPartVisualProvider library)
             {
                 icon.sprite = item == null ? null : library.IconFor(item.Kind);
                 frame.sprite = item == null ? null : library.FrameFor(item.Kind);
                 icon.enabled = icon.sprite != null;
                 frame.enabled = frame.sprite != null;
-                levelText.text = item == null ? string.Empty : new string('I', item.Level);
+                levelText.text = item == null
+                    ? string.Empty
+                    : PartVisualLibrary.TierLabel(item.Level);
                 levelText.enabled = item != null;
             }
         }
 
-        // Both inventory prefabs use the same two-row tray and slot hierarchy.
-        internal static void FitBagSlots(ref Slot[] slots, int capacity)
-        {
-            if (slots.Length >= capacity) return;
-            var template = slots[0];
-            var topLeft = template.root.anchoredPosition;
-            var lastColumn = slots[7].root.anchoredPosition;
-            var bottomLeft = slots[8].root.anchoredPosition;
-            var size = template.root.rect.size;
-            float width = lastColumn.x - topLeft.x + size.x;
-            float height = topLeft.y - bottomLeft.y + size.y;
-            int rows = Mathf.Max(2, Mathf.RoundToInt(Mathf.Sqrt(capacity * height / width)));
-            int columns = Mathf.CeilToInt((float)capacity / rows);
-            var cell = new Vector2(width / columns, height / rows);
-            float scale = Mathf.Min(1f, cell.x / size.x, cell.y / size.y) * .90f;
-            var origin = topLeft + new Vector2(-size.x + cell.x, size.y - cell.y) * .5f;
-            int originalCount = slots.Length;
-            Array.Resize(ref slots, capacity);
-            for (int i = 0; i < capacity; i++)
-            {
-                if (i >= originalCount)
-                {
-                    var root = Instantiate(template.root, template.root.parent);
-                    root.SetSiblingIndex(slots[i - 1].root.GetSiblingIndex() + 1);
-                    root.name = "Slot " + (i + 1);
-                    slots[i] = new Slot {
-                        root = root, target = root.GetComponent<PartSlotTarget>(),
-                        frame = root.Find("Quality").GetComponent<Image>(),
-                        icon = root.Find("Part").GetComponent<Image>(),
-                        levelText = root.GetComponentInChildren<Text>(true)
-                    };
-                }
-                slots[i].root.localScale = Vector3.one * scale;
-                slots[i].root.anchoredPosition = origin + new Vector2(i % columns * cell.x, -(i / columns) * cell.y);
-            }
-        }
+        internal static void FitBagSlots(ref Slot[] slots, int capacity) => InventorySlotGrid.FitBagSlots(ref slots, capacity);
 
         public RectTransform layout, left, right;
         public CanvasGroup actions;
@@ -88,10 +60,10 @@ namespace S.Battle.UI
             buttons[0].onClick.AddListener(() => Close(resume));
             buttons[1].onClick.AddListener(() => Close(session.GiveUp));
             buttons[2].onClick.AddListener(OpenSettings);
-            buttons[3].onClick.AddListener(() => Close(() => SceneLoadingView.Load("Arena_Scene_StartMenu")));
+            buttons[3].onClick.AddListener(() => Close(() => SceneFlowService.Load(SceneId.StartMenu)));
         }
 
-        internal void Open(BattleSession game, BattleItemChoiceView library)
+        internal void Open(BattleSession game, IPartVisualProvider library)
         {
             session = game;
             BeginOpen(game.Resume);
@@ -110,8 +82,12 @@ namespace S.Battle.UI
                 settingsRect.anchoredPosition = ((RectTransform)buttons[1].transform).anchoredPosition;
                 var order = new[] { buttons[0], buttons[2], buttons[3] };
                 for (int i = 0; i < order.Length; i++)
-                    order[i].navigation = new Navigation { mode = Navigation.Mode.Explicit,
-                        selectOnUp = order[(i + 2) % 3], selectOnDown = order[(i + 1) % 3] };
+                    order[i].navigation = new Navigation
+                    {
+                        mode = Navigation.Mode.Explicit,
+                        selectOnUp = order[(i + 2) % 3],
+                        selectOnDown = order[(i + 1) % 3]
+                    };
             }
             BeginOpen(continueExploring);
         }
@@ -124,12 +100,12 @@ namespace S.Battle.UI
             if (settings) settings.gameObject.SetActive(false);
             closing = false;
             onClosed = null;
-            progress = 0;
+            progress = 0f;
             actions.interactable = false;
             PositionPanels();
         }
 
-        void BindBattle(BattleSession game, BattleItemChoiceView library)
+        void BindBattle(BattleSession game, IPartVisualProvider library)
         {
             var run = game.Run;
             detail.BindEquipment(game.Gun, equipment);
@@ -142,40 +118,46 @@ namespace S.Battle.UI
             for (int i = 0; i < equipment.Length; i++)
             {
                 equipment[i].root.gameObject.SetActive(i < run.ActiveSlots);
-                if (i < run.ActiveSlots) BindSlot(equipment[i],run.Equipment[i],library,i);
+                if (i < run.ActiveSlots) BindSlot(equipment[i], run.At(i), library, i);
             }
             FitBagSlots(ref bag, run.Bag.Length);
-            for (int i = 0; i < bag.Length; i++) BindSlot(bag[i],run.Bag[i],library);
-            bagCount.text = $"{Array.FindAll(run.Bag, item => item != null).Length} / {run.Bag.Length}";
+            int bagBase = run.Equipment.Length;
+            for (int i = 0; i < bag.Length; i++)
+            {
+                bag[i].root.gameObject.SetActive(i < run.Bag.Length);
+                if (i < run.Bag.Length) BindSlot(bag[i], run.At(bagBase + i), library);
+            }
+            bagCount.text = $"{run.Bag.Length - run.FreeBagSlots} / {run.Bag.Length}";
             int seconds = Mathf.FloorToInt(game.Director.Elapsed);
             elapsed.text = $"{seconds / 60:00}:{seconds % 60:00}";
             kills.text = game.Kills.ToString();
         }
 
-        internal static string WeaponName(InstrumentPattern pattern) => pattern switch
+        internal static string WeaponName(InstrumentPattern pattern)
+        {
+            var catalog = GameDataCatalog.Current;
+            return pattern switch
             {
-                InstrumentPattern.Focus => "双叉音枪",
-                InstrumentPattern.Seed => "荚铃",
-                InstrumentPattern.Horn => "花冠喇叭枪",
-                InstrumentPattern.Grenade => "青籽短铳",
-                InstrumentPattern.WaterDrop => "三孔笛枪",
-                _ => "垂舌铃"
+                InstrumentPattern.Focus => catalog.GetWeapon(Part.FocusCore).DisplayName,
+                InstrumentPattern.Seed => catalog.GetWeapon(Part.SeedCore).DisplayName,
+                InstrumentPattern.Horn => catalog.GetWeapon(Part.HornCore).DisplayName,
+                InstrumentPattern.Grenade => catalog.GetWeapon(Part.GrenadeCore).DisplayName,
+                InstrumentPattern.WaterDrop => catalog.GetWeapon(Part.DewCore).DisplayName,
+                _ => catalog.TryGetWeapon("BellCore", out var bell) ? bell.DisplayName : "垂舌铃"
             };
-
-        void BindSlot(Slot slot, ChainItem item, BattleItemChoiceView library, int index = -1)
-        {
-            slot.Bind(item,library);
-            slot.target.Bind(detail,item,index: index);
         }
 
-        static void SetFill(RectTransform fill, float fraction)
+        void BindSlot(Slot slot, ChainItem item, IPartVisualProvider library, int index = -1)
         {
-            fill.anchorMax = new Vector2(Mathf.Clamp01(fraction), 1);
+            slot.Bind(item, library);
+            slot.target.Bind(detail, item, index: index);
         }
+
+        static void SetFill(RectTransform fill, float fraction) =>
+            fill.anchorMax = new Vector2(Mathf.Clamp01(fraction), 1f);
 
         internal void Escape()
         {
-            // The settings panel handles its own Escape, including its resolution dropdown.
             if (!settings || !settings.gameObject.activeSelf) Close(resume);
         }
 
@@ -190,16 +172,16 @@ namespace S.Battle.UI
 
         void Update()
         {
-            progress = Mathf.MoveTowards(progress, closing ? 0 : 1, Time.unscaledDeltaTime / (closing ? .32f : .42f));
+            progress = Mathf.MoveTowards(progress, closing ? 0f : 1f, Time.unscaledDeltaTime / (closing ? .32f : .42f));
             PositionPanels();
-            if (closing && progress <= 0)
+            if (closing && progress <= 0f)
             {
                 var complete = onClosed;
                 onClosed = null;
                 gameObject.SetActive(false);
                 complete?.Invoke();
             }
-            else if (!closing && progress >= 1 && !actions.interactable && (!settings || !settings.gameObject.activeSelf))
+            else if (!closing && progress >= 1f && !actions.interactable && (!settings || !settings.gameObject.activeSelf))
             {
                 actions.interactable = true;
             }
@@ -209,17 +191,17 @@ namespace S.Battle.UI
         {
             var bounds = ((RectTransform)transform).rect.size;
             var safe = Screen.safeArea;
-            if (Screen.width <= 0 || Screen.height <= 0 || safe.width <= 0 || safe.height <= 0) return;
+            if (Screen.width <= 0 || Screen.height <= 0 || safe.width <= 0f || safe.height <= 0f) return;
             Vector2 units = new Vector2(bounds.x / Screen.width, bounds.y / Screen.height);
             Vector2 available = Vector2.Scale(safe.size, units);
             float fit = Mathf.Max(.001f, Mathf.Min(available.x / 1920f, available.y / 1080f));
             layout.localScale = Vector3.one * fit;
             layout.anchoredPosition = Vector2.Scale(safe.center, units) - bounds * .5f;
-            float remaining = Mathf.Pow(1 - progress, 3);
+            float remaining = Mathf.Pow(1f - progress, 3f);
             float edge = bounds.x / fit;
             left.anchoredPosition = Vector2.left * remaining * edge;
             right.anchoredPosition = Vector2.right * remaining * edge;
-            shade.color = new Color32(64, 36, 59, (byte)Mathf.RoundToInt(70 * (1 - remaining)));
+            shade.color = new Color32(64, 36, 59, (byte)Mathf.RoundToInt(70f * (1f - remaining)));
         }
 
         void OpenSettings()

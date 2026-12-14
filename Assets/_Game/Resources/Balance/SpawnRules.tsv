@@ -1,0 +1,2 @@
+mapId	startCount	endCount	startCap	endCap	startInterval	endInterval	rampSeconds	hpThreatBonus	dmgThreatBonus	firstElite	eliteInterval	bossAt	nearRadius	farRadius	trialHpMul	trialEliteIntervalMul
+Map01	2	7	14	72	2.4	1	480	0.8	0.4	240	90	480	20	21	2	0.5

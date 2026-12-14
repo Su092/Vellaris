@@ -9,8 +9,8 @@ namespace S.Battle
         const int Rim = 32, Inflow = 30, Burst = 46;
         readonly ParticleSystem system;
         readonly ParticleSystem.Particle[] dabs = new ParticleSystem.Particle[Rim + Inflow + Burst];
-        readonly float radius;
-        float lastPulse = -1;
+        float radius;
+        float lastPulse = -1f;
         int count;
         static readonly Color32 Jade = new Color32(114, 177, 163, 235);
         static readonly Color32 Pearl = new Color32(255, 236, 197, 255);
@@ -18,10 +18,8 @@ namespace S.Battle
 
         internal GravityFieldParticles(Transform parent, Vector3 point, float radius, Material brush, Mesh stroke)
         {
-            this.radius = radius;
             var obj = new GameObject("引力场粒子");
             obj.transform.SetParent(parent, false);
-            obj.transform.SetPositionAndRotation(point, Quaternion.identity);
             system = obj.AddComponent<ParticleSystem>();
             system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = system.main;
@@ -39,9 +37,32 @@ namespace S.Battle
             renderer.sharedMaterial = brush;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
+            Rebind(parent, point, radius);
+        }
+
+        internal void Rebind(Transform parent, Vector3 point, float newRadius)
+        {
+            radius = newRadius;
+            lastPulse = -1f;
+            count = 0;
+            var go = system.gameObject;
+            if (go.transform.parent != parent) go.transform.SetParent(parent, false);
+            go.transform.SetPositionAndRotation(point, Quaternion.identity);
+            go.SetActive(true);
+            system.Clear();
             system.Play();
             system.Pause();
         }
+
+        internal void Deactivate()
+        {
+            if (!system) return;
+            count = 0;
+            system.Clear();
+            system.gameObject.SetActive(false);
+        }
+
+        internal bool IsAlive => system != null;
 
         internal void Draw(float age, float envelope, bool damage)
         {
@@ -58,13 +79,13 @@ namespace S.Battle
             {
                 for (int stroke = 0; stroke < strokesPerArm; stroke++)
                 {
-                    float t = Mathf.Repeat(age*.65f + (stroke+.34f*(arm%2))/strokesPerArm, 1);
-                    float reach = Mathf.Lerp(.95f,.075f,t);
-                    float angle = arm*(2*Mathf.PI/arms) + age*.34f + 2.25f*t;
-                    float tangent = Mathf.Atan2(2.25f*reach,-.875f)*Mathf.Rad2Deg;
-                    float fade = Mathf.Sin(t*Mathf.PI);
-                    Dab(angle,reach,.045f+.035f*fade,.12f-.04f*t,.028f,tangent,
-                        stroke%3 == 0 ? Mauve : Jade, fade*envelope);
+                    float t = Mathf.Repeat(age * .65f + (stroke + .34f * (arm % 2)) / strokesPerArm, 1);
+                    float reach = Mathf.Lerp(.95f, .075f, t);
+                    float angle = arm * (2 * Mathf.PI / arms) + age * .34f + 2.25f * t;
+                    float tangent = Mathf.Atan2(2.25f * reach, -.875f) * Mathf.Rad2Deg;
+                    float fade = Mathf.Sin(t * Mathf.PI);
+                    Dab(angle, reach, .045f + .035f * fade, .12f - .04f * t, .028f, tangent,
+                        stroke % 3 == 0 ? Mauve : Jade, fade * envelope);
                 }
             }
             float pulse = (age - lastPulse) / .33f;
@@ -82,7 +103,8 @@ namespace S.Battle
         {
             ink.a = (byte)(ink.a * Mathf.Clamp01(opacity));
             var rotation = Quaternion.Euler(0, -angle * Mathf.Rad2Deg - turn, 0);
-            dabs[count++] = new ParticleSystem.Particle {
+            dabs[count++] = new ParticleSystem.Particle
+            {
                 position = new Vector3(Mathf.Cos(angle) * reach, height, Mathf.Sin(angle) * reach) * radius,
                 rotation3D = rotation.eulerAngles,
                 startSize3D = new Vector3(length, 1, width) * radius,
@@ -92,17 +114,16 @@ namespace S.Battle
 
         internal static Mesh CreateBrushMesh()
         {
-            // The brush lies in the XZ plane.
             var mesh = new Mesh { name = "引力粒子笔触" };
-            mesh.vertices = new[] { new Vector3(-.5f,0,-.5f), new Vector3(.5f,0,-.5f),
-                new Vector3(.5f,0,.5f), new Vector3(-.5f,0,.5f) };
+            mesh.vertices = new[] { new Vector3(-.5f, 0, -.5f), new Vector3(.5f, 0, -.5f),
+                new Vector3(.5f, 0, .5f), new Vector3(-.5f, 0, .5f) };
             mesh.uv = new[] { Vector2.zero, Vector2.right, Vector2.one, Vector2.up };
             mesh.colors32 = new[] { (Color32)Color.white, (Color32)Color.white, (Color32)Color.white, (Color32)Color.white };
-            mesh.triangles = new[] { 0,2,1,0,3,2 };
+            mesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
             mesh.RecalculateNormals();
             return mesh;
         }
 
-        internal void Dispose() => Object.Destroy(system.gameObject);
+        internal void Dispose() { if (system) Object.Destroy(system.gameObject); }
     }
 }

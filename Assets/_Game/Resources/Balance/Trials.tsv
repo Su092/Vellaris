@@ -1,0 +1,8 @@
+id	name	weaponName	weaponId	partLevel	description	slotParts
+Trial_MagnetFan	扇面磁网	荚铃	SeedCore	3	扇射三枚异极交替的磁弹，露珠直击阵线中央。	TwinCast|Scatter|Area|Magnet|DewCore|FireRate
+Trial_FireGrenade	燃烬花火	青籽短铳	GrenadeCore	3	蓄力把水冠弹打进怪群，落地成片点燃，命中接射火种露珠。	Charge|Burn|GrenadeCore|ImpactRelay|Burn|DewCore|Duration
+Trial_SporeEcho	孢潮回声	荚铃	SeedCore	3	每枪四连发穿透荚籽，伴随一道带毒音浪；沿怪群纵深叠毒。	TwinCast|Burst|Plague|SeedCore|Plague|HornCore|Pierce|Magazine
+Trial_FrostDuet	冰棱合奏	双叉音枪	FocusCore	3	四连冰露与聚焦光束轮射，对准同一目标积满十层霜冻。	Alternation|Burst|DewCore|FocusCore|Freeze|FireRate
+Trial_Starfall	四重星落	青籽短铳	GrenadeCore	3	引力场击杀敌人时有80%概率在其四周依次落下四枚引力弹。	Overload|Gravity|KillRelay|Burst|Gravity|Area
+Trial_FireSentry	引火哨队	三孔笛枪	DewCore	3	朝地面散射部署帕鲁。伙伴扇射火种、跳电，命中再射荚籽。	Scatter|Burn|Lightning|Palu|ImpactRelay|SeedCore
+Trial_ThunderLoom	雷光织梭	双叉音枪	FocusCore	3	蓄力后松开，光束持续命中时跳电，并从命中点接射正负交替的磁力弹。	Lightning|ChargeLaser|ImpactRelay|Magnet|Magazine|QuickReload

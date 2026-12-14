@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Generic;
+using S.Core;
 using UnityEngine;
 using UnityEngine.UI;
-using S.Core;
 
 namespace S.Battle.UI
 {
     public enum PartScope { Self, RightOne, LeftOne, RightTwo, BothSides, WholeGun }
 
-    public sealed class BattleItemChoiceView : MonoBehaviour
+    public sealed class BattleItemChoiceView : MonoBehaviour, IPartVisualProvider
     {
         [Serializable]
         public sealed class CardSlot
@@ -33,26 +33,11 @@ namespace S.Battle.UI
             public Sprite icon;
         }
 
-        public struct PartDisplayInfo
-        {
-            public PartRarity Rarity;
-            public PartScope Scope;
-            public string Tag;
-            public string Description;
-            public PartDisplayInfo(PartRarity rarity, PartScope scope, string tag, string description)
-            {
-                Rarity = rarity;
-                Scope = scope;
-                Tag = tag;
-                Description = description;
-            }
-        }
-
-        public static readonly Color32 CardBaseColor = new Color32(251, 241, 225, 208);
-        public static readonly Color32 PlumInk = new Color32(81, 35, 62, 255);
-        public static readonly Color32 RoseInk = new Color32(118, 61, 89, 255);
-        public static readonly Color32 IvoryInk = new Color32(255, 244, 219, 255);
-        public static readonly Color32 DotActiveColor = new Color32(92, 186, 114, 255);
+        public static readonly Color32 CardBaseColor = PartVisualLibrary.CardBaseColor;
+        public static readonly Color32 PlumInk = PartVisualLibrary.PlumInk;
+        public static readonly Color32 RoseInk = PartVisualLibrary.RoseInk;
+        public static readonly Color32 IvoryInk = PartVisualLibrary.IvoryInk;
+        public static readonly Color32 DotActiveColor = PartVisualLibrary.DotActiveColor;
 
         [SerializeField] CardSlot[] cards;
         [SerializeField] Sprite[] rarityFrames;
@@ -86,6 +71,7 @@ namespace S.Battle.UI
 
         readonly Dictionary<Part, Sprite> iconMap = new Dictionary<Part, Sprite>();
         bool mapBuilt;
+        bool awakeCompleted;
         Action<int> onChoose;
         Part[] shownOffers;
         bool shownRoom;
@@ -104,6 +90,7 @@ namespace S.Battle.UI
 
         void Awake()
         {
+            awakeCompleted = true;
             parentCanvas = GetComponentInParent<Canvas>();
             EnsureIconMap();
             if (cards != null)
@@ -142,7 +129,7 @@ namespace S.Battle.UI
             copy.root.SetActive(true);
             if (copy.root.TryGetComponent(out CanvasGroup group))
             {
-                group.alpha = 1;
+                group.alpha = 1f;
                 group.blocksRaycasts = true;
             }
             return copy;
@@ -161,34 +148,50 @@ namespace S.Battle.UI
         internal void ShowChest(BattleSession session)
         {
             chestSession = session;
-            Array.Resize(ref cards, session.ChestSelected.Length);
-            for (int i = 3; i < cards.Length; i++) cards[i] = CloneCard(transform);
-            var backdrop = transform.Find("Backdrop").GetComponent<Image>();
-            backdrop.color = Color.clear;
+            if (!confirmChest)
+            {
+                int oldCount = cards.Length;
+                Array.Resize(ref cards, session.ChestSelected.Length);
+                for (int i = oldCount; i < cards.Length; i++)
+                {
+                    cards[i] = CloneCard(transform);
+                    cards[i].root.name = $"Card_{i}";
+                    if (awakeCompleted && cards[i].button)
+                    {
+                        int idx = i;
+                        cards[i].button.onClick = new Button.ButtonClickedEvent();
+                        cards[i].button.onClick.AddListener(() => BeginChoice(idx));
+                    }
+                }
+                var backdrop = transform.Find("Backdrop").GetComponent<Image>();
+                backdrop.color = Color.clear;
+                var confirm = Instantiate(skipButton, skipButton.transform.parent, false);
+                confirm.name = "ConfirmChest";
+                confirmChest = confirm;
+                confirmCaption = confirm.GetComponentInChildren<Text>(true);
+                var confirmRect = (RectTransform)confirm.transform;
+                confirmRect.sizeDelta = new Vector2(290f, confirmRect.sizeDelta.y);
+                confirmCaption.rectTransform.sizeDelta = new Vector2(550f, confirmCaption.rectTransform.sizeDelta.y);
+                var skipRect = (RectTransform)skipButton.transform;
+                confirmRect.anchoredPosition = new Vector2(113f, skipRect.anchoredPosition.y);
+                skipRect.anchoredPosition = new Vector2(-153f, skipRect.anchoredPosition.y);
+
+                var face = cards[0].cardBase;
+                cardMaterial = face.material;
+                selectedCardMaterial = new Material(cardMaterial);
+                selectedCardMaterial.EnableKeyword("CHEST_CARD_EDGE");
+                var sprite = face.sprite;
+                selectedCardMaterial.SetVector("_CardUV", UnityEngine.Sprites.DataUtility.GetOuterUV(sprite));
+                const float edgePixels = 12f;
+                selectedCardMaterial.SetVector("_CardInset", new Vector4(edgePixels / sprite.texture.width,
+                    edgePixels / sprite.texture.height, 0f, 0f));
+            }
+
+            confirmChest.onClick = new Button.ButtonClickedEvent();
+            confirmChest.onClick.AddListener(session.ConfirmChest);
             transform.Find("Title").GetComponent<Text>().text = session.ChestQuota == 2
                 ? "选择两项奖励" : "背包空间有限，选择一项奖励";
-            var confirm = Instantiate(skipButton, skipButton.transform.parent, false);
-            confirm.name = "ConfirmChest";
-            confirmChest = confirm;
-            confirm.onClick = new Button.ButtonClickedEvent();
-            confirm.onClick.AddListener(session.ConfirmChest);
-            confirmCaption = confirm.GetComponentInChildren<Text>(true);
-            var confirmRect = (RectTransform)confirm.transform;
-            confirmRect.sizeDelta = new Vector2(290, confirmRect.sizeDelta.y);
-            confirmCaption.rectTransform.sizeDelta = new Vector2(550, confirmCaption.rectTransform.sizeDelta.y);
-            var skipRect = (RectTransform)skipButton.transform;
-            confirmRect.anchoredPosition = new Vector2(113, skipRect.anchoredPosition.y);
-            skipRect.anchoredPosition = new Vector2(-153, skipRect.anchoredPosition.y);
 
-            var face = cards[0].cardBase;
-            cardMaterial = face.material;
-            selectedCardMaterial = new Material(cardMaterial);
-            selectedCardMaterial.EnableKeyword("CHEST_CARD_EDGE");
-            var sprite = face.sprite;
-            selectedCardMaterial.SetVector("_CardUV", UnityEngine.Sprites.DataUtility.GetOuterUV(sprite));
-            const float edgePixels = 12f;
-            selectedCardMaterial.SetVector("_CardInset", new Vector4(edgePixels / sprite.texture.width,
-                edgePixels / sprite.texture.height, 0f, 0f));
             for (int i = 0; i < cards.Length; i++)
             {
                 var card = cards[i];
@@ -196,8 +199,11 @@ namespace S.Battle.UI
                 var rect = (RectTransform)card.root.transform;
                 rect.localScale = Vector3.one;
                 rect.localRotation = Quaternion.identity;
-                rect.anchoredPosition = new Vector2((i - 2) * 366, 54);
-                if (i < session.Offers.Length) BindCard(card, session.Offers[i], true);
+                rect.anchoredPosition = new Vector2((i - 2) * 366f, 54f);
+                if (i < session.Offers.Length)
+                {
+                    BindCard(card, session.Offers[i], true);
+                }
                 else
                 {
                     EliteChestView.BindWeapon(card, session.ChestGun, "武器");
@@ -206,10 +212,9 @@ namespace S.Battle.UI
                     mark.material = null;
                     mark.color = Color.white;
                     mark.rectTransform.anchoredPosition = Vector2.zero;
-                    mark.rectTransform.sizeDelta = new Vector2(46, 25);
+                    mark.rectTransform.sizeDelta = new Vector2(46f, 25f);
                     mark.gameObject.SetActive(true);
                 }
-                // Reaching the quota disables input on the other cards without tinting their faces.
                 var colors = card.button.colors;
                 colors.disabledColor = colors.normalColor;
                 card.button.colors = colors;
@@ -238,16 +243,15 @@ namespace S.Battle.UI
             bool noRoom = chestSession.ChestPicks == 0 && !Array.Exists(cards, card => card.button.interactable);
             bagFullText.gameObject.SetActive(noRoom);
             if (noRoom) bagFullText.text = "背包空间不足";
-
         }
 
-        internal Sprite IconFor(Part part)
+        public Sprite IconFor(Part part)
         {
             EnsureIconMap();
             return iconMap.TryGetValue(part, out var icon) ? icon : null;
         }
 
-        internal Sprite FrameFor(Part part) => rarityFrames[(int)GetInfo(part).Rarity];
+        public Sprite FrameFor(Part part) => rarityFrames[(int)GetInfo(part).Rarity];
 
         public void Show(Part[] offers, bool hasBagRoom, Action<int> choose)
         {
@@ -303,7 +307,7 @@ namespace S.Battle.UI
 
         void EnsureMotions()
         {
-            if (motions != null || cards == null) return;
+            if (motions != null && motions.Length == cards.Length || cards == null) return;
             Canvas.ForceUpdateCanvases();
             motions = new CardMotion[cards.Length];
             for (int i = 0; i < cards.Length; i++)
@@ -334,8 +338,9 @@ namespace S.Battle.UI
             shownOffers = null;
             onChoose = null;
             if (motions == null) return;
-            foreach (var motion in motions)
+            for (int i = 0; i < motions.Length; i++)
             {
+                var motion = motions[i];
                 if (motion == null || !motion.Rect) continue;
                 motion.Rect.anchoredPosition3D = motion.Position;
                 motion.Rect.localScale = motion.Scale;
@@ -364,8 +369,6 @@ namespace S.Battle.UI
                 for (int i = 0; i < motions.Length; i++)
                 {
                     if (motions[i] == null) continue;
-                    // Keep card colors intact while motion locks mouse input.
-                    // BeginChoice also guards keyboard submits and repeated clicks.
                     motions[i].Group.blocksRaycasts = motions[i].BlocksRaycasts
                         && phase == MotionPhase.Floating && shownRoom && i < visibleCount;
                 }
@@ -377,7 +380,6 @@ namespace S.Battle.UI
         void Update()
         {
             if (phase == MotionPhase.Hidden || phase == MotionPhase.Complete) return;
-            // Reward menus pause gameplay with timeScale = 0.
             motionTime += Time.unscaledDeltaTime;
             if (phase == MotionPhase.Choosing)
             {
@@ -388,8 +390,6 @@ namespace S.Battle.UI
                 phase = MotionPhase.Complete;
                 var callback = onChoose;
                 onChoose = null;
-                // Commit only once, after the feedback. The callback may hide this
-                // view or immediately open another pending level-up reward.
                 callback?.Invoke(selectedIndex);
                 return;
             }
@@ -454,8 +454,9 @@ namespace S.Battle.UI
             motionTime = 0f;
             if (motions != null)
             {
-                foreach (var motion in motions)
+                for (int i = 0; i < motions.Length; i++)
                 {
+                    var motion = motions[i];
                     if (motion == null) continue;
                     motion.FromPosition = motion.Rect.anchoredPosition3D;
                     motion.FromScale = motion.Rect.localScale;
@@ -466,17 +467,12 @@ namespace S.Battle.UI
             RefreshInput();
         }
 
-        internal float SelectionDuration => Mathf.Max(.1f, selectDuration);
-        internal ColorBlock CardButtonColors => cards[0].button.colors;
-        internal Material CardWash => cards[0].cardBase.material;
+        public float SelectionDuration => Mathf.Max(.1f, selectDuration);
+        public ColorBlock CardButtonColors => cards[0].button.colors;
+        public Material CardWash => cards[0].cardBase.material;
 
-        internal static Vector3 SelectionStretch(float t, out float spring)
-        {
-            float squash = Mathf.Sin(Mathf.Clamp01(t / .18f) * Mathf.PI);
-            float release = Mathf.Clamp01((t - .18f) / .82f);
-            spring = Mathf.Sin(release * Mathf.PI * 4f) * Mathf.Exp(-release * 4.5f) * (1f - release);
-            return new Vector3(1f + squash * .1f - spring * .1f, 1f - squash * .12f + spring * .18f, 1f);
-        }
+        internal static Vector3 SelectionStretch(float t, out float spring) =>
+            UiPressAnimator.SelectionStretch(t, out spring);
 
         void DrawChoice()
         {
@@ -488,7 +484,7 @@ namespace S.Battle.UI
                 if (i == selectedIndex)
                 {
                     float t = Mathf.Clamp01(motionTime / SelectionDuration);
-                    var stretch = SelectionStretch(t, out float spring);
+                    var stretch = UiPressAnimator.SelectionStretch(t, out float spring);
                     float settle = EaseOutCubic(t);
                     motion.Rect.anchoredPosition3D = Vector3.Lerp(motion.FromPosition, motion.Position, settle)
                         + Vector3.up * (spring * 22f);
@@ -516,8 +512,6 @@ namespace S.Battle.UI
         static Vector3 OffscreenPosition(CardMotion motion, float direction)
         {
             var parent = (RectTransform)motion.Rect.parent;
-            // Convert the parent's bottom edge to anchored coordinates, so the
-            // cards clear the canvas at any aspect ratio or CanvasScaler scale.
             Vector3 anchorOffset = motion.Rect.localPosition - motion.Rect.anchoredPosition3D;
             return new Vector3(
                 parent.rect.center.x + direction * (parent.rect.width * 0.55f + motion.Rect.rect.width) - anchorOffset.x,
@@ -537,138 +531,32 @@ namespace S.Battle.UI
             return 1f + 1.85f * shifted * shifted * shifted + 0.85f * shifted * shifted;
         }
 
-        internal void BindCard(CardSlot slot, Part part, bool interactable)
+        internal void BindCard(CardSlot slot, Part part, bool interactable) =>
+            PartCardBinder.Bind(slot, part, interactable, this, rarityFrames, ammoMark, starMark);
+
+        public static int[] ScopePattern(PartScope scope) => PartVisualLibrary.ScopePattern(scope);
+        public static Color FrameTint(PartRarity rarity) => PartVisualLibrary.FrameTint(rarity);
+        public static Color RarityColor(PartRarity rarity) => PartVisualLibrary.RarityColor(rarity);
+        // Retain the original public return type for external editor tools.
+        public struct PartDisplayInfo
         {
-            EnsureIconMap();
-            var info = GetInfo(part);
-            Color rarityColor = RarityColor(info.Rarity);
+            public PartRarity Rarity;
+            public PartScope Scope;
+            public string Tag, Description;
 
-            if (slot.button) slot.button.interactable = interactable;
-            int rank = (int)info.Rarity;
-            if (slot.iconFrame && rarityFrames != null && rank < rarityFrames.Length)
+            public PartDisplayInfo(PartRarity rarity, PartScope scope, string tag, string description)
             {
-                slot.iconFrame.sprite = rarityFrames[rank];
-                slot.iconFrame.color = FrameTint(info.Rarity);
-            }
-            bool ammo = info.Rarity == PartRarity.Ammo;
-            int count = ammo ? 1 : rank + 1;
-            for (int i = 0; slot.rarityMarks != null && i < slot.rarityMarks.Length; i++)
-            {
-                Image mark = slot.rarityMarks[i];
-                mark.gameObject.SetActive(i < count);
-                if (i >= count) continue;
-                mark.sprite = ammo ? ammoMark : starMark;
-                mark.color = rarityColor;
-                mark.rectTransform.anchoredPosition = new Vector2((i - (count - 1) * 0.5f) * 22f, 0f);
-                mark.rectTransform.sizeDelta = ammo ? new Vector2(35f, 25f) : new Vector2(20f, 20f);
-            }
-
-            if (slot.iconImage)
-            {
-                iconMap.TryGetValue(part, out var sprite);
-                slot.iconImage.sprite = sprite;
-                slot.iconImage.enabled = sprite != null;
-            }
-
-            if (slot.levelText) slot.levelText.text = "I";
-            if (slot.nameText) slot.nameText.text = Parts.Name(part);
-            if (slot.tagText) slot.tagText.text = info.Tag;
-            if (slot.descText) slot.descText.text = System.Text.RegularExpressions.Regex.Replace(info.Description, @"[+−]?\d+(?:\.\d+)?[%°]?", "<color=#943B59>$0</color>");
-
-            BindScopeDots(slot.scopeDots, info.Scope);
-        }
-
-        static void BindScopeDots(Image[] dots, PartScope scope)
-        {
-            if (dots == null) return;
-            // 2 = self (Plum), 1 = affected slot (Green). Empty slots are hidden so HorizontalLayoutGroup centers the rest.
-            int[] pattern = ScopePattern(scope);
-            for (int i = 0; i < dots.Length; i++)
-            {
-                var dot = dots[i];
-                if (!dot) continue;
-                bool visible = i < pattern.Length;
-                dot.gameObject.SetActive(visible);
-                if (!visible) continue;
-                bool isSelf = pattern[i] == 2;
-                dot.color = isSelf ? (Color)PlumInk : (Color)DotActiveColor;
-                float d = isSelf ? 12f : 11f;
-                dot.rectTransform.sizeDelta = new Vector2(d, d);
+                Rarity = rarity;
+                Scope = scope;
+                Tag = tag;
+                Description = description;
             }
         }
-
-        public static int[] ScopePattern(PartScope scope)
-        {
-            switch (scope)
-            {
-                case PartScope.RightOne: return new[] { 2, 1 };
-                case PartScope.LeftOne: return new[] { 1, 2 };
-                case PartScope.RightTwo: return new[] { 2, 1, 1 };
-                case PartScope.BothSides: return new[] { 1, 2, 1 };
-                case PartScope.WholeGun: return new[] { 1, 1, 2, 1, 1 };
-                default: return new[] { 2 };
-            }
-        }
-
-        public static Color FrameTint(PartRarity rarity)
-        {
-            // The disc is translucent in the source sprite while the crescent is nearly opaque.
-            return Color.Lerp(Color.white, RarityColor(rarity), 0.78f);
-        }
-
-        public static Color RarityColor(PartRarity rarity)
-        {
-            switch (rarity)
-            {
-                case PartRarity.Common: return new Color32(191, 168, 159, 255); // #BFA89F
-                case PartRarity.Fine: return new Color32(226, 146, 70, 255);    // #E29246
-                case PartRarity.Rare: return new Color32(91, 150, 214, 255);    // #5B96D6
-                case PartRarity.Epic: return new Color32(144, 94, 199, 255);    // #905EC7
-                case PartRarity.Ammo: return new Color32(75, 179, 123, 255);    // #4BB37B
-                default: return new Color32(191, 168, 159, 255);
-            }
-        }
-
-        static Dictionary<Part, PartTextCatalog.Entry> catalog;
 
         public static PartDisplayInfo GetInfo(Part part, int level = 1)
         {
-            if (catalog == null)
-            {
-                var asset = Resources.Load<TextAsset>("配件文案清单");
-                catalog = PartTextCatalog.Read(asset.text);
-            }
-            var scope = part switch
-            {
-                Part.DewCore or
-                Part.GrenadeCore or
-                Part.FocusCore or
-                Part.HornCore or
-                Part.SeedCore or
-                Part.Gravity or
-                Part.Magnet or
-                Part.ChargeLaser or
-                Part.Palu => PartScope.Self,
-                Part.Scatter or
-                Part.Charge or
-                Part.Lightning or
-                Part.Blast or
-                Part.Burn or
-                Part.Plague or
-                Part.Throttle or
-                Part.Burst or
-                Part.Economy => PartScope.RightOne,
-                Part.Echo => PartScope.LeftOne,
-                Part.TwinCast or
-                Part.Alternation => PartScope.RightTwo,
-                Part.Area or
-                Part.ImpactRelay or
-                Part.KillRelay => PartScope.BothSides,
-                _ => PartScope.WholeGun
-            };
-            if (catalog.TryGetValue(part, out var row))
-                return new PartDisplayInfo(Parts.Rarity(part), scope, row.Tag, row.Description(level));
-            return new PartDisplayInfo(Parts.Rarity(part), scope, "配件", "强化武器表现。");
+            var data = PartVisualLibrary.GetInfo(part, level);
+            return new PartDisplayInfo(data.Rarity, data.Scope, data.Tag, data.Description);
         }
     }
 }

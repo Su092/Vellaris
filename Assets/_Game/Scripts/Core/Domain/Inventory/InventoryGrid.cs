@@ -1,0 +1,134 @@
+using System;
+
+namespace S.Core.Inventory
+{
+    internal sealed class InventoryGrid
+    {
+        public ChainItem[] Equipment { get; private set; } = new ChainItem[12];
+        public ChainItem[] Bag { get; }
+        public int ActiveSlots { get; private set; } = 12;
+        public int TotalSlots => Equipment.Length + Bag.Length;
+
+        public InventoryGrid(int bagCapacity, Part initialAmmo = Part.DewCore)
+        {
+            Bag = new ChainItem[bagCapacity];
+            Equipment[0] = new ChainItem(initialAmmo);
+        }
+
+        public int FreeBagSlots
+        {
+            get
+            {
+                int free = 0;
+                for (int i = 0; i < Bag.Length; i++)
+                    if (Bag[i] == null) free++;
+                return free;
+            }
+        }
+
+        public void EquipRack(ChainItem[] rack, Part frame)
+        {
+            Equipment = rack;
+            UseSlots(GunStats.For(frame).Slots);
+        }
+
+        public void UseSlots(int count)
+        {
+            ActiveSlots = count;
+            if (HasActiveBullet()) return;
+            int bullet = FindBullet(Equipment, count, Equipment.Length);
+            if (bullet >= 0)
+                (Equipment[count - 1], Equipment[bullet]) = (Equipment[bullet], Equipment[count - 1]);
+        }
+
+        bool HasActiveBullet() => FindBullet(Equipment, 0, ActiveSlots) >= 0;
+
+        static int FindBullet(ChainItem[] array, int start, int end)
+        {
+            for (int i = start; i < end && i < array.Length; i++)
+                if (array[i] != null && Parts.IsBullet(array[i].Kind)) return i;
+            return -1;
+        }
+
+        bool IsLocked(int i) => i >= ActiveSlots && i < Equipment.Length;
+
+        public ChainItem At(int i) => i < Equipment.Length ? Equipment[i] : Bag[i - Equipment.Length];
+
+        void Put(int i, ChainItem item)
+        {
+            if (i < Equipment.Length) Equipment[i] = item;
+            else Bag[i - Equipment.Length] = item;
+        }
+
+        public bool StoreInFirstFreeBagSlot(Part kind)
+        {
+            int cell = Array.IndexOf(Bag, null);
+            if (cell < 0) return false;
+            Bag[cell] = new ChainItem(kind);
+            return true;
+        }
+
+        public bool Move(int from, int to)
+        {
+            if (from < 0 || to < 0 || from >= TotalSlots || to >= TotalSlots || from == to || IsLocked(from) || IsLocked(to))
+                return false;
+            var a = At(from);
+            var b = At(to);
+            if (a == null) return false;
+            bool fuse = ItemFusion.CanMerge(a, b);
+            Put(from, fuse ? null : b);
+            Put(to, fuse ? b : a);
+            if (!HasActiveBullet())
+            {
+                Put(from, a);
+                Put(to, b);
+                return false;
+            }
+            if (fuse) b.Level++;
+            return true;
+        }
+
+        public bool Discard(int slotIndex)
+        {
+            if (slotIndex < Equipment.Length || slotIndex >= TotalSlots) return false;
+            int bagIndex = slotIndex - Equipment.Length;
+            if (Bag[bagIndex] == null) return false;
+            Bag[bagIndex] = null;
+            return true;
+        }
+
+        public static int Overflow(ChainItem[] rack, Part frame)
+        {
+            int nonNull = 0;
+            for (int i = 0; i < rack.Length; i++)
+                if (rack[i] != null) nonNull++;
+            return Math.Max(0, nonNull - GunStats.For(frame).Slots);
+        }
+
+        public ChainItem[] TransferRack(ChainItem[] oldRack, Part frame)
+        {
+            if (Overflow(oldRack, frame) > FreeBagSlots) return null;
+            int capacity = GunStats.For(frame).Slots;
+            int packedCount = 0;
+            for (int i = 0; i < oldRack.Length; i++)
+                if (oldRack[i] != null) packedCount++;
+
+            var packed = new ChainItem[packedCount];
+            int write = 0;
+            for (int i = 0; i < oldRack.Length; i++)
+                if (oldRack[i] != null) packed[write++] = oldRack[i];
+
+            var rack = new ChainItem[oldRack.Length];
+            Array.Copy(packed, rack, Math.Min(capacity, packed.Length));
+            if (FindBullet(rack, 0, capacity) < 0)
+            {
+                int round = FindBullet(packed, 0, packed.Length);
+                if (round >= capacity)
+                    (rack[capacity - 1], packed[round]) = (packed[round], rack[capacity - 1]);
+            }
+            for (int i = capacity; i < packed.Length; i++)
+                Bag[Array.IndexOf(Bag, null)] = packed[i];
+            return rack;
+        }
+    }
+}

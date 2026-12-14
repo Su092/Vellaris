@@ -121,10 +121,8 @@ namespace S.Battle
             Vector3 origin = transform.position;
             var center = new Vector3(origin.x, terrainBounds.center.y + height / 2f, origin.z);
             var extents = new Vector3(radius, terrainBounds.extents.y + height / 2f + .1f, radius);
-            int count;
-            while ((count = Physics.OverlapBoxNonAlloc(center, extents, contacts, Quaternion.identity,
-                1 << BattleSession.EnemyLayer, QueryTriggerInteraction.Ignore)) == contacts.Length)
-                Array.Resize(ref contacts, contacts.Length * 2);
+            int count = S.Infrastructure.PhysicsQuery.PhysicsQueryService.OverlapBox(
+                center, extents, Quaternion.identity, 1 << BattleSession.EnemyLayer, ref contacts);
 
             for (int i = 0; i < count; i++)
             {

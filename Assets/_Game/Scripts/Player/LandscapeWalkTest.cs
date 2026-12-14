@@ -55,7 +55,7 @@ namespace S.Player
 #endif
 
             if (!battle && Input.GetKeyDown(KeyCode.Escape)) SetCursor(false);
-            else if (Input.GetMouseButtonDown(0) && (!battle || !battle.UIPointer)) SetCursor(true);
+            else if (S.Infrastructure.Flow.BattleInputSnapshot.Sample().FirePressed && (!battle || !battle.UIPointer)) SetCursor(true);
 
             var movement = Vector2.zero;
             if (Cursor.lockState == CursorLockMode.Locked)

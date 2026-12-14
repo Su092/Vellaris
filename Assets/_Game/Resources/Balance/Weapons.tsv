@@ -1,0 +1,7 @@
+id	displayName	enabled	slots	baseDamage	magazine	reloadSeconds	fireRate	defaultAmmoId	weaponAssetKey	roundAssetKey
+DewCore	三孔笛枪	true	12	18	50	1.5	6	DewCore	Battle_Prefab_ThreeHoleFlute	Battle_Round_WaterDrop
+GrenadeCore	青籽短铳	true	8	31	40	2.4	2	GrenadeCore	Battle_Prefab_SeedPistol	Battle_Round_SeedPistol
+FocusCore	双叉音枪	true	10	14	48	1.2	8	FocusCore	Battle_Prefab_TuningFork	Battle_Round_TuningFork
+HornCore	花冠喇叭枪	true	11	24	44	1.9	2.5	HornCore	Battle_Prefab_FlowerHorn	Battle_Round_FlowerHorn
+SeedCore	荚铃	true	8	10	60	1.65	9	SeedCore	Battle_Prefab_SeedPod	Battle_Round_SeedPod
+BellCore	垂舌铃	false	9	20	40	1.8	2	DewCore	Battle_Prefab_ClapperBell	Battle_Round_ClapperBell

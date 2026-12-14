@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using S.Core;
+using S.Infrastructure.PhysicsQuery;
 using UnityEngine;
 using UnityEngine.Pool;
 
@@ -11,7 +13,7 @@ namespace S.Battle
         WaterGrenadeRound round;
         Shot fired;
         readonly PartFlight flight = new PartFlight();
-        readonly System.Collections.Generic.List<Collider> ignored = new System.Collections.Generic.List<Collider>();
+        readonly List<Collider> ignored = new List<Collider>();
         Rigidbody body;
         SphereCollider shell;
         MeshFilter visual;
@@ -51,13 +53,12 @@ namespace S.Battle
             round = ammo;
             float scale = shot.Radius / .085f;
             float radius = round.size * scale;
-            blastRadius = round.impactSize*scale;
+            blastRadius = round.impactSize * scale;
             damage = shot.Damage;
             shell.radius = radius;
             shell.sharedMaterial = round.contactMaterial;
             visual.sharedMesh = round.flight;
             visual.transform.localScale = Vector3.one * radius;
-            // Keep the sphere on the player's side of close cover, then let the solver resolve the contact.
             Vector3 toMuzzle = start - owner.PlayerAimPosition;
             if (muzzle && Physics.SphereCast(owner.PlayerAimPosition, radius, toMuzzle.normalized, out var cover,
                 toMuzzle.magnitude, BattleSession.MapMask, QueryTriggerInteraction.Ignore))
@@ -65,12 +66,11 @@ namespace S.Battle
             body.position = start;
             body.rotation = Quaternion.LookRotation(direction);
             body.angularVelocity = Vector3.zero;
-            body.linearVelocity = direction * (shot.Speed) + Vector3.up * 3f;
+            body.linearVelocity = direction * shot.Speed + Vector3.up * 3f;
             body.WakeUp();
             reboundTime = compression = 0f;
             visual.transform.localRotation = Quaternion.identity;
             armed = true;
-            // Reclaim out-of-bounds shots and grenades that come to rest on a prop.
             expiresAt = Time.time + shot.Life;
         }
 
@@ -78,8 +78,8 @@ namespace S.Battle
         {
             if (!armed) return;
             if (fired.Trajectory != default)
-                body.linearVelocity = flight.Step(session,fired,body.position,body.linearVelocity.normalized,
-                    fired.Speed,Time.fixedDeltaTime)/Time.fixedDeltaTime;
+                body.linearVelocity = flight.Step(session, fired, body.position, body.linearVelocity.normalized,
+                    fired.Speed, Time.fixedDeltaTime) / Time.fixedDeltaTime;
             else body.AddForce(Physics.gravity * (round.gravityMultiplier - 1f), ForceMode.Acceleration);
         }
 
@@ -89,26 +89,25 @@ namespace S.Battle
             var contact = collision.GetContact(0);
             collision.collider.TryGetComponent<BattleEnemy>(out var actor);
             Vector3 dir = collision.relativeVelocity.normalized;
-            if (Vector3.Dot(dir,contact.normal)>0) dir = -dir;
-            // Bouncing contacts carry relay effects. The native grenade deals its damage on detonation.
+            if (Vector3.Dot(dir, contact.normal) > 0f) dir = -dir;
             if (actor)
             {
-                session.Contact(fired,actor,contact.point,contact.normal,dir,damage,false);
+                session.Contact(fired, actor, contact.point, contact.normal, dir, damage, false);
                 if (ignored.Count < fired.Pierce)
                 {
                     ignored.Add(collision.collider);
-                    Physics.IgnoreCollision(shell,collision.collider,true);
-                    body.linearVelocity = dir*collision.relativeVelocity.magnitude;
+                    Physics.IgnoreCollision(shell, collision.collider, true);
+                    body.linearVelocity = dir * collision.relativeVelocity.magnitude;
                     return;
                 }
             }
-            else session.Contact(fired,null,contact.point,contact.normal,dir,damage);
+            else session.Contact(fired, null, contact.point, contact.normal, dir, damage);
+
             if (collision.collider != session.ground)
             {
                 reboundNormal = contact.normal;
                 Vector3 incoming = collision.relativeVelocity;
-                if (Vector3.Dot(incoming, reboundNormal) > 0f)
-                    incoming = -incoming;
+                if (Vector3.Dot(incoming, reboundNormal) > 0f) incoming = -incoming;
                 bool soft = collision.collider.gameObject.layer == BattleSession.EnemyLayer;
                 float retention = soft ? round.softSpeedRetention : round.hardSpeedRetention;
                 Vector3 surfaceVelocity = collision.rigidbody ? collision.rigidbody.GetPointVelocity(contact.point) : Vector3.zero;
@@ -117,8 +116,8 @@ namespace S.Battle
                 reboundTime = .15f;
                 return;
             }
+
             armed = false;
-            // A continuous contact can be reported slightly inside the terrain on a fast descent.
             Vector3 point = contact.point, normal = contact.normal;
             float probe = shell.radius + Mathf.Abs(contact.separation) + .1f;
             if (session.ground.Raycast(new Ray(point + normal * probe, -normal), out var surface, probe * 2f))
@@ -127,15 +126,20 @@ namespace S.Battle
                 normal = surface.normal;
             }
             session.GrenadeSplashes.Get().Play(session, round, point, normal, blastRadius);
-            foreach (var target in Physics.OverlapSphere(point, blastRadius, 1 << BattleSession.EnemyLayer, QueryTriggerInteraction.Ignore))
-                if (target.TryGetComponent<BattleEnemy>(out var enemy))
-                    session.Contact(fired,enemy,enemy.Aim,normal,dir,damage, impactDirection: enemy.Aim-point);
+
+            using (var scope = PhysicsQueryService.OverlapSphere(point, blastRadius, 1 << BattleSession.EnemyLayer))
+            {
+                for (int i = 0; i < scope.Count; i++)
+                    if (scope.Buffer[i].TryGetComponent<BattleEnemy>(out var enemy))
+                        session.Contact(fired, enemy, enemy.Aim, normal, dir, damage, impactDirection: enemy.Aim - point);
+            }
             session.Grenades.Release(this);
         }
 
         void OnDisable()
         {
-            foreach (var c in ignored) if (c) Physics.IgnoreCollision(shell,c,false);
+            for (int i = 0; i < ignored.Count; i++)
+                if (ignored[i]) Physics.IgnoreCollision(shell, ignored[i], false);
             ignored.Clear();
         }
 

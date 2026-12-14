@@ -4,12 +4,12 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using S.Core;
+using S.Core.Balance;
 
 namespace S.Battle.UI
 {
     internal static class PartTextCatalog
     {
-        // One editable sentence can contain several {I|II|III} value groups.
         static readonly Regex TierValues = new Regex(@"\{([^{}|]+)\|([^{}|]+)\|([^{}|]+)\}");
 
         internal sealed class Entry
@@ -26,6 +26,8 @@ namespace S.Battle.UI
 
             internal string Description(int level) => descriptions[Math.Max(1, Math.Min(level, descriptions.Length)) - 1];
         }
+
+        internal static PartTextRow For(Part part) => GameDataCatalog.Current.GetPartText(part);
 
         internal static Dictionary<Part, Entry> Read(string csv)
         {

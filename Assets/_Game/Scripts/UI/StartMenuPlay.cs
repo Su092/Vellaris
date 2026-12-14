@@ -1,5 +1,6 @@
-using S.Core;
 using S.Battle;
+using S.Core;
+using S.Infrastructure.Flow;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -8,7 +9,6 @@ namespace S.UI
     [RequireComponent(typeof(Button))]
     public sealed class StartMenuPlay : MonoBehaviour
     {
-        const string StartRoom = "StartRoom_Scene_Interior";
         [SerializeField] Button settingsButton;
         [SerializeField] Button quitButton;
         [SerializeField] Sprite panelTrack;
@@ -45,6 +45,7 @@ namespace S.UI
             trials.Close();
             BeginRun(preset);
         }
+
         void Start() => MenuNavigation.Open(play);
 
         void LateUpdate()
@@ -103,7 +104,7 @@ namespace S.UI
 #endif
         }
 
-        internal static AsyncOperation LoadStartRoom() => SceneLoadingView.Load(StartRoom);
+        internal static AsyncOperation LoadStartRoom() => SceneFlowService.Load(SceneId.StartRoom);
 
         void EnterStartRoom()
         {
