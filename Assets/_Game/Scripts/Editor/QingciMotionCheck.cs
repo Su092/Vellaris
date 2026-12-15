@@ -112,12 +112,13 @@ public static class QingciMotionCheck
         {
             string text = File.ReadAllText(Path.Combine(GameDataCatalog.DefaultBalanceDirectory, file));
             if (file != "Player.tsv") return text;
-            var lines = text.Split('\n');
+            var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            int first = TsvTable.Parse(file, text)[0].LineNumber - 1;
             var header = lines[0].TrimEnd().Split('\t');
-            var row = lines[1].TrimEnd().Split('\t');
+            var row = lines[first].TrimEnd().Split('\t');
             row[Array.IndexOf(header, "sprintSpeed")] = speed;
             row[Array.IndexOf(header, "sprintTime")] = duration;
-            lines[1] = string.Join("\t", row);
+            lines[first] = string.Join("\t", row);
             return string.Join("\n", lines);
         });
         return BalanceDatabase.FromBundle(tables);

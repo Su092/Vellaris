@@ -1,4 +1,5 @@
 id	verifyName	tag	template
+# 文案唯一编号，由 Parts.textKey 引用	核对用中文名，须与 Parts.displayName 一致	卡片上的类别与效果短标签	效果说明，{甲|乙|丙} 依次显示 1、2、3 级文案，数值需与效果表同步
 Amplifier	威能	全枪 · 增伤	子弹造成的伤害 +{15|20|25}%。
 Accelerator	急速	全枪 · 弹速	子弹的飞行速度 +{30|45|60}%。
 Caliber	极巨化	全枪 · 体积	子弹的体积 +{20|35|50}%。

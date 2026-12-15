@@ -1,2 +1,3 @@
 id	maxHp	walkSpeed	sprintSpeed	sprintTime	sprintCooldown	jumpHeight	hitGrace	gravity	pickupRadius
+# 玩家配置唯一标识（全表一条）	最大生命值，也是开局生命值	普通移动速度（米/秒）	冲刺速度（米/秒，不低于步行速度）	每次冲刺持续时间（秒）	两次冲刺开始之间的最短间隔（秒）	跳跃目标高度（米）	受伤后免受再次伤害的时间（秒）	向下的重力加速度（米/秒²，填正数）	露珠和软糖开始被吸引的距离（米）
 QingciDefault	100	3	5.5	0.65	1.4	1.3	0.25	22	1.65

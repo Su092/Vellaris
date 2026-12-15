@@ -1,4 +1,5 @@
 id	displayName	enabled	slots	baseDamage	magazine	reloadSeconds	fireRate	defaultAmmoId	weaponAssetKey	roundAssetKey
+# 武器编号，启用时须对应 Parts.id	界面显示的武器名称	是否启用（true 启用，false 停用），试炼只可引用启用项	可装配的槽位数（1～12）	计算弹芯伤害前的武器基础伤害	未加成时弹匣容量（发）	基础换弹时间（秒）	基础射速（每秒攻击次数）	默认弹芯编号，须对应 Parts 中的弹芯	手持武器预制体资源名，供资源核对	弹种资源名，供资源核对
 DewCore	三孔笛枪	true	12	18	50	1.5	6	DewCore	Battle_Prefab_ThreeHoleFlute	Battle_Round_WaterDrop
 GrenadeCore	青籽短铳	true	8	31	40	2.4	2	GrenadeCore	Battle_Prefab_SeedPistol	Battle_Round_SeedPistol
 FocusCore	双叉音枪	true	10	14	48	1.2	8	FocusCore	Battle_Prefab_TuningFork	Battle_Round_TuningFork

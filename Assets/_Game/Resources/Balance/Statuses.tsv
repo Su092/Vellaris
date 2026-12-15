@@ -1,4 +1,5 @@
 id	baseDuration	tickInterval	maxStacks	controlDuration	moveSpeedScale
+# 状态编号，分别为灼烧、疫病、冰霜和铃音减速	基础持续时间（秒），冰霜为叠层保留时间	灼烧或疫病两次伤害之间的间隔（秒），非周期效果填 0	冰霜触发冰冻所需层数，其他状态暂不按此列限层	冰霜叠满后的冰冻时长（秒），铃音减速时长看 baseDuration	铃音减速后的移速倍率，0.5 表示半速，其他状态不读取此列
 Burn	3	0.5	1	0	1
 Plague	6	1	999	0	1
 Freeze	5	0	10	2.5	0

@@ -54,7 +54,12 @@ namespace S.EditorTools.Balance
             return TsvBundle.Read(file =>
             {
                 var text = File.ReadAllText(Path.Combine(GameDataCatalog.DefaultBalanceDirectory, file));
-                return file == table + ".tsv" ? transform(text) : text;
+                if (file != table + ".tsv") return text;
+                // The test mutations address the header and first data row, ignoring TSV notes.
+                var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+                var records = Array.FindAll(lines, line => !string.IsNullOrWhiteSpace(line) &&
+                    !line.TrimStart().StartsWith("#", StringComparison.Ordinal));
+                return transform(string.Join("\n", records));
             });
         }
 

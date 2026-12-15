@@ -1,4 +1,5 @@
 id	modelKey	role	elite	boss	drawWeight	baseHp	baseDamage	moveSpeed	locomotionPace	reachOffset	bomberBlastRadius	attackCooldown	strafeMin	strafeMax	knockbackDist	enemyShotSpeed	enemyShotRadius	enemyShotRange
+# 敌人配置唯一编号	敌人模型名，填 - 表示同类默认配置	敌人类型（Melee 近战、Ranged 远程、Bomber 自爆）	是否为精英类配置（true 是，false 否）	是否为首领专用配置，同模型可区分精英与首领	同池抽取相对权重，越大越常见，首领专用行可填 0	未计威胁和试炼倍率的生命值	未计威胁加成的单次基础伤害	基础移动速度（米/秒），实际还乘步态倍率	步态倍率，同时影响移动速度及行走动画速度	攻击触发距离（米），近战还加自身半径	自爆影响半径（米），仅自爆类使用	攻击后的冷却时间（秒）	远程攻击后横移时长下限（秒）	远程攻击后横移时长上限（秒）	受击时的击退距离（米）	远程敌人的弹速（米/秒）	远程敌人的弹体半径（米）	远程敌人的弹体射程（米）
 Normal_Melee	-	Melee	false	false	2	84	8	2.75	0.85	1.05	0	0.55	0	0	1.15	9	0.12	25
 Normal_Ranged	-	Ranged	false	false	1	84	8	2.75	0.85	15	0	1.55	0.7	1.35	1.15	9	0.12	25
 Normal_Bomber	-	Bomber	false	false	2	64	18	3.3	0.85	2.1	3.2	0.55	0	0	1.15	9	0.12	25

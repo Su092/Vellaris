@@ -1,4 +1,5 @@
 mapId	startCount	endCount	startCap	endCap	startInterval	endInterval	rampSeconds	hpThreatBonus	dmgThreatBonus	firstElite	eliteInterval	bossAt	nearRadius	farRadius	trialHpMul	trialEliteIntervalMul	inMapPool	bossEliteKills	bossRepeatSeconds	bossMaxCount
+# 地图唯一编号，须与场景的 mapId 一致	开局每波尝试生成的普通怪数量（只）	威胁满时每波尝试生成的普通怪数量（只）	开局普通怪同时在场上限（只）	威胁满时普通怪同时在场上限（只）	开局普通怪波次间隔（秒）	威胁满时普通怪波次间隔（秒）	从开局到威胁达到上限的战斗时间（秒）	威胁满时新怪生命额外加成，0.8 表示增加 80%	威胁满时新怪伤害额外加成，0.4 表示增加 40%	普通模式首只精英出现时间（开局后秒数）	后续精英之间的间隔（秒），首领出现后停止	本图首领的定时触发点（战斗秒数），击杀条件可提前触发	常规刷怪距玩家的最小距离（米，至少 20）	常规刷怪距玩家的最大距离（米，不小于 nearRadius）	试炼模式的敌人生命倍率，2 表示两倍	试炼模式精英间隔倍率，0.5 表示间隔减半	是否加入每局四图随机池（true 加入，false 排除）	提前召出本图首领所需的精英击杀数，0 仅按时间触发	前一轮领奖后到下一只首领的间隔（秒），单轮填 0	本图首领总轮数上限，1 表示单次，最终关固定只打一次
 Map01	2	7	14	72	2.4	1	480	0.8	0.4	240	90	480	20	21	2	0.5	true	3	0	1
 Map02	2	7	14	72	2.4	1	360	0.8	0.4	240	90	360	20	21	2	0.5	true	0	0	1
 Map03	2	7	14	72	2.4	1	480	0.8	0.4	240	90	480	20	21	2	0.5	true	3	0	1
