@@ -143,6 +143,7 @@ namespace S.Core.Balance
         public readonly int ChestPartOffers, ChestRarityStep, ChestMaxQuota;
         public readonly float ShopSpawnInterval;
         public readonly int ShopSlots, ShopRefreshCost, PriceCommon, PriceFine, PriceAmmo, PriceRare, PriceEpic;
+        public readonly int ShopMergeFirstPct, ShopMergeSecondPct, ShopMergeDecayPct, ShopMergeRefundPct;
         public readonly float FirstStationMin, FirstStationMax, StationCheckMin, StationCheckMax;
         public readonly float StationWeibullScale, StationWeibullPower, StationGuaranteeAt;
 
@@ -153,6 +154,7 @@ namespace S.Core.Balance
             int chestOpenWater, int chestPartOffers, int chestRarityStep, int chestMaxQuota,
             float shopSpawnInterval, int shopSlots, int shopRefreshCost,
             int priceCommon, int priceFine, int priceAmmo, int priceRare, int priceEpic,
+            int shopMergeFirstPct, int shopMergeSecondPct, int shopMergeDecayPct, int shopMergeRefundPct,
             float firstStationMin, float firstStationMax, float stationCheckMin, float stationCheckMax,
             float stationWeibullScale, float stationWeibullPower, float stationGuaranteeAt)
         {
@@ -167,6 +169,8 @@ namespace S.Core.Balance
             ShopSpawnInterval = shopSpawnInterval; ShopSlots = shopSlots; ShopRefreshCost = shopRefreshCost;
             PriceCommon = priceCommon; PriceFine = priceFine; PriceAmmo = priceAmmo;
             PriceRare = priceRare; PriceEpic = priceEpic;
+            ShopMergeFirstPct = shopMergeFirstPct; ShopMergeSecondPct = shopMergeSecondPct;
+            ShopMergeDecayPct = shopMergeDecayPct; ShopMergeRefundPct = shopMergeRefundPct;
             FirstStationMin = firstStationMin; FirstStationMax = firstStationMax;
             StationCheckMin = stationCheckMin; StationCheckMax = stationCheckMax;
             StationWeibullScale = stationWeibullScale; StationWeibullPower = stationWeibullPower;

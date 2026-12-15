@@ -593,6 +593,14 @@ namespace S.Battle
         internal bool RefreshShop() =>
             Screen == ScreenState.Shop && ActiveShop != null && ActiveShop.Refresh();
 
+        internal bool TryShopMerge(BagReplacement[] slots, out ChainItem result, out int water)
+        {
+            result = null;
+            water = 0;
+            return Screen == ScreenState.Shop && ActiveShop != null &&
+                ActiveShop.TryMerge(slots, out result, out water);
+        }
+
         internal bool DiscardPart(int slot) =>
             Screen == ScreenState.Bag && Run.Discard(slot);
 

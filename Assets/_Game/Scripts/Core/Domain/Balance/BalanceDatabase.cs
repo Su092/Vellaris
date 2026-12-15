@@ -99,6 +99,8 @@ namespace S.Core.Balance
             er.Require(er.GetInt("chestMaxQuota") is 1 or 2, "chestMaxQuota", "支持 1 或 2");
             er.Require(er.GetInt("gunLimit") is 1 or 2, "gunLimit", "当前切换界面支持 1 或 2");
             er.Require(er.GetInt("shopSlots") is >= 1 and <= 5, "shopSlots", "商店支持 1 至 5 格");
+            foreach (string column in new[] { "shopMergeFirstPct", "shopMergeSecondPct", "shopMergeDecayPct", "shopMergeRefundPct" })
+                er.Require(er.GetInt(column) is >= 0 and <= 100, column, "百分比必须在 0 到 100 之间");
             return new EconomyWorldRow(er.GetString("id"), er.GetInt("maxLevel"), er.GetInt("xpQuadA"),
                 er.GetInt("xpLinearB"), er.GetInt("xpConstC"), er.GetInt("bagCapacity"), er.GetInt("gunLimit"),
                 er.GetInt("maxPartLevel"), er.GetInt("normalXp"), er.GetInt("eliteXp"), er.GetInt("bossXp"),
@@ -109,6 +111,8 @@ namespace S.Core.Balance
                 er.GetInt("chestMaxQuota"), er.GetFloat("shopSpawnInterval"), er.GetInt("shopSlots"),
                 er.GetInt("shopRefreshCost"), er.GetInt("priceCommon"), er.GetInt("priceFine"),
                 er.GetInt("priceAmmo"), er.GetInt("priceRare"), er.GetInt("priceEpic"),
+                er.GetInt("shopMergeFirstPct"), er.GetInt("shopMergeSecondPct"),
+                er.GetInt("shopMergeDecayPct"), er.GetInt("shopMergeRefundPct"),
                 er.GetFloat("firstStationMin"), er.GetFloat("firstStationMax"), er.GetFloat("stationCheckMin"),
                 er.GetFloat("stationCheckMax"), er.GetFloat("stationWeibullScale"), er.GetFloat("stationWeibullPower"),
                 er.GetFloat("stationGuaranteeAt"));

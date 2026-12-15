@@ -15,6 +15,12 @@ namespace S.World
         const float TileSize = 12f;
         const int BatchSize = 511;
         static readonly int Night = Shader.PropertyToID("_Night");
+        static readonly int BrushPoints = Shader.PropertyToID("_BrushPoints");
+        static readonly int BrushCount = Shader.PropertyToID("_BrushCount");
+        static readonly int BrushBounds = Shader.PropertyToID("_BrushBounds");
+        const float BrushSpacing = .18f;
+        const float BrushLifetime = .64f;
+        const int BrushCapacity = 24; // Covers a full sprint trail. Match _BrushPoints in the shader.
 
         struct Batch
         {
@@ -24,6 +30,10 @@ namespace S.World
 
         readonly List<Batch> batches = new List<Batch>();
         readonly Plane[] planes = new Plane[6];
+        readonly Vector4[] trail = new Vector4[BrushCapacity];
+        readonly Vector4[] brushPoints = new Vector4[BrushCapacity];
+        int trailHead, trailCount;
+        float brushRemainder;
         LandscapePlayArea area;
         MeshRenderer ground;
         MaterialPropertyBlock palette;
@@ -55,6 +65,52 @@ namespace S.World
         {
             Camera.onPreCull -= Draw;
             batches.Clear();
+            trailHead = trailCount = 0;
+            brushRemainder = 0f;
+        }
+
+        // Sample actual travel at fixed spacing, even when a sprint crosses several points per frame.
+        internal void Brush(Vector3 from, Vector3 to, float dt)
+        {
+            float length = new Vector2(to.x - from.x, to.z - from.z).magnitude;
+            if (length < .0001f) return;
+            float distance = BrushSpacing - brushRemainder;
+            for (; distance <= length; distance += BrushSpacing)
+            {
+                float t = distance / length;
+                Vector3 p = Vector3.Lerp(from, to, t);
+                trail[trailHead] = new Vector4(p.x, p.y, p.z, Time.time - (1f - t) * dt);
+                trailHead = (trailHead + 1) % BrushCapacity;
+                trailCount = Mathf.Min(trailCount + 1, BrushCapacity);
+            }
+            brushRemainder = BrushSpacing - (distance - length);
+        }
+
+        void ApplyBrush()
+        {
+            float now = Time.time;
+            Vector2 min = Vector2.positiveInfinity, max = Vector2.negativeInfinity;
+            for (int i = 0; i < trailCount; i++)
+            {
+                Vector4 p = trail[(trailHead + BrushCapacity - 1 - i) % BrushCapacity];
+                float age = (now - p.w) / BrushLifetime;
+                if (age >= 1f)
+                {
+                    trailCount = i;
+                    break;
+                }
+                // Compute the damped rebound once per sample, shared by every grass vertex.
+                p.w = Mathf.Sin(age * Mathf.PI * 2.65f) * (1f - age) * (1f - age);
+                brushPoints[i] = p;
+                var xz = new Vector2(p.x, p.z);
+                min = Vector2.Min(min, xz);
+                max = Vector2.Max(max, xz);
+            }
+            palette.SetFloat(BrushCount, trailCount);
+            if (trailCount == 0) return;
+            palette.SetVectorArray(BrushPoints, brushPoints);
+            // Include the shader's one-metre falloff around each contact.
+            palette.SetVector(BrushBounds, new Vector4(min.x - 1f, min.y - 1f, max.x + 1f, max.y + 1f));
         }
 
         void OnValidate() => dirty = true;
@@ -167,6 +223,7 @@ namespace S.World
 #endif
             if (dirty || lastRadius != area.Radius || lastTransform != transform.localToWorldMatrix) Rebuild();
             ground.GetPropertyBlock(palette);
+            ApplyBrush();
             if (!palette.HasFloat(Night)) palette.SetFloat(Night,ground.sharedMaterial.GetFloat(Night));
             var settings = new RenderParams(grassMaterial)
             {

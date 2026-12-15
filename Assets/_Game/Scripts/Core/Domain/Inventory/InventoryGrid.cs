@@ -87,6 +87,26 @@ namespace S.Core.Inventory
             return true;
         }
 
+        internal bool CanMergeThree(BagReplacement[] slots)
+        {
+            if (practice || slots == null || slots.Length != 3) return false;
+            foreach (var slot in slots)
+                if (!slot.Matches(Bag)) return false;
+            var first = Bag[slots[0].Index];
+            var second = Bag[slots[1].Index];
+            var third = Bag[slots[2].Index];
+            return second != third && ItemFusion.CanUseInShop(first) &&
+                ItemFusion.CanUseInShop(second, first) && ItemFusion.CanUseInShop(third, first);
+        }
+
+        internal bool TryMergeThree(BagReplacement[] slots, ChainItem result)
+        {
+            if (!CanMergeThree(slots)) return false;
+            Bag[slots[0].Index] = result;
+            Bag[slots[1].Index] = Bag[slots[2].Index] = null;
+            return true;
+        }
+
         // Practice slots are reusable templates. Only the active rack ever changes on transfer.
         bool practice;
         internal void SetPracticeTier(int level)

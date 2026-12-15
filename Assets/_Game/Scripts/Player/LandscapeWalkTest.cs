@@ -15,6 +15,7 @@ namespace S.Player
         readonly PlayerDef rules = new PlayerDef();
         CharacterController capsule;
         LandscapePlayArea playArea;
+        LandscapeGrassField grass;
         float verticalSpeed;
         float pitch;
 
@@ -30,7 +31,11 @@ namespace S.Player
         void Awake()
         {
             capsule = GetComponent<CharacterController>();
-            if (terrain) playArea = terrain.GetComponent<LandscapePlayArea>();
+            if (terrain)
+            {
+                playArea = terrain.GetComponent<LandscapePlayArea>();
+                grass = terrain.GetComponent<LandscapeGrassField>();
+            }
             pitch = Mathf.DeltaAngle(0f, eyes.localEulerAngles.x);
         }
 
@@ -114,6 +119,8 @@ namespace S.Player
             var clamped = playArea.ClampPosition(horizontal, inset);
             if ((clamped - horizontal).sqrMagnitude > 1e-10f)
                 transform.position = new Vector3(clamped.x, resolved.y, clamped.y);
+            if (grass && grass.isActiveAndEnabled && capsule.isGrounded)
+                grass.Brush(position, transform.position, dt);
         }
     }
 }

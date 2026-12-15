@@ -29,7 +29,7 @@ namespace S.EditorTools.Balance
         // Guard direct bypasses in UI scripts. Compiler boundaries cover Domain and Flow.
         static void CheckEntryPoints()
         {
-            var bypass = new Regex(@"\b(?:Bag|Equipment)\s*\[[^\]]+\]\s*=(?!=)|\bActiveShop\s*\.\s*(?:Buy|Refresh)\s*\(|\b\w+\s*\.\s*(?:Discard|SpendWater)\s*\(|\bGameDataCatalog\s*\.\s*(?:ReadDirectory|LoadFromDirectory)\s*\(");
+            var bypass = new Regex(@"\b(?:Bag|Equipment)\s*\[[^\]]+\]\s*=(?!=)|\bActiveShop\s*\.\s*(?:Buy|Refresh|TryMerge)\s*\(|\b\w+\s*\.\s*(?:Discard|SpendWater)\s*\(|\bGameDataCatalog\s*\.\s*(?:ReadDirectory|LoadFromDirectory)\s*\(");
             foreach (var file in Directory.EnumerateFiles("Assets/_Game/Scripts/UI", "*.cs", SearchOption.AllDirectories))
             {
                 int lineNumber = 0;
@@ -76,6 +76,65 @@ namespace S.EditorTools.Balance
             throw new InvalidDataException("Invalid table accepted: " + table);
         }
 
+        static void CheckShopMerge()
+        {
+            var run = new RunState(42, 3);
+            var shop = new RunState.ShopStock(run);
+            BagReplacement Pick(int index) => new BagReplacement(index, run.Bag[index]);
+            BagReplacement[] Picks() => new[] { Pick(0), Pick(1), Pick(2) };
+
+            Check(run.StoreReward(Part.Gravity) && run.StoreReward(Part.DewCore) &&
+                run.StoreReward(Part.Amplifier), "Shop merge setup");
+            Check(!shop.TryMerge(Picks(), out _, out _), "Mixed shop categories");
+            run.Bag[2] = new ChainItem(Part.Magnet) { Level = 2 };
+            Check(!shop.TryMerge(Picks(), out _, out _), "Mixed shop tiers");
+            run.Bag[2].Level = 1;
+            var stale = Picks();
+            run.Bag[2] = new ChainItem(Part.Magnet);
+            Check(!shop.TryMerge(stale, out _, out _) &&
+                !shop.TryMerge(new[] { Pick(0), Pick(1), Pick(1) }, out _, out _) &&
+                !shop.TryMerge(null, out _, out _) && run.FreeBagSlots == 0 &&
+                run.WaterPoints == 0 && shop.MergeAttempts == 0, "Invalid shop selection mutated inventory");
+            Check(shop.MergeChance == 1 && shop.TryMerge(Picks(), out var ammo, out int water) &&
+                ammo != null && Parts.IsBullet(ammo.Kind) && ammo.Level == 2 &&
+                run.Bag[0] == ammo && run.FreeBagSlots == 2 && water == 0, "Full bag bullet merge");
+
+            var sameRun = new RunState.ShopStock(run);
+            run.AwardWater(RunState.ShopStock.RefreshCost);
+            Check(sameRun.Refresh() && sameRun.MergeChance == .7, "Shop merge attempts reset");
+            var original = GameDataCatalog.Current;
+            try
+            {
+                GameDataCatalog.UseDatabase(BalanceDatabase.FromBundle(
+                    Variant("EconomyAndWorld", s => Cell(s, "shopMergeSecondPct", "0"))));
+                run.Bag[0] = new ChainItem(Part.Amplifier);
+                run.Bag[1] = new ChainItem(Part.Caliber);
+                run.Bag[2] = new ChainItem(Part.Scatter);
+                var picks = Picks();
+                Check(shop.PreviewMerge(picks, out var refund) && refund == 43 &&
+                    shop.TryMerge(picks, out var result, out var credit) && result == null &&
+                    credit == refund && run.WaterPoints == credit && run.FreeBagSlots == 3 &&
+                    !shop.TryMerge(picks, out _, out _) && run.WaterPoints == credit, "Shop merge refund");
+            }
+            finally { GameDataCatalog.UseDatabase(original); }
+
+            Check(sameRun.MergeChance == .35, "Failed attempt not counted");
+            for (int i = 0; i < 3; i++) run.Bag[i] = new ChainItem(Part.Caliber) { Level = ItemFusion.MaxLevel };
+            Check(!shop.TryMerge(Picks(), out _, out _), "Max tier merge");
+            foreach (var item in run.Bag) item.Level = 1;
+            Check(shop.TryMerge(Picks(), out _, out _) && shop.MergeChance == .175, "Shop merge decay");
+
+            var fresh = new RunState(8, 3);
+            foreach (var kind in new[] { Part.Amplifier, Part.Caliber, Part.Echo })
+                Check(fresh.StoreReward(kind), "Accessory setup");
+            foreach (var item in fresh.Bag) item.Level = 2;
+            var full = new RunState.ShopStock(fresh);
+            var materials = new[] { new BagReplacement(0, fresh.Bag[0]), new BagReplacement(1, fresh.Bag[1]),
+                new BagReplacement(2, fresh.Bag[2]) };
+            Check(full.MergeChance == 1 && full.TryMerge(materials, out var accessory, out _) &&
+                accessory != null && !Parts.IsBullet(accessory.Kind) && accessory.Level == 3, "Accessory upgrade");
+        }
+
         [MenuItem("Tools/Validation/Balance and Flow Regression")]
         public static void Run()
         {
@@ -110,6 +169,8 @@ namespace S.EditorTools.Balance
                     Check(shop.Buy(0) && !shop.Buy(0) && shop.Refresh(), "Purchase once");
                     Check(shop.Sold(0) && shop.Item(0) == first && run.WaterPoints == 0, "Sold slot changed");
                 }
+                Reject("EconomyAndWorld", s => Cell(s, "shopMergeDecayPct", "101"));
+                CheckShopMerge();
                 var state = new RunState(12);
                 state.AddXp(state.Need);
                 var rewards = new RewardFlow(state, _ => true, 2);

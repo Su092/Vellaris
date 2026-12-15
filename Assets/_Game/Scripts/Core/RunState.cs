@@ -104,6 +104,9 @@ namespace S.Core
 
         public void SkipReward() => experience.ConsumePending();
 
+        // All shops in the same run share the attempt counter.
+        int shopMergeAttempts;
+
         public sealed class ShopStock
         {
             public static int RefreshCost => GameDataCatalog.Current.Economy.ShopRefreshCost;
@@ -124,7 +127,49 @@ namespace S.Core
             public bool SoldOut => Array.IndexOf(sold, false) < 0;
             public Part Item(int slot) => parts[slot];
             public bool Sold(int slot) => sold[slot];
-            public int Price(int slot) => GameDataCatalog.Current.GetShopPrice(Parts.Rarity(parts[slot]));
+            static int PriceOf(Part kind) => GameDataCatalog.Current.GetShopPrice(Parts.Rarity(kind));
+            public int Price(int slot) => PriceOf(parts[slot]);
+
+            public int MergeAttempts => run.shopMergeAttempts;
+            public int RefundPercent => GameDataCatalog.Current.Economy.ShopMergeRefundPct;
+            public double MergeChance
+            {
+                get
+                {
+                    ref readonly var ec = ref GameDataCatalog.Current.Economy;
+                    return MergeAttempts == 0 ? ec.ShopMergeFirstPct / 100d :
+                        ec.ShopMergeSecondPct / 100d * Math.Pow(ec.ShopMergeDecayPct / 100d, MergeAttempts - 1);
+                }
+            }
+
+            public bool PreviewMerge(BagReplacement[] slots, out int refund)
+            {
+                refund = 0;
+                if (!run.inventory.CanMergeThree(slots)) return false;
+                long total = 0;
+                foreach (var slot in slots) total += PriceOf(run.Bag[slot.Index].Kind);
+                refund = (int)(total * RefundPercent / 100);
+                return true;
+            }
+
+            // A committed failure consumes all three inputs and pays the previewed refund.
+            public bool TryMerge(BagReplacement[] slots, out ChainItem result, out int water)
+            {
+                result = null;
+                water = 0;
+                if (!PreviewMerge(slots, out int refund)) return false;
+                var first = run.Bag[slots[0].Index];
+                if (!run.roller.TryRollShopMerge(first, MergeChance, out var rolled) ||
+                    !run.inventory.TryMergeThree(slots, rolled)) return false;
+                run.shopMergeAttempts++;
+                result = rolled;
+                if (result == null)
+                {
+                    water = refund;
+                    run.AwardWater(water);
+                }
+                return true;
+            }
 
             public bool Buy(int slot)
             {

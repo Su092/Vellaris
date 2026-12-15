@@ -53,8 +53,9 @@ namespace S.Battle.UI
         void Build(Sprite platform, Sprite refreshArt, PartDetailView detailPrefab)
         {
             layout = Node(transform, "Shop layout", 0f, 0f, 1600f, 900f);
-            Label(layout, "水源商店", -132f, 264f, 750f, 82f, 54, Cream);
-            var stone = Artwork(layout, "Floating stone", platform, -132f, -35f, 1110f, 181f);
+            storefront = Node(layout, "Storefront", 0, 0, 1600, 900);
+            Label(storefront, "水源商店", -132f, 264f, 750f, 82f, 54, Cream);
+            var stone = Artwork(storefront, "Floating stone", platform, -132f, -35f, 1110f, 181f);
             var row = Node(stone.transform, "Merchandise", 0f, 95f, stone.rectTransform.rect.width, 212f);
             var arrangement = row.gameObject.AddComponent<HorizontalLayoutGroup>();
             arrangement.childAlignment = TextAnchor.MiddleCenter;
@@ -66,17 +67,180 @@ namespace S.Battle.UI
             offers = new Offer[game.ActiveShop.Count];
             for (int i = 0; i < offers.Length; i++)
                 offers[i] = CreateOffer(row, i);
-            refresh = Action(layout, "Restock", 571f, 100f, 124f, 124f, refreshArt, Color.white);
+            refresh = Action(storefront, "Restock", 571f, 100f, 124f, 124f, refreshArt, Color.white);
             BindPress(refresh, Restock);
-            Label(layout, "刷新商品", 571f, 8f, 240f, 50f, 31, Cream);
-            var cost = Artwork(layout, "Refresh cost", pill, 571f, -41f, 108f, 48f);
+            Label(storefront, "刷新商品", 571f, 8f, 240f, 50f, 31, Cream);
+            var cost = Artwork(storefront, "Refresh cost", pill, 571f, -41f, 108f, 48f);
             StylePill(cost);
             Artwork(cost.transform, "Currency", game.Hud.WaterIcon, -18f, 0f, 47f, 47f);
             Label(cost.transform, RunState.ShopStock.RefreshCost.ToString(), 20f, 0f, 46f, 46f, 29, Plum);
-            var leave = Action(layout, "离开商店", 571f, -162f, 205f, 60f, pill, Cream);
+            var leave = Action(storefront, "离开商店", 571f, -162f, 205f, 60f, pill, Cream);
             Label(leave.targetGraphic.transform, "离开商店", 0f, 0f, 190f, 58f, 28, Plum);
             BindPress(leave, game.Resume);
+            BuildMergePanel();
             detail.transform.SetAsLastSibling();
+        }
+
+        RectTransform storefront, mergePanel;
+        readonly BagReplacement[] selected = new BagReplacement[3];
+        int selectedCount;
+        BattlePauseView.Slot[] bagSlots;
+        readonly BattlePauseView.Slot[] ingredients = new BattlePauseView.Slot[3];
+        Button[] bagButtons;
+        Button mergeButton;
+        Text mergeOdds, mergeHint, mergeRefund, mergeResult;
+
+        Button LabeledButton(RectTransform parent, string caption, float x, float y, float width, Action action)
+        {
+            var button = Action(parent, caption, x, y, width, 66f, pill, Cream);
+            Label(button.targetGraphic.transform, caption, 0, 0, width - 12, 60, 29, Plum);
+            BindPress(button, action);
+            return button;
+        }
+
+        void BuildMergePanel()
+        {
+            LabeledButton(storefront, "随机三合一", -132, -215, 258, () => ShowMerge(true));
+            mergePanel = Node(layout, "Shop merge", 0, 0, 1460, 770);
+            var panel = mergePanel.gameObject.AddComponent<Image>();
+            panel.color = new Color32(65, 33, 54, 242);
+            Label(mergePanel, "随机三合一", 0, 320, 700, 76, 50, Cream);
+            Label(mergePanel, "从背包选择 3 件同等级的子弹或 3 件同等级的配件，随机获得同类高一级物品",
+                0, 249, 1400, 52, 27, Cream);
+            Artwork(mergePanel, "Divider", null, 30, -12, 2, 426).color = new Color(1, 1, 1, .2f);
+
+            int size = game.Run.Bag.Length;
+            int columns = Mathf.Max(5, Mathf.CeilToInt(Mathf.Sqrt(size * 1.6f)));
+            int rows = Mathf.CeilToInt((float)size / columns);
+            float step = Mathf.Min(136f, 680f / columns, 432f / rows);
+            bagSlots = new BattlePauseView.Slot[size];
+            bagButtons = new Button[size];
+            for (int i = 0; i < size; i++)
+            {
+                int index = i;
+                float x = -345 + (i % columns - (columns - 1) * .5f) * step;
+                float y = -12 + ((rows - 1) * .5f - i / columns) * step;
+                bagSlots[i] = MergeSlot("Bag " + i, x, y, () => ToggleMaterial(index), out bagButtons[i]);
+                bagSlots[i].root.localScale = Vector3.one * (step / 136f);
+            }
+            Label(mergePanel, "点击选取或取消  ·  满级和已融合物品不可用", -345, -292, 710, 55, 25, Mint);
+
+            mergeOdds = Label(mergePanel, "", 370, 160, 620, 60, 33, Mint);
+            for (int i = 0; i < ingredients.Length; i++)
+            {
+                int index = i;
+                ingredients[i] = MergeSlot("Ingredient " + i, 370 + (i - 1) * 162, 48,
+                    () => RemoveMaterial(index), out _);
+            }
+            mergeHint = Label(mergePanel, "", 370, -67, 640, 56, 29, Cream);
+            mergeRefund = Label(mergePanel, "", 370, -127, 644, 54, 25, Cream);
+            mergeResult = Label(mergePanel, "", 370, -196, 650, 66, 28, Mint);
+            LabeledButton(mergePanel, "返回商店", 217, -292, 228, () => ShowMerge(false));
+            mergeButton = LabeledButton(mergePanel, "确认合成", 519, -292, 228, CommitMerge);
+            mergePanel.gameObject.SetActive(false);
+        }
+
+        BattlePauseView.Slot MergeSlot(string name, float x, float y, Action click, out Button button)
+        {
+            var root = Node(mergePanel, name, x, y, 122, 122);
+            var background = root.gameObject.AddComponent<Image>();
+            background.color = new Color(1, 1, 1, .12f);
+            var target = root.gameObject.AddComponent<PartSlotTarget>();
+            var slot = new BattlePauseView.Slot
+            {
+                root = root, target = target,
+                frame = Artwork(root, "Quality", null, 0, 6, 96, 96),
+                icon = Artwork(root, "Part", null, 0, 6, 78, 78),
+                levelText = Label(root, "", 0, -45, 100, 32, 23, Cream)
+            };
+            button = root.gameObject.AddComponent<Button>();
+            button.targetGraphic = background;
+            button.onClick.AddListener(() => { if (!pressAnimator.IsAnimating) click(); });
+            return slot;
+        }
+
+        void ShowMerge(bool open)
+        {
+            detail.gameObject.SetActive(false);
+            selectedCount = 0;
+            Array.Clear(selected, 0, selected.Length);
+            storefront.gameObject.SetActive(!open);
+            mergePanel.gameObject.SetActive(open);
+            if (open) SyncMerge();
+            else SyncOffers();
+        }
+
+        int SelectionIndex(int index)
+        {
+            for (int i = 0; i < selectedCount; i++)
+                if (selected[i].Index == index) return i;
+            return -1;
+        }
+
+        void ToggleMaterial(int index)
+        {
+            int chosen = SelectionIndex(index);
+            if (chosen >= 0) { RemoveMaterial(chosen); return; }
+            if (selectedCount == selected.Length || !bagButtons[index].interactable) return;
+            selected[selectedCount++] = new BagReplacement(index, game.Run.Bag[index]);
+            SyncMerge();
+        }
+
+        void RemoveMaterial(int pos)
+        {
+            if (pos >= selectedCount) return;
+            selectedCount--;
+            for (int i = pos; i < selectedCount; i++) selected[i] = selected[i + 1];
+            selected[selectedCount] = default;
+            SyncMerge();
+        }
+
+        void SyncMerge(string message = "")
+        {
+            var stock = game.ActiveShop;
+            var bag = game.Run.Bag;
+            var first = selectedCount == 0 ? null : bag[selected[0].Index];
+            for (int i = 0; i < bagSlots.Length; i++)
+            {
+                var item = bag[i];
+                var slot = bagSlots[i];
+                slot.Bind(item, library);
+                slot.target.Bind(detail, item);
+                bool chosen = SelectionIndex(i) >= 0;
+                bool canPick = selectedCount < selected.Length && ItemFusion.CanUseInShop(item, first);
+                var button = bagButtons[i];
+                button.interactable = chosen || canPick;
+                button.image.color = chosen ? new Color(.45f, .96f, .74f, .67f) : new Color(1, 1, 1, .12f);
+                slot.icon.color = slot.frame.color = slot.levelText.color =
+                    button.interactable ? Color.white : new Color(1, 1, 1, .32f);
+            }
+            for (int i = 0; i < ingredients.Length; i++)
+            {
+                var item = i < selectedCount ? bag[selected[i].Index] : null;
+                ingredients[i].Bind(item, library);
+                ingredients[i].target.Bind(detail, item);
+            }
+            double pct = stock.MergeChance * 100;
+            string odds = pct > 0 && pct < .01 ? "不足 0.01%" : $"{pct:0.####}%";
+            mergeOdds.text = $"本局第 {stock.MergeAttempts + 1} 次    成功率 {odds}";
+            mergeButton.interactable = stock.PreviewMerge(selected, out int refund);
+            string category = first == null ? "" : Parts.IsBullet(first.Kind) ? "子弹" : "配件";
+            mergeHint.text = first == null ? "请选择材料  0 / 3" :
+                $"{selectedCount} / 3    成功获得随机 {first.Level + 1} 级{category}";
+            mergeRefund.text = mergeButton.interactable
+                ? $"失败消耗全部材料，返还 {refund} 水源点"
+                : $"失败返还材料总价的 {stock.RefundPercent}% 水源点";
+            mergeResult.text = message.Length > 0 ? message : "本局所有商店共用次数，失败也计次";
+        }
+
+        void CommitMerge()
+        {
+            bool committed = game.TryShopMerge(selected, out var result, out int water);
+            selectedCount = 0;
+            Array.Clear(selected, 0, selected.Length);
+            SyncMerge(!committed ? "材料不可用，请重新选择" : result == null
+                ? $"合成失败，获得 {water} 水源点"
+                : $"合成成功，获得 {result.Level} 级{Parts.Name(result.Kind)}");
         }
 
         Offer CreateOffer(RectTransform row, int slot)
@@ -104,8 +268,7 @@ namespace S.Battle.UI
         internal void Open()
         {
             gameObject.SetActive(true);
-            detail.gameObject.SetActive(false);
-            SyncOffers();
+            ShowMerge(false);
             Fit();
         }
 

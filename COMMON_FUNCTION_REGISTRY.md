@@ -61,6 +61,7 @@
 | `inventory.transfer_gun` | `RunState.Overflow`、`RunState.TransferRack`、`RunState.UseSlots` | `InventoryGrid.Overflow / TransferRack / UseSlots`（`RunState` 转发） | 自动压缩旧槽、保护末位唯一弹芯并将溢出配件转入背包空位 | Domain、AppServices | 兼容转发 |
 | `reward.roll_offers` | `RunState.Roll`、`RunState.RollChest` | `S.Core.Progression.RewardRoller`（确定性 `System.Random(seed)` + `Parts.tsv` `inRewardPool`） | 升级、精英宝箱、首领奖励和商店均在抽取时排除屏蔽配件 | Domain | 兼容转发 |
 | `reward.grant_commit` | 等级与宝箱 | BattleSession.Choose / ConfirmChest → RewardFlow.Choose / CommitParts | 同一奖励界面由 RewardFlow 保存选择状态，入包走 RunState | Battle → Flow → Core | 已接入 |
+| `shop.merge` | 商店随机三合一 | BattleSession.TryShopMerge → RunState.ShopStock.TryMerge → InventoryGrid.TryMergeThree | 三个背包槽位快照，按局计次。PreviewMerge 预览失败补偿，RewardRoller 按大类抽取 | UI → Battle → Core | 已接入 |
 | `shop.transaction` | 购买与刷新 | BattleSession.BuyMerchandise / RefreshShop → RunState.ShopStock.Buy / Refresh | 费用和价格由库存对象读取，UI 只展示结果 | UI → Battle → Core | 已接入 |
 
 ### 2.5 波次导演、物理查询、状态机与 UI 交互
@@ -81,7 +82,7 @@
 
 ## 3. 强制入口约束（防劣化红线）
 
-1. **禁止跨层直写状态数组**：UI 层（`UpgradeStationView`、`ShopView`、`BattleItemChoiceView`、`BattlePauseView`）严禁直接修改 `RunState.Bag[]`、`RunState.Equipment[]` 或扣减 `WaterPoints`，写入须经 `BattleSession.MovePart / DiscardPart / BuyMerchandise / RefreshShop`，只读用 `RunState.At / FreeBagSlots`。
+1. **禁止跨层直写状态数组**：UI 层（`UpgradeStationView`、`ShopView`、`BattleItemChoiceView`、`BattlePauseView`）严禁直接修改 `RunState.Bag[]`、`RunState.Equipment[]` 或扣减 `WaterPoints`，写入须经 `BattleSession.MovePart / DiscardPart / BuyMerchandise / RefreshShop / TryShopMerge`，只读用 `RunState.At / FreeBagSlots`。
 2. **禁止弹体与特效私自结算伤害**：所有碰撞与持续场命中统一通过 `CombatResolver`（`BattleSession.Contact` / `ApplySecondaryHit`）驱动扣血、异常施加、`DamageLedger` 记账与接力派生。
 3. **禁止热路径分配型物理 API 与临时 `Destroy`**：战斗帧循环内严禁引入 `Physics.RaycastAll`、`SphereCastAll`、`OverlapSphere`、`OverlapCapsule`、未池化的 `new Mesh()` / `new Texture2D()` 或 `OnGUI()`；必须走 `PhysicsQueryService`、`BattleObjectFactory`、`EnemyInkSplash` 池与 `ContentCatalog`。
 4. **禁止在 `S.Gameplay.Domain` 引入引擎引用**：`Assets/_Game/Scripts/Core/S.Gameplay.Domain.asmdef` 已开启 `noEngineReferences: true`，所有纯规则与 TSV 解析校验必须保持零 `UnityEngine` 依赖。

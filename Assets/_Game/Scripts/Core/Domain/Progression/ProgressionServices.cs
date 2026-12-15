@@ -116,6 +116,20 @@ namespace S.Core.Progression
             return choices;
         }
 
+        // An empty pool cancels the attempt. A null result with a valid pool is a failed roll.
+        public bool TryRollShopMerge(ChainItem first, double chance, out ChainItem result)
+        {
+            result = null;
+            bool bullet = Parts.IsBullet(first.Kind);
+            poolBuffer.Clear();
+            foreach (var part in Parts.Available)
+                if (Allows(part) && Parts.IsBullet(part) == bullet) poolBuffer.Add(part);
+            if (poolBuffer.Count == 0) return false;
+            if (random.NextDouble() < chance)
+                result = new ChainItem(poolBuffer[random.Next(poolBuffer.Count)]) { Level = first.Level + 1 };
+            return true;
+        }
+
         public Part[] RollChest(Part[] preferred = null)
         {
             ref readonly var ec = ref GameDataCatalog.Current.Economy;

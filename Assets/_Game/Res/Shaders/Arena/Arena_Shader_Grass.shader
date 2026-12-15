@@ -3,7 +3,8 @@ Shader "S/Outdoor/Grass Cards"
     Properties
     {
         _Night ("Night blend",Range(0,1))=0
-        _WindStrength ("Tip travel (metres)",Range(0,.1))=.055
+        _WindStrength ("Tip travel (metres)",Range(0,.1))=.08
+        _BrushStrength ("Player bend (metres)",Range(0,.2))=.2
         _WindSpeed ("Wind speed",Float)=1.65
     }
     SubShader
@@ -20,9 +21,28 @@ Shader "S/Outdoor/Grass Cards"
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             #include "Arena_Shader_Palette.cginc"
-            float _WindStrength,_WindSpeed;
+            float _WindStrength,_WindSpeed,_BrushStrength;
+            float4 _BrushPoints[24], _BrushBounds;
+            float _BrushCount;
             struct Input { float4 pos:POSITION; float2 uv:TEXCOORD0; float4 wind:COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings { float4 pos:SV_POSITION; float3 groundPoint:TEXCOORD0; float3 groundNormal:TEXCOORD1; float height:TEXCOORD2; };
+
+            float2 PlayerBrush(float3 root, float3 right, float x)
+            {
+                // Only grass along the recent path needs to evaluate the individual contacts.
+                UNITY_BRANCH
+                if (_BrushCount < .5 || any(root.xz < _BrushBounds.xy) || any(root.xz > _BrushBounds.zw))
+                    return 0;
+                float2 bend = 0;
+                [loop] for (int i = 0; i < (int)_BrushCount; ++i)
+                {
+                    float3 delta = root - _BrushPoints[i].xyz;
+                    float falloff = saturate(1 - dot(delta,delta));
+                    float side = dot(delta.xz,right.xz) + x * .65;
+                    bend += float2(side * 2.2, .6) * falloff * falloff * _BrushPoints[i].w;
+                }
+                return float2(clamp(bend.x,-1,1), -.6 * saturate(bend.y)) * _BrushStrength;
+            }
 
             Varyings vert(Input v)
             {
@@ -37,7 +57,8 @@ Shader "S/Outdoor/Grass Cards"
                 float phase=dot(root.xz,float2(.73,.41))-_Time.y*_WindSpeed;
                 float wind=(sin(phase)+.24*sin(phase*1.73+root.x)) * _WindStrength * v.wind.r;
                 float x=(v.uv.x-.5)*.72;
-                float3 world=root+scale*(right*(x+wind)+up*(v.uv.y*.54));
+                float2 brush=PlayerBrush(root,right,x)*v.wind.r;
+                float3 world=root+scale*(right*(x+wind+brush.x)+up*(v.uv.y*.54+brush.y));
                 Varyings o;
                 o.pos=UnityWorldToClipPos(world);
                 // Matrix Y carries the interpolated terrain normal; the billboard still faces the camera.
