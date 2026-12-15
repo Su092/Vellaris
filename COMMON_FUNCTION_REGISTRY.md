@@ -41,7 +41,7 @@
 | 功能 ID | 历史散落实现 | 唯一正式入口（实际落地类/接口） | 请求 / 返回模型 | 允许调用层 | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `weapon.resolve_rack` | `GunRuntime.Refresh`、`GunRuntime.Build`、`AffectsSlot`、`CopySource` | `S.Core.Weapons.LoadoutCompiler.Compile`（`GunRuntime` 薄门面转发） | TSV `logicScope` / `stackMode` 驱动四阶段链式槽位编译 | Domain（`S.Gameplay.Domain`） | 兼容转发 |
-| `weapon.trigger_emit` | `GunRuntime.Trigger / TryFire / Fire` + `BattleSession.FireGroup / Emit / Volley / Launch` | `S.Core.Weapons.WeaponStateMachine` + `BattleSession.Emit / LaunchProjectile` + `SpecialAmmo` 三大独立弹种服务 | 状态机与发射管线解耦，连发走 `BattleScheduler` | Domain、AppServices | 已切换 |
+| `weapon.trigger_emit` | `GunRuntime.Trigger / TryFire / Fire` + `BattleSession.FireGroup / Emit / Volley / Launch` | `S.Core.Weapons.WeaponStateMachine` + `BattleSession.Emit / LaunchProjectile` + `SpecialAmmo` 三大独立弹种服务 | `GunRuntime.CycleMode` 按 `Weapons.tsv` 和生效配件切换。三连发输入由状态机排队，配件额外连发走 `BattleScheduler` | Domain、AppServices | 已切换 |
 | `weapon.reload_switch` | `GunRuntime.StartReload`、`BattleSession.EquipConfigured / SelectStationWeapon / ReplaceGun` | `WeaponStateMachine.StartReload / CancelCharge` + `BattleSession.EquipConfigured` | 统一处理取消蓄力、停止持续光束、切换枪架与弹匣同步 | Domain、AppServices | 已切换 |
 | `combat.apply_hit` | `BattleSession.Contact`、`InstrumentProjectile.Hit`、`WaterGrenade.OnCollisionEnter`、`SpecialAmmo` 伤害散落 | `S.AppServices.CombatResolver.ApplyContact / ApplySecondaryHit`（`BattleSession.Contact` 单行转发） | 唯一伤害、爆炸、跳电、回弹与接力触发入口 | AppServices | 兼容转发 |
 | `combat.apply_status` | `BattleEnemy.ApplyStatus`、`TickStatus`、`SlowFor`、`PullToward` 内联 | `S.AppServices.Enemies.EnemyStatusController`（配置由 `Statuses.tsv` 驱动） | 统一管理灼烧、疫病多源叠层、寒冰 10 层冻结、垂舌铃减速与引力牵引 | AppServices | 已切换 |
@@ -74,7 +74,8 @@
 | `physics.query_nonalloc` | 批量物理查询 | PhysicsQueryService.OverlapBox / OverlapSphere / OverlapCapsule / RaycastSorted / SphereCastSorted | Box 使用调用方缓存。EnemyRegistry 出生检查保留固定容量满即占用语义 | Unity 侧 | 已接入 |
 | `battle.screen_state` | 暂停、商店、结算 | BattleSession.Show → BattleStateMachine.TransitionTo → ScreenTransition | 纯状态判断在 Flow，时间和光标在 Unity 侧 | Battle → Flow | 已接入 |
 | `scene.flow` | `StartMenuPlay.LoadStartRoom`、`StartRoomPortal.TryInteract`、`BattlePauseView`、`BattleSession.Restart` 散落场景名 | `S.Infrastructure.Flow.SceneFlowService.Load(SceneId) / Reload(Scene)` | 集中收口场景名称枚举与 `SceneLoadingView` 异步过渡 | Infrastructure、Presentation | 已切换 |
-| `input.frame_snapshot` | 按键与鼠标 | BattleInputSnapshot.Sample | 同帧共享功能键、视角切换和主键状态。轴、跳跃与冲刺仍归移动控制器 | Battle / Player | 已接入 |
+| `input.frame_snapshot` | 按键与鼠标 | BattleInputSnapshot.Sample | 按 GameSettings 绑定同帧采样，移动轴与灵敏度由 LandscapeWalkTest 读取。交互提示使用 GameSettings.Caption | Battle / Player | 已接入 |
+| `ui.settings` | 主菜单与暂停设置 | MenuSettingsPanel → GameSettings / MenuDisplaySettings | 保存后由 SettingsRuntime 应用画面与音量，玩法与输入读取 GameSettings.Current | UI / Infrastructure | 已接入 |
 | `ui.press_feedback` | `BattleItemChoiceView.SelectionStretch`、`ShopView` 手写按压动画 | `S.Battle.UI.UiPressAnimator` + `BattleHudView` UGUI 交互提示（已彻底移除 `BattleMenus.OnGUI`） | 统一按钮弹性缩放与延迟提交，战斗期 **0 IMGUI 开销** | Presentation | 已切换 |
 | `ui.slot_grid_binding` | 配件卡片与槽位 | PartCardBinder.Bind / InventorySlotGrid.FitBagSlots / IPartVisualProvider | BattlePauseView.Slot 保留原序列化类型，显示信息由 PartVisualLibrary.GetInfo 提供 | UI | 已接入 |
 

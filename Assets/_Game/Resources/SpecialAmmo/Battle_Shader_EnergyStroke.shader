@@ -12,6 +12,7 @@ Shader "Battle/Porcelain Energy Stroke"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            float _GameFxFade;
             #include "UnityCG.cginc"
             struct Input { float4 vertex : POSITION; float2 uv : TEXCOORD0; fixed4 color : COLOR; };
             struct Output { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; fixed4 color : COLOR; };
@@ -36,7 +37,7 @@ Shader "Battle/Porcelain Energy Stroke"
                 #ifndef UNITY_COLORSPACE_GAMMA
                     pigment = GammaToLinearSpace(pigment);
                 #endif
-                return fixed4(pigment,alpha*i.color.a);
+                return fixed4(pigment,alpha*i.color.a * (1 - _GameFxFade));
             }
             ENDCG
         }

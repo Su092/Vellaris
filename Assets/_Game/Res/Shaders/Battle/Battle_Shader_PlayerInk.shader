@@ -18,6 +18,7 @@ Shader "S/Battle/Player Ink"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            float _GameFxFade, _SplashEffect;
             #include "../Arena/Arena_Shader_Palette.cginc"
 
             sampler2D _MainTex;
@@ -51,6 +52,9 @@ Shader "S/Battle/Player Ink"
 
             half4 frag(Varyings i) : SV_Target
             {
+                // Screen-door fade retains the opaque depth pass and shared character materials.
+                if (_GameFxFade > 0 && _SplashEffect > .5)
+                    clip(frac(52.982 * frac(dot(i.pos.xy, float2(.06711056, .00583715)))) - _GameFxFade);
                 float3 pigment = tex2D(_MainTex, i.uv).rgb;
                 #ifndef UNITY_COLORSPACE_GAMMA
                     pigment = LinearToGammaSpace(pigment);

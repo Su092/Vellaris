@@ -7,25 +7,28 @@ namespace S.UI
     internal sealed class MenuDisplaySettings
     {
         const string Prefix = "Menu.Display.";
-        // Zero follows the monitor refresh rate. Minus one removes the software cap.
-        public static readonly int[] FrameRates = { 0, 30, 60, 90, 120, 144, 165, 240, -1 };
+        public static readonly int[] FrameRates = { 30, 60, 140, -1 };
+        public bool VSync;
         public readonly List<Vector2Int> Sizes = new List<Vector2Int>();
         public readonly List<FullScreenMode> Modes = new List<FullScreenMode> {
             FullScreenMode.Windowed, FullScreenMode.FullScreenWindow
         };
         public int FrameIndex, SizeIndex, ModeIndex;
 
-        public MenuDisplaySettings()
+        public MenuDisplaySettings(bool defaults = false)
         {
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             Modes.Insert(1, FullScreenMode.ExclusiveFullScreen);
 #endif
-            int currentCap = QualitySettings.vSyncCount > 0 ? 0 : Application.targetFrameRate;
-            FrameIndex = Array.IndexOf(FrameRates, PlayerPrefs.GetInt(Prefix + "FPS", currentCap));
-            if (FrameIndex < 0) FrameIndex = Array.IndexOf(FrameRates, 60);
-            var desired = new Vector2Int(PlayerPrefs.GetInt(Prefix + "Width", 1920),
-                PlayerPrefs.GetInt(Prefix + "Height", 1080));
-            var mode = (FullScreenMode)PlayerPrefs.GetInt(Prefix + "Mode", (int)Screen.fullScreenMode);
+            int fps = defaults ? -1 : PlayerPrefs.GetInt(Prefix + "FPS", Application.targetFrameRate);
+            VSync = !defaults && PlayerPrefs.GetInt(Prefix + "VSync",
+                PlayerPrefs.HasKey(Prefix + "FPS") ? (fps == 0 ? 1 : 0) : QualitySettings.vSyncCount) > 0;
+            FrameIndex = Array.IndexOf(FrameRates, fps);
+            if (FrameIndex < 0) FrameIndex = fps >= 100 ? 2 : 1;
+            var desired = defaults ? new Vector2Int(1920, 1080) :
+                new Vector2Int(PlayerPrefs.GetInt(Prefix + "Width", 1920), PlayerPrefs.GetInt(Prefix + "Height", 1080));
+            var mode = defaults ? FullScreenMode.Windowed :
+                (FullScreenMode)PlayerPrefs.GetInt(Prefix + "Mode", (int)Screen.fullScreenMode);
             ModeIndex = Modes.IndexOf(mode);
             if (ModeIndex < 0) ModeIndex = Modes.IndexOf(FullScreenMode.FullScreenWindow);
             LoadSizes(desired);
@@ -88,11 +91,12 @@ namespace S.UI
             int fps = FrameRates[FrameIndex];
             var size = Sizes[SizeIndex];
             var mode = Modes[ModeIndex];
-            QualitySettings.vSyncCount = fps == 0 ? 1 : 0;
-            Application.targetFrameRate = fps == 0 ? -1 : fps;
+            QualitySettings.vSyncCount = VSync ? 1 : 0;
+            Application.targetFrameRate = VSync ? -1 : fps;
             if (Screen.width != size.x || Screen.height != size.y || Screen.fullScreenMode != mode)
                 Screen.SetResolution(size.x, size.y, mode);
             if (!save) return;
+            PlayerPrefs.SetInt(Prefix + "VSync", VSync ? 1 : 0);
             PlayerPrefs.SetInt(Prefix + "FPS", fps);
             PlayerPrefs.SetInt(Prefix + "Width", size.x);
             PlayerPrefs.SetInt(Prefix + "Height", size.y);

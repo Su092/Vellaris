@@ -37,6 +37,7 @@ namespace S.Battle
                 fx.crown = rim.AddComponent<SkinnedMeshRenderer>();
                 fx.crown.shadowCastingMode = ShadowCastingMode.Off;
                 var glaze = new MaterialPropertyBlock();
+                glaze.SetFloat("_SplashEffect", 1f);
                 glaze.SetFloat("_WaterCrownGlaze", 1f);
                 fx.crown.SetPropertyBlock(glaze);
                 fx.spray = root.AddComponent<ParticleSystem>();
@@ -53,6 +54,8 @@ namespace S.Battle
                 fx.sprayRenderer.renderMode = ParticleSystemRenderMode.Mesh;
                 fx.sprayRenderer.alignment = ParticleSystemRenderSpace.World;
                 fx.sprayRenderer.shadowCastingMode = ShadowCastingMode.Off;
+                glaze.SetFloat("_WaterCrownGlaze", 0f);
+                fx.sprayRenderer.SetPropertyBlock(glaze);
                 return fx;
             }
             return new ObjectPool<WaterGrenadeSplash>(Create, fx => fx.gameObject.SetActive(true),

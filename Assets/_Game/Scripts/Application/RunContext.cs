@@ -21,8 +21,10 @@ namespace S.AppServices
         public readonly RunState State;
         public readonly Dictionary<Part, ChainItem[]> Racks;
         public readonly Part Active;
+        public readonly Dictionary<Part, AttackMode> AttackModes = new();
         public readonly int Kills;
         public readonly float Elapsed, Hp;
+        public readonly double TimeUntilRegen;
         public readonly DamageLedger Ledger;
         public readonly TrialLoadout Trial;
         public readonly Preparation Setup;
@@ -46,9 +48,11 @@ namespace S.AppServices
             if (Index >= MapRoute.Length) throw new InvalidOperationException("已到达最终关");
             State = game.Run;
             Hp = game.Hp;
+            TimeUntilRegen = game.TimeUntilRegen;
             Kills = game.Kills;
             Elapsed = game.TotalElapsed;
             Racks = racks;
+            foreach (var pair in racks) AttackModes.Add(pair.Key, game.ModeFor(pair.Key));
             Active = active;
             Ledger = ledger;
             Trial = previous.Trial;

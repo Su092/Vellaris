@@ -43,6 +43,7 @@ namespace S.Battle
     public sealed partial class BattleSession : MonoBehaviour
     {
         const float HomingCosThreshold = 0.95371695f; // cos(17.5 deg)
+        const float RegenDelay = 4f, RegenInterval = .5f, RegenRatio = .03f;
 
         [SerializeField] bool practiceRange;
         [SerializeField] Material practicePigment;
@@ -96,6 +97,7 @@ namespace S.Battle
         internal float EffectDeltaTime => Screen == ScreenState.Victory || Screen == ScreenState.Defeat
             ? Time.unscaledDeltaTime : Time.deltaTime;
         public float Hp { get; private set; }
+        internal double TimeUntilRegen { get; private set; }
         public BattleEnemy Boss => enemyRegistry != null ? enemyRegistry.Boss : null;
         RewardFlow rewards;
         public Part[] Offers => rewards?.Offers;
@@ -252,6 +254,19 @@ namespace S.Battle
             Hud.BindRange(Range);
         }
 
+        public event Action AttackModeRequested, ItemUseRequested, ItemCycleRequested;
+
+        bool waitForAttackRelease;
+
+        internal void CycleAttackMode(bool held)
+        {
+            if (!Playing || Clearing || UIPointer || !Gun.CycleMode()) return;
+            waitForAttackRelease = held;
+            if (Gun.Channeling) specialAmmo.CancelChannel();
+            StopBeam();
+            AttackModeRequested?.Invoke();
+        }
+
         void Update()
         {
             var input = BattleInputSnapshot.Sample();
@@ -276,12 +291,25 @@ namespace S.Battle
             if (!Playing) return;
 
             if (practiceRange && input.ResetStatsDown) Range.Reset();
-            if (practiceRange && input.QuickSwapWeaponDown) CyclePracticeWeapon();
+            if (input.UseItemDown) ItemUseRequested?.Invoke();
+            if (input.CycleItemDown) ItemCycleRequested?.Invoke();
+            if (input.QuickSlot > 0)
+            {
+                int slot = input.QuickSlot;
+                foreach (var choice in menus.WeaponChoices)
+                {
+                    if (!CanSelectWeapon(choice) || --slot != 0) continue;
+                    if (choice != playerView.WeaponPrefab) EquipAvailable(choice);
+                    break;
+                }
+            }
+            else if (practiceRange && input.QuickSwapWeaponDown) CyclePracticeWeapon();
             else if (!practiceRange && weaponConfigs.Count == Catalog.Economy.GunLimit && input.QuickSwapWeaponDown)
             {
                 var next = Array.Find(menus.WeaponChoices, w => CanSelectWeapon(w) && w.Round.CorePart != playerView.Round.CorePart);
                 if (next) EquipConfigured(next);
             }
+            if (input.AttackModeDown) CycleAttackMode(input.FireHeld);
             if (input.AltToggled)
                 BattleStateMachine.SetPointer(UIPointer);
 
@@ -291,6 +319,7 @@ namespace S.Battle
             if (!Playing) return;
 
             grace -= dt;
+            TickHealthRegen(dt);
             Gun.Tick(dt);
             if (input.ReloadDown) Gun.StartReload();
 
@@ -321,8 +350,9 @@ namespace S.Battle
                 return;
             }
             var input = BattleInputSnapshot.Sample();
-            bool held = input.FireHeld;
-            bool fired = Gun.Trigger(input.FirePressed, held, Time.deltaTime, out var shot);
+            if (!input.FireHeld || input.FirePressed && !input.AttackModeDown) waitForAttackRelease = false;
+            bool held = input.FireHeld && !waitForAttackRelease;
+            bool fired = Gun.Trigger(input.FirePressed && !waitForAttackRelease, held, Time.deltaTime, out var shot);
             playerView.UpdateCharge();
             float modifier = Gun.ModifierChargeProgress;
             float charge = Gun.LaserChargeProgress > 0f ? Gun.LaserChargeProgress : modifier;
@@ -331,7 +361,7 @@ namespace S.Battle
             AmmoArt.UpdateCharge(charge, MuzzlePosition, direction);
             if (fired)
                 FireGroup(shot, null);
-            else if (held && !Gun.Charging && Gun.ReloadLeft <= 0f && beam && beam.gameObject.activeSelf)
+            else if (held && Gun.Mode == AttackMode.FullAuto && Gun.ReloadLeft <= 0f && beam && beam.gameObject.activeSelf)
                 beam.Trace(this, beamRound, beamShot, MuzzlePosition, Aim(MuzzlePosition, beamShot.Range), false, true);
             else
                 StopBeam();
@@ -358,7 +388,7 @@ namespace S.Battle
             if (shot.Kind == Part.ChargeLaser)
                 specialAmmo.BeginLaser(shot, origin, dir, true, Gun, !target.HasValue);
             else
-                Emit(shot, origin, dir, true, !target.HasValue);
+                Emit(shot, origin, dir, true, !target.HasValue && Gun.Mode == AttackMode.FullAuto);
             foreach (var extra in Gun.ExtraShots)
                 Emit(extra, origin, dir, true, false);
         }
@@ -436,6 +466,30 @@ namespace S.Battle
         internal void SplashAt(RaycastHit hit, Vector3 incoming, float radius, bool friendly) =>
             waterDrop.Splash(this, hit, incoming, radius, friendly ? white : black);
 
+        internal Vector3 AssistAim(Vector3 origin, Vector3 target, float range, int strength)
+        {
+            var view = eyes.transform;
+            float best = Mathf.Cos(strength * 2f * Mathf.Deg2Rad);
+            Vector3 point = target;
+            using (var scope = PhysicsQueryService.OverlapSphere(view.position, range, 1 << EnemyLayer))
+            {
+                for (int i = 0; i < scope.Count; i++)
+                {
+                    if (!scope.Buffer[i].TryGetComponent<BattleEnemy>(out var enemy) ||
+                        !enemy.isActiveAndEnabled || enemy.Hp <= 0f) continue;
+                    var aim = enemy.Aim;
+                    var delta = aim - origin;
+                    float score = Vector3.Dot((aim - view.position).normalized, view.forward);
+                    if (score <= best || delta.sqrMagnitude > range * range || Vector3.Dot(delta, view.forward) <= 0 ||
+                        Physics.Linecast(view.position, aim, MapMask, QueryTriggerInteraction.Ignore) ||
+                        Physics.Linecast(origin, aim, MapMask, QueryTriggerInteraction.Ignore)) continue;
+                    best = score;
+                    point = aim;
+                }
+            }
+            return Vector3.Slerp((target - origin).normalized, (point - origin).normalized, strength / 3f);
+        }
+
         internal BattleEnemy Track(BattleEnemy previous, float range)
         {
             var view = eyes.transform;
@@ -504,6 +558,7 @@ namespace S.Battle
             }
             if (Restricted(ContractKind.Fragile)) damage *= 1.5f;
             Hp = Mathf.Max(0f, Hp - damage);
+            TimeUntilRegen = RegenDelay;
             playerView.NotifyDamage();
             Hud.AnimateHealth(Hp, PlayerDef.MaxHp);
             grace = PlayerDef.HitGrace * (Restricted(ContractKind.Pursuit) ? .5f : 1f);
@@ -558,6 +613,17 @@ namespace S.Battle
         }
 
         internal void CollectHeart() => Heal(Catalog.Economy.HeartHealRatio);
+
+        void TickHealthRegen(float dt)
+        {
+            if (Hp <= 0f || Hp >= PlayerDef.MaxHp) return;
+            TimeUntilRegen -= dt;
+            while (TimeUntilRegen <= 0 && Hp < PlayerDef.MaxHp)
+            {
+                TimeUntilRegen += RegenInterval;
+                Heal(RegenRatio);
+            }
+        }
 
         void Heal(float ratio)
         {
@@ -714,7 +780,8 @@ namespace S.Battle
             var frame = prefab.Round.CorePart;
             var config = weaponConfigs[frame];
             Gun.CancelCharge();
-            if (practiceRange) specialAmmo.CancelChannel();
+            if (Gun.Channeling) specialAmmo.CancelChannel();
+            StopBeam();
             playerView.EquipWeapon(prefab);
             Run.EquipRack(config.rack, frame);
             Gun = config.gun;

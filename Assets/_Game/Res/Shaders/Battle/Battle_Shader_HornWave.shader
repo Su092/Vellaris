@@ -16,6 +16,7 @@ Shader "S/Battle/Horn Pressure Wave"
             CGPROGRAM
             #pragma vertex vert_img
             #pragma fragment frag
+            float _GameFxFade;
             #include "UnityCG.cginc"
             sampler2D _WaveMask;
             float _Progress, _WavePhase;
@@ -44,7 +45,7 @@ Shader "S/Battle/Horn Pressure Wave"
                 float strength = .92*rear + .74*middle + .69*leading;
                 float coverage = smoothstep(.25,.75,tex2D(_WaveMask,i.uv).r);
                 float3 tint = lerp(float3(.68,.88,.78), float3(1,.965,.84), saturate(rear+.7*leading));
-                return half4(tint, strength * coverage * saturate(1-_Progress));
+                return half4(tint, (1 - _GameFxFade) * strength * coverage * saturate(1-_Progress));
             }
             ENDCG
         }

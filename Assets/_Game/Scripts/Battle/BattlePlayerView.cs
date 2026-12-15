@@ -35,7 +35,10 @@ namespace S.Battle
         Pose gameplayGrip;
         internal void NotifyDamage() => hitPending = true;
 
-        const float ModelScale = 1.155f;
+        internal const float ModelScale = 1.155f;
+        internal PlayerRoster Roster { get; private set; }
+        internal PlayerRoster.Character Character { get; private set; }
+        Mesh generatedHands;
         const float BodyRevealDistance = .85f;
         const float ShoulderTurnTime = .06f;
         const float MaxShoulderLagDegrees = 7f;
@@ -79,7 +82,26 @@ namespace S.Battle
             controller = GetComponent<CharacterController>();
             movement = GetComponent<LandscapeWalkTest>();
 
-            var body = Instantiate(model, transform);
+            Roster = PlayerRoster.Load();
+            BuildBody(Roster.Selected);
+        }
+
+        internal void SwitchRoomCharacter(PlayerRoster.Character next)
+        {
+            if (battle || Character == next) return;
+            ReleaseBody();
+            bodyRoot.gameObject.SetActive(false);
+            Destroy(bodyRoot.gameObject);
+            runWeight = 0f;
+            BuildBody(next);
+            skin.enabled = movement.isActiveAndEnabled;
+            Roster.Select(next);
+        }
+
+        void BuildBody(PlayerRoster.Character character)
+        {
+            Character = character;
+            var body = Instantiate(character.model, transform);
             bodyRoot = body.transform;
             feetLocal = controller.center - Vector3.up * (controller.height * .5f);
             bodyRoot.localPosition = feetLocal;
@@ -87,6 +109,14 @@ namespace S.Battle
             body.transform.localScale = Vector3.one * ModelScale;
             skin = body.GetComponentInChildren<SkinnedMeshRenderer>();
             fullBody = skin.sharedMesh;
+            if (character.model != model)
+            {
+                generatedHands = CreateHands(skin, !battle);
+                // Keep rigid horns out of the curved horn tracks in Qingci's clips.
+                var head = bodyRoot.Find("Rig/Root/Bounce/Hips/Chest/Head");
+                foreach (Transform child in head)
+                    if (child.name == "Horn.L" || child.name == "Horn.R") child.name = "Rigid" + child.name;
+            }
             shading = new MaterialPropertyBlock();
             if (handsFieldOfView > 0f)
                 shading.SetFloat(HandProjectionY, 1f / Mathf.Tan(.5f * Mathf.Deg2Rad * handsFieldOfView));
@@ -102,7 +132,7 @@ namespace S.Battle
             if (!body.TryGetComponent<Animator>(out var animator)) animator = body.AddComponent<Animator>();
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-            graph = PlayableGraph.Create("Qingci locomotion");
+            graph = PlayableGraph.Create(character.id + " locomotion");
             graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
             mixer = AnimationMixerPlayable.Create(graph, 2);
             var idleMotion = AnimationClipPlayable.Create(graph, idle);
@@ -122,6 +152,36 @@ namespace S.Battle
                 SampleGameplayGrip();
                 UpdateWeaponMount();
             }
+        }
+
+        // Share the FBX's bind poses, UVs and bone indices between both camera views.
+        static Mesh CreateHands(SkinnedMeshRenderer renderer, bool rightOnly)
+        {
+            var bones = renderer.bones;
+            var include = new bool[bones.Length];
+            for (int i = 0; i < bones.Length; i++)
+            {
+                var bone = bones[i].name;
+                include[i] = bone == "Arm.R" || bone == "Hand.R" ||
+                    (!rightOnly && (bone == "Arm.L" || bone == "Hand.L"));
+            }
+            var source = renderer.sharedMesh;
+            var weights = source.boneWeights;
+            var indices = source.triangles;
+            int count = 0;
+            for (int i = 0; i < indices.Length; i += 3)
+            {
+                if (!include[weights[indices[i]].boneIndex0] ||
+                    !include[weights[indices[i + 1]].boneIndex0] ||
+                    !include[weights[indices[i + 2]].boneIndex0]) continue;
+                indices[count++] = indices[i];
+                indices[count++] = indices[i + 1];
+                indices[count++] = indices[i + 2];
+            }
+            var hands = Instantiate(source);
+            hands.name = source.name + " Hands";
+            hands.SetTriangles(indices, 0, count, 0);
+            return hands;
         }
 
         internal void EquipWeapon(BattleHeldWeapon prefab)
@@ -174,6 +234,9 @@ namespace S.Battle
             weaponMount.localScale = Vector3.one * roll.AccessoryScale;
             UpdateWeaponMount();
             weapon.Tick(battle.Gun, dt);
+            // The new rigs have shorter palms. Apply the visual correction only
+            // after sampling the grip. UpdateCamera resets the offset next frame.
+            if (bodyRoot.parent == viewCamera.transform) bodyRoot.localPosition += Character.handViewOffset;
         }
 
         void SampleGameplayGrip()
@@ -244,7 +307,7 @@ namespace S.Battle
             bodyRoot.SetParent(showBody ? transform : viewCamera.transform, false);
             bodyRoot.localRotation = showBody ? Quaternion.identity : HandsRotation;
             bodyRoot.localPosition = showBody ? feetLocal : handsOffset;
-            skin.sharedMesh = showBody ? fullBody : firstPersonHands;
+            skin.sharedMesh = showBody ? fullBody : (generatedHands ? generatedHands : firstPersonHands);
             skin.shadowCastingMode = showBody ? ShadowCastingMode.On : ShadowCastingMode.Off;
             shading.SetFloat(HandsProperty, showBody ? 0f : 1f);
             skin.SetPropertyBlock(shading);
@@ -260,13 +323,23 @@ namespace S.Battle
             int mask = BattleSession.MapMask | (1 << BattleSession.EnemyLayer);
             Vector3 target = Physics.Raycast(rayStart, lens.forward, out var hit, range, mask, QueryTriggerInteraction.Ignore)
                 ? hit.point : rayStart + lens.forward * range;
+            int assist = GameSettings.Current.assist;
+            if (assist > 0 && battle && (!hit.collider || hit.collider.gameObject.layer != BattleSession.EnemyLayer))
+                return battle.AssistAim(origin, target, range, assist);
             return (target - origin).normalized;
+        }
+
+        void ReleaseBody()
+        {
+            if (graph.IsValid()) graph.Destroy();
+            if (generatedHands) Destroy(generatedHands);
+            generatedHands = null;
         }
 
         void OnDestroy()
         {
             roll?.Dispose();
-            if (graph.IsValid()) graph.Destroy();
+            ReleaseBody();
         }
     }
 }

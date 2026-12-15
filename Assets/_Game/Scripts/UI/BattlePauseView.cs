@@ -109,6 +109,7 @@ namespace S.Battle.UI
         void BindBattle(BattleSession game, IPartVisualProvider library)
         {
             var run = game.Run;
+            right.Find("Character/青瓷").GetComponent<Text>().text = game.GetComponent<BattlePlayerView>().Character.displayName;
             detail.BindEquipment(game.Gun, equipment);
             level.text = $"Lv. {run.Level}";
             health.text = $"{Mathf.CeilToInt(game.Hp)} / {(int)PlayerDef.MaxHp}";

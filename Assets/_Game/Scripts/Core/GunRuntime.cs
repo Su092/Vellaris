@@ -5,6 +5,8 @@ using S.Core.Weapons;
 
 namespace S.Core
 {
+    public enum AttackMode { Single, Burst3, SemiAuto, FullAuto, Charge }
+
     public readonly struct GunStats
     {
         public readonly int Slots, Magazine;
@@ -107,6 +109,10 @@ namespace S.Core
         public float ModifierChargeProgress => state.ModifierChargeProgress;
         public float LaserChargeProgress => state.LaserChargeProgress;
         public bool Channeling => state.Channeling;
+        public AttackMode Mode => state.Mode;
+        public int ModeCount => state.ModeCount;
+        public bool CycleMode() => state.CycleMode();
+        public bool SelectMode(AttackMode mode) => state.SelectMode(mode);
 
         public GunRuntime(ChainItem[] equipment, Part nativeCore = Part.DewCore)
         {
@@ -118,7 +124,7 @@ namespace S.Core
             resolvedSlots = new ChainItem[activeCount];
             copySources = new int[activeCount];
             affectedSlots = new bool[activeCount, activeCount];
-            state = new WeaponStateMachine(rounds, stats.Reload);
+            state = new WeaponStateMachine(rounds, stats.Reload, GameDataCatalog.Current.GetWeapon(frame).AttackModes);
             CompileInternal(fillAmmo: true);
         }
 

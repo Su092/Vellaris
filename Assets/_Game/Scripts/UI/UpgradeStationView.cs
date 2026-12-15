@@ -53,6 +53,7 @@ namespace S.Battle.UI
             gameObject.SetActive(true);
             InventorySlotGrid.FitBagSlots(ref bag, game.Run.Bag.Length, game.IsPractice);
             if (game.IsPractice && !tiers) BuildPracticeControls();
+            if (returnHint) returnHint.text = GameSettings.Caption(GameAction.Bag) + " / Esc 返回";
             Fit();
             Refresh();
             preview.Detail = detail;
@@ -60,6 +61,7 @@ namespace S.Battle.UI
         }
 
         RectTransform tiers;
+        Text returnHint;
 
         void BuildPracticeControls()
         {
@@ -80,7 +82,7 @@ namespace S.Battle.UI
             }
 
             Caption(tiers, "无限取用    点击装卸 · 拖动替换 · 至少保留一枚弹芯", -312, 720);
-            Caption(tiers, "B / Esc 返回", 564, 220);
+            returnHint = Caption(tiers, "", 564, 220);
             var buttons = new Button[ItemFusion.MaxLevel];
             void Select(int tier)
             {

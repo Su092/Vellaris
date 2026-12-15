@@ -64,7 +64,7 @@ namespace S.UI
             else if (walker.isActiveAndEnabled) OpenPause();
         }
 
-        void LateUpdate() => aim.enabled = walker.isActiveAndEnabled;
+        void LateUpdate() => aim.enabled = walker.isActiveAndEnabled && !GameSettings.Current.immersive;
 
         internal void OpenPause()
         {

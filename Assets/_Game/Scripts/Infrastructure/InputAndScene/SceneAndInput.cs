@@ -51,15 +51,21 @@ namespace S.Infrastructure.Flow
         public readonly bool AltHeld, AltToggled, InteractDown, ReloadDown;
         public readonly bool FirePressed, FireHeld, SwitchViewDown, SprintDown, JumpDown;
 
+        public readonly bool AttackModeDown, UseItemDown, CycleItemDown;
+        public readonly int QuickSlot;
+
         public BattleInputSnapshot(bool escapeDown, bool bagToggleDown, bool quickSwapWeaponDown,
             bool altHeld, bool altToggled, bool interactDown, bool reloadDown,
             bool firePressed, bool fireHeld, bool switchViewDown, bool sprintDown = false, bool jumpDown = false,
-            bool resetStatsDown = false)
+            bool resetStatsDown = false, bool attackModeDown = false, bool useItemDown = false,
+            bool cycleItemDown = false, int quickSlot = 0)
         {
             EscapeDown = escapeDown; BagToggleDown = bagToggleDown; QuickSwapWeaponDown = quickSwapWeaponDown;
             AltHeld = altHeld; AltToggled = altToggled; InteractDown = interactDown; ReloadDown = reloadDown;
             FirePressed = firePressed; FireHeld = fireHeld; SwitchViewDown = switchViewDown;
             SprintDown = sprintDown; JumpDown = jumpDown; ResetStatsDown = resetStatsDown;
+            AttackModeDown = attackModeDown; UseItemDown = useItemDown; CycleItemDown = cycleItemDown;
+            QuickSlot = quickSlot;
         }
 
         static int sampledFrame = -1;
@@ -78,17 +84,22 @@ namespace S.Infrastructure.Flow
 
         static BattleInputSnapshot ReadFrame() => new BattleInputSnapshot(
             escapeDown: Input.GetKeyDown(KeyCode.Escape),
-            bagToggleDown: Input.GetKeyDown(KeyCode.B),
-            quickSwapWeaponDown: Input.GetKeyDown(KeyCode.Q),
-            altHeld: Input.GetKey(KeyCode.LeftAlt),
-            altToggled: Input.GetKeyDown(KeyCode.LeftAlt) || Input.GetKeyUp(KeyCode.LeftAlt),
-            interactDown: Input.GetKeyDown(KeyCode.F),
-            reloadDown: Input.GetKeyDown(KeyCode.R),
-            firePressed: Input.GetMouseButtonDown(0),
-            fireHeld: Input.GetMouseButton(0),
-            switchViewDown: Input.GetKeyDown(KeyCode.V),
-            sprintDown: Input.GetKeyDown(KeyCode.LeftShift),
-            jumpDown: Input.GetKeyDown(KeyCode.Space),
-            resetStatsDown: Input.GetKeyDown(KeyCode.T));
+            bagToggleDown: GameSettings.Down(GameAction.Bag),
+            quickSwapWeaponDown: GameSettings.Down(GameAction.Cycle),
+            altHeld: GameSettings.Held(GameAction.Pointer),
+            altToggled: GameSettings.Down(GameAction.Pointer) || Input.GetKeyUp(GameSettings.Key(GameAction.Pointer)),
+            interactDown: GameSettings.Down(GameAction.Interact),
+            reloadDown: GameSettings.Down(GameAction.Reload),
+            firePressed: GameSettings.Down(GameAction.Fire),
+            fireHeld: GameSettings.Held(GameAction.Fire),
+            switchViewDown: GameSettings.Down(GameAction.View),
+            sprintDown: GameSettings.Down(GameAction.Roll),
+            jumpDown: GameSettings.Down(GameAction.Jump),
+            resetStatsDown: GameSettings.Down(GameAction.ResetStats),
+            attackModeDown: GameSettings.Down(GameAction.AttackMode),
+            useItemDown: GameSettings.Down(GameAction.UseItem),
+            cycleItemDown: GameSettings.Down(GameAction.CycleItem),
+            quickSlot: GameSettings.Down(GameAction.Slot1) ? 1 : GameSettings.Down(GameAction.Slot2) ? 2 :
+                GameSettings.Down(GameAction.Slot3) ? 3 : 0);
     }
 }

@@ -8,6 +8,7 @@ Shader "S/Battle/Resonant Beam"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            float _GameFxFade;
             #include "UnityCG.cginc"
             struct Varyings { float4 pos : SV_POSITION; float3 normal : TEXCOORD0; float3 view : TEXCOORD1; };
             Varyings vert(appdata_base v)
@@ -30,6 +31,9 @@ Shader "S/Battle/Resonant Beam"
             }
             half4 frag(Varyings i) : SV_Target
             {
+                // Screen-door fade retains the opaque depth pass and shared character materials.
+                if (_GameFxFade > 0)
+                    clip(frac(52.982 * frac(dot(i.pos.xy, float2(.06711056, .00583715)))) - _GameFxFade);
                 half facing = abs(dot(normalize(i.normal),(i.view * rsqrt(max(dot(i.view,i.view),1e-8)))));
                 half3 glaze = lerp(half3(.69,.85,.77),half3(1,.98,.87),smoothstep(.08,.64,facing));
                 #ifndef UNITY_COLORSPACE_GAMMA

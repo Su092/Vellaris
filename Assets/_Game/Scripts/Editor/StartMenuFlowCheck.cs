@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using S;
 using S.Battle;
 using S.Core;
 using S.Battle.UI;
@@ -24,6 +25,12 @@ public static class StartMenuFlowCheck
     static IEnumerator steps;
     static double deadline;
     static string waitingFor;
+
+    public static void RunSettings()
+    {
+        SessionState.SetBool(Pending + ".Settings", true);
+        Run();
+    }
 
     public static void Run()
     {
@@ -51,7 +58,9 @@ public static class StartMenuFlowCheck
             if (steps == null)
             {
                 deadline = EditorApplication.timeSinceStartup + 90;
-                steps = Exercise();
+                bool settings = SessionState.GetBool(Pending + ".Settings", false);
+                SessionState.SetBool(Pending + ".Settings", false);
+                steps = settings ? SettingsOnly() : Exercise();
             }
             Check(EditorApplication.timeSinceStartup < deadline, "Timed out waiting for " + waitingFor);
             if (steps.MoveNext()) return;
@@ -270,6 +279,132 @@ public static class StartMenuFlowCheck
         }
     }
 
+    static IEnumerator SettingsOnly()
+    {
+        while (!EventSystem.current || !EventSystem.current.currentInputModule) yield return null;
+        var start = Object.FindAnyObjectByType<StartMenuPlay>();
+        var entry = start.transform.parent.Find("Settings").GetComponent<Button>();
+        entry.onClick.Invoke();
+        var panel = Object.FindAnyObjectByType<MenuSettingsPanel>();
+        Check(panel, "Settings missing");
+        Button Action(string name) => panel.GetComponentsInChildren<Button>().Single(b => b.name == name);
+        var previous = PlayerPrefs.HasKey("Menu.Options.v1") ? PlayerPrefs.GetString("Menu.Options.v1") : null;
+        try
+        {
+            float wait = Time.realtimeSinceStartup + .55f;
+            while (Time.realtimeSinceStartup < wait) yield return null;
+            Check(MenuDisplaySettings.FrameRates.SequenceEqual(new[] { 30, 60, 140, -1 }), "FPS choices");
+            Check(panel.GetComponentInChildren<ScrollRect>().content.rect.height > 320, "Display scrolling");
+            Action("分辨率列表").onClick.Invoke();
+            var popup = panel.transform.Find("Resolution popup");
+            Check(popup && popup.GetComponentInChildren<ScrollRect>().content.childCount > 0, "Resolution popup");
+            popup.GetComponent<Button>().onClick.Invoke();
+            while (popup) yield return null;
+            var original = GameSettings.Current;
+            var track = new GameObject("Music check");
+            var source = track.AddComponent<AudioSource>();
+            source.volume = .8f;
+            track.AddComponent<SettingsAudioChannel>().SetMusic(true);
+            Action("音效").onClick.Invoke();
+            Slider Volume() => panel.GetComponentsInChildren<Slider>().Single(x => x.transform.parent.name == "主音量");
+            Volume().value = 31;
+            Action("游戏性").onClick.Invoke();
+            Action("沉浸模式").onClick.Invoke();
+            Action("返回").onClick.Invoke();
+            entry.onClick.Invoke();
+            Action("音效").onClick.Invoke();
+            Check(Volume().value == original.master && GameSettings.Current == original, "Cancel must discard edits");
+            Volume().value = 37;
+            Slider Field(string caption) => panel.GetComponentsInChildren<Slider>().Single(x => x.transform.parent.name == caption);
+            Field("音乐音量").value = 25;
+            Action("操控及按键").onClick.Invoke();
+            Action("修改按键").onClick.Invoke();
+            Check(panel.GetComponentInChildren<ScrollRect>().content.GetComponentsInChildren<Button>().Length >= 15, "Bindings");
+            var field = Action("主要攻击模式");
+            field.Select();
+            for (int step = 0; step < 7; step++)
+            {
+                var move = new AxisEventData(EventSystem.current) { moveDir = MoveDirection.Down };
+                ExecuteEvents.Execute(EventSystem.current.currentSelectedGameObject, move, ExecuteEvents.moveHandler);
+            }
+            yield return null;
+            yield return null;
+            Check(EventSystem.current.currentSelectedGameObject == Action("交互").gameObject &&
+                panel.GetComponentInChildren<ScrollRect>().content.anchoredPosition.y > 300, "Keyboard scroll");
+            Action("交互").onClick.Invoke();
+            panel.CaptureKey(KeyCode.Mouse4);
+            yield return null;
+            yield return null;
+            Check(Action("交互").GetComponentInChildren<Text>().text == GameSettings.Caption(KeyCode.Mouse4), "Captured mouse button");
+            var draft = new GameSettings();
+            draft.Bind((int)GameAction.Interact, KeyCode.W);
+            Check(draft.keys[(int)GameAction.Forward] == KeyCode.F, "Duplicate binding swap");
+            draft.Bind((int)GameAction.Interact, KeyCode.Escape);
+            Check(draft.keys[(int)GameAction.Interact] == KeyCode.W, "Escape reserved");
+            Action("返回").onClick.Invoke();
+            Check(Action("修改按键"), "Binding page back");
+            Action("游戏性").onClick.Invoke();
+            if (!original.immersive) Action("沉浸模式").onClick.Invoke();
+            Field("特效透明度").value = 42;
+            Action("画面").onClick.Invoke();
+            Field("伽马矫正").value = 20;
+            Field("文本字体大小").value = 200;
+            Action("护眼模式").onClick.Invoke();
+            Action("保存").onClick.Invoke();
+            Check(GameSettings.Load().master == 37 && GameSettings.Current.immersive, "Saved values");
+            Check(GameSettings.Load().keys[(int)GameAction.Interact] == KeyCode.Mouse4, "Saved binding");
+            Check(Mathf.Abs(source.volume - .2f) < .001f, "Music volume");
+            Check(Mathf.Abs(Shader.GetGlobalFloat("_GameFxFade") - .58f) < .001f, "Effect transparency");
+            Check(Camera.main.GetComponent<SettingsColorGrade>().enabled, "Grade not applied");
+            Check(GameSettings.Current.textSize == 200, "Text scaling");
+            entry.onClick.Invoke();
+            yield return null;
+            Action("恢复默认").onClick.Invoke();
+            Action("音效").onClick.Invoke();
+            Check(Volume().value == 100 && GameSettings.Current.master == 37, "Reset must be a draft");
+            Action("返回").onClick.Invoke();
+            waitingFor = "practice settings";
+            var load = SceneManager.LoadSceneAsync("Arena_Scene_PracticeRange");
+            while (!load.isDone) yield return null;
+            yield return null;
+            var game = Object.FindAnyObjectByType<BattleSession>();
+            var hud = game.Hud.GetComponent<CanvasGroup>();
+            Check(hud && hud.alpha == 0 && !hud.blocksRaycasts, "Immersion HUD");
+            game.Pause();
+            var pause = Object.FindAnyObjectByType<BattlePauseView>();
+            while (!pause.actions.interactable) yield return null;
+            Check(hud.alpha == 1 && hud.blocksRaycasts, "Immersion must not hide menus");
+            pause.buttons[2].onClick.Invoke();
+            panel = Object.FindAnyObjectByType<MenuSettingsPanel>();
+            Action("音效").onClick.Invoke();
+            Check(Volume().value == 37, "Pause and menu share preferences");
+            Action("游戏性").onClick.Invoke();
+            Action("沉浸模式").onClick.Invoke();
+            var selectors = panel.GetComponentsInChildren<SettingsValueSlide>();
+            void Next(SettingsValueSlide slide) => slide.transform.parent.Find("下一项").GetComponent<Button>().onClick.Invoke();
+            if (GameSettings.Current.damageSize == 0) Next(selectors[0]);
+            if (!GameSettings.Current.followPlayer) Next(selectors[1]);
+            Action("保存").onClick.Invoke();
+            Check(!GameSettings.Current.immersive && pause.actions.interactable, "Pause settings save");
+            game.Resume();
+            yield return null;
+            Check(hud.alpha == 1 && hud.blocksRaycasts, "Visible HUD after resume");
+            var player = game.transform;
+            player.rotation = Quaternion.Euler(0f, 90f, 0f);
+            var marker = game.Hud.MapOffset(player.position + player.forward);
+            Check(marker.y > 0 && Mathf.Abs(marker.x) < .0001f, "Player-relative minimap");
+            game.Hud.ShowDamage(player.position + player.forward * 2, 23);
+            Check(game.Hud.transform.Find("伤害数字").GetComponent<Text>().text == "23", "Damage popup");
+            Debug.Log("SETTINGS FLOW PASS");
+        }
+        finally
+        {
+            if (previous == null) PlayerPrefs.DeleteKey("Menu.Options.v1");
+            else PlayerPrefs.SetString("Menu.Options.v1", previous);
+            PlayerPrefs.Save();
+        }
+    }
+
     static IEnumerator Exercise()
     {
         for (int pass = 0; pass < 2; pass++)
@@ -353,29 +488,28 @@ public static class StartMenuFlowCheck
                     if (icon.material.shader == settingsMark.material.shader)
                         Check(icon.material.GetFloat("_FocusTime") < 0f, "Settings arrows must stay static");
                 Button Action(string name) => panel.GetComponentsInChildren<Button>().Single(b => b.name == name);
-                var cap = panel.transform.Find("Settings layout/Settings sheet/画面选项/帧率上限");
+                var cap = panel.transform.Find("Settings layout/Settings sheet/画面选项/Viewport/Rows/帧率上限");
                 var value = cap.Find("Value viewport/当前值").GetComponent<Text>();
                 var startCap = value.text;
                 cap.Find("下一项").GetComponent<Button>().onClick.Invoke();
                 Check(value.text != startCap, "Frame rate selector");
                 var chosenCap = value.text;
                 Action("分辨率列表").onClick.Invoke();
-                var list = panel.GetComponentInChildren<ScrollRect>();
+                var list = panel.transform.Find("Resolution popup").GetComponentInChildren<ScrollRect>();
                 Check(list && !events.currentSelectedGameObject && list.content.childCount > 0, "Resolution list");
                 var option = list.content.GetChild(0).GetComponent<Button>();
                 option.onClick.Invoke();
                 waitingFor = "resolution list closing";
-                while (panel.GetComponentInChildren<ScrollRect>()) yield return null;
-                foreach (var title in new[] { "音效", "操控及按键", "通用设置" })
+                while (panel.transform.Find("Resolution popup")) yield return null;
+                foreach (var title in new[] { "音效", "操控及按键", "游戏性" })
                 {
                     Action(title).onClick.Invoke();
-                    var samplePage = panel.transform.Find("Settings layout/Settings sheet/" + title + "选项");
-                    Check(samplePage.gameObject.activeInHierarchy, "Preview page " + title);
-                    var field = samplePage.GetComponentsInChildren<SettingsValueSlide>()[0];
-                    var caption = field.transform.Find("当前值").GetComponent<Text>();
-                    string old = caption.text;
-                    field.transform.parent.Find("下一项").GetComponent<Button>().onClick.Invoke();
-                    Check(caption.text != old, "Preview selector " + title);
+                    var listPage = panel.transform.Find("Settings layout/Settings sheet/" + title + "选项");
+                    Check(listPage.gameObject.activeInHierarchy, "Settings page " + title);
+                    var slider = listPage.GetComponentInChildren<Slider>();
+                    float old = slider.value;
+                    slider.value = old == slider.minValue ? slider.maxValue : slider.minValue;
+                    Check(slider.value != old, "Slider " + title);
                 }
                 Action("画面").onClick.Invoke();
                 Check(value.text == chosenCap, "Tab switching preserves the draft");
@@ -514,6 +648,10 @@ public static class StartMenuFlowCheck
         var normal = Object.FindFirstObjectByType<BattleSession>();
         Check(normal.Run.Equipment.Count(x => x != null) == 1 && normal.Run.Equipment[0].Kind == Part.DewCore &&
             normal.Run.Level == 1 && normal.Run.Equipment[0].Level == 1 && normal.Gun.Ammo == 50 && normal.Director.WaveSize == normal.waves.startCount, "Normal start after trial");
+        var menu = SceneManager.LoadSceneAsync(0);
+        while (!menu.isDone) yield return null;
+        var settingsFlow = SettingsOnly();
+        while (settingsFlow.MoveNext()) yield return null;
     }
 }
 

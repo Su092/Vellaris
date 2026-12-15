@@ -9,7 +9,8 @@ namespace S.Battle.UI
         readonly BattleSession game;
         readonly PracticeRange range;
         readonly RectTransform root;
-        readonly Text current, record, weapon;
+        readonly Text current, record, weapon, shortcuts;
+        GameSettings shownSettings;
         readonly Text[] labels;
         readonly double[] values;
         double lastPeak = -1, lastTotal = -1, lastCurrent = -1;
@@ -30,7 +31,7 @@ namespace S.Battle.UI
             current = Label(panel, "", 0, 21, 364, 38);
             current.color = Mint;
             record = Label(panel, "", 0, -26, 366, 23);
-            Label(panel, "B 装配     Q 换枪     T 清零", 0, -69, 354, 23);
+            shortcuts = Label(panel, "", 0, -69, 354, 23);
             labels = new Text[range.Targets.Length];
             values = new double[labels.Length];
             for (int i = 0; i < labels.Length; i++)
@@ -68,6 +69,11 @@ namespace S.Battle.UI
         internal void Refresh()
         {
             if (!game.Playing) return;
+            if (shownSettings != GameSettings.Current)
+            {
+                shownSettings = GameSettings.Current;
+                shortcuts.text = $"{GameSettings.Caption(GameAction.Bag)} 装配     {GameSettings.Caption(GameAction.Cycle)} 换枪     {GameSettings.Caption(GameAction.ResetStats)} 清零";
+            }
             if (shownGun != game.Gun)
             {
                 shownGun = game.Gun;

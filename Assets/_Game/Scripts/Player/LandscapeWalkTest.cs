@@ -69,14 +69,31 @@ namespace S.Player
             var movement = Vector2.zero;
             if (Cursor.lockState == CursorLockMode.Locked)
             {
-                float yaw = Input.GetAxisRaw("Mouse X") * 2f;
-                pitch = Mathf.Clamp(pitch - Input.GetAxisRaw("Mouse Y") * 2f, -85f, 85f);
+                var settings = GameSettings.Current;
+                float sensitivity = settings.sensitivity * .0002f;
+                float yaw = Input.GetAxisRaw("Mouse X") * sensitivity * settings.horizontal * (settings.invertX ? -1 : 1);
+                float dy = Input.GetAxisRaw("Mouse Y") * sensitivity * settings.vertical * (settings.invertY ? -1 : 1);
+                pitch = Mathf.Clamp(pitch - dy, -85f, 85f);
                 transform.Rotate(0f, yaw, 0f);
                 if (!battle) eyes.localRotation = Quaternion.Euler(pitch, 0f, 0f);
-                movement = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+                movement = new Vector2(
+                    Axis("Horizontal", GameAction.Right, GameAction.Left, KeyCode.D, KeyCode.A, KeyCode.RightArrow, KeyCode.LeftArrow),
+                    Axis("Vertical", GameAction.Forward, GameAction.Backward, KeyCode.W, KeyCode.S, KeyCode.UpArrow, KeyCode.DownArrow));
             }
             bool captured = Cursor.lockState == CursorLockMode.Locked && (!battle || !battle.UIPointer);
             Walk(movement, Time.deltaTime, captured && frame.SprintDown, captured && frame.JumpDown);
+        }
+
+        // Keep legacy joystick and arrow input unless a bound key overrides the axis.
+        static float Axis(string axis, GameAction positive, GameAction negative,
+            KeyCode originalPositive, KeyCode originalNegative, KeyCode arrowPositive, KeyCode arrowNegative)
+        {
+            bool pos = GameSettings.Held(positive), neg = GameSettings.Held(negative);
+            if (pos || neg) return (pos ? 1 : 0) - (neg ? 1 : 0);
+            if (Input.GetKey(originalPositive) || Input.GetKey(originalNegative) ||
+                Input.GetKey(arrowPositive) && System.Array.IndexOf(GameSettings.Current.keys, arrowPositive) >= 0 ||
+                Input.GetKey(arrowNegative) && System.Array.IndexOf(GameSettings.Current.keys, arrowNegative) >= 0) return 0f;
+            return Input.GetAxisRaw(axis);
         }
 
         void Walk(Vector2 input, float dt, bool sprintDown, bool jumpDown)

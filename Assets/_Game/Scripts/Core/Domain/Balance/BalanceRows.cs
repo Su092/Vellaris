@@ -60,15 +60,17 @@ namespace S.Core.Balance
         public readonly bool Enabled;
         public readonly int Slots, Magazine;
         public readonly float BaseDamage, ReloadSeconds, FireRate;
+        public readonly System.Collections.Generic.IReadOnlyList<AttackMode> AttackModes;
 
         public WeaponRow(string id, string displayName, bool enabled, int slots, float baseDamage,
             int magazine, float reloadSeconds, float fireRate, string defaultAmmoId,
-            string weaponAssetKey, string roundAssetKey)
+            string weaponAssetKey, string roundAssetKey, AttackMode[] attackModes)
         {
             Id = id; DisplayName = displayName; Enabled = enabled; Slots = slots;
             BaseDamage = baseDamage; Magazine = magazine; ReloadSeconds = reloadSeconds;
             FireRate = fireRate; DefaultAmmoId = defaultAmmoId;
             WeaponAssetKey = weaponAssetKey; RoundAssetKey = roundAssetKey;
+            AttackModes = Array.AsReadOnly(attackModes);
         }
     }
 

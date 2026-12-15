@@ -32,7 +32,9 @@ namespace S.Battle.UI
             SetText(summary, "Time/Value", $"{seconds / 60:00}:{seconds % 60:00}");
             SetText(summary, "Kills/Value", game.Kills.ToString());
 
-            var equipped = game.GetComponent<BattlePlayerView>().WeaponPrefab;
+            var player = game.GetComponent<BattlePlayerView>();
+            SetText(summary, "Character", player.Character.displayName);
+            var equipped = player.WeaponPrefab;
             ShowDamage(summary, game, choices, equipped);
             BindWeapon(layout.Find("Weapon 1"), equipped, game, parts, detailPrefab);
             var second = layout.Find("Weapon 2");

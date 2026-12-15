@@ -154,6 +154,23 @@ namespace S.Core.Balance
             return Array.AsReadOnly(available.ToArray());
         }
 
+        static AttackMode[] ReadAttackModes(TsvTable.Row row)
+        {
+            const string column = "attackModes";
+            var names = row.GetString(column).Split('|');
+            var modes = new AttackMode[names.Length];
+            for (int i = 0; i < names.Length; i++)
+            {
+                var name = names[i].Trim();
+                row.Require(Enum.TryParse(name, false, out AttackMode mode) &&
+                    Enum.IsDefined(typeof(AttackMode), mode) && mode.ToString() == name,
+                    column, $"无效攻击模式 '{name}'，可选 Single、Burst3、SemiAuto、FullAuto、Charge");
+                row.Require(Array.IndexOf(modes, mode, 0, i) < 0, column, $"重复攻击模式 '{name}'");
+                modes[i] = mode;
+            }
+            return modes;
+        }
+
         void ReadLoadouts(in TsvBundle bundle)
         {
             foreach (var row in TsvTable.Parse("SpecialAmmo.tsv", bundle.SpecialAmmo).Rows)
@@ -172,7 +189,7 @@ namespace S.Core.Balance
                 var w = new WeaponRow(id, row.GetString("displayName"), row.GetBool("enabled"), row.GetInt("slots"),
                     row.GetFloat("baseDamage"), row.GetInt("magazine"), row.GetFloat("reloadSeconds"),
                     row.GetFloat("fireRate"), row.GetString("defaultAmmoId"),
-                    row.GetString("weaponAssetKey"), row.GetString("roundAssetKey"));
+                    row.GetString("weaponAssetKey"), row.GetString("roundAssetKey"), ReadAttackModes(row));
                 WeaponsById.Add(id, w);
                 bool known = Enum.TryParse<Part>(id, false, out var corePart) && HasPart(corePart);
                 row.Require(!w.Enabled || known, "id", "启用项必须绑定有效枚举");

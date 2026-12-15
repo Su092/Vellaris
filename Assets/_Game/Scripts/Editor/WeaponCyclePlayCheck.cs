@@ -182,6 +182,24 @@ public static class WeaponCyclePlayCheck
         game.enabled=false;
         game.pickupRadius=0;
         Check(game.Run.Equipment[0].Kind==Part.DewCore && game.Gun.Ammo==50,"opening loadout");
+        var startMode = game.Gun.Mode;
+        var label = game.Hud.transform.Find("攻击模式").GetComponent<UnityEngine.UI.Text>();
+        string initialText = label.text;
+        game.CycleAttackMode(false);
+        yield return null;
+        if (game.Gun.ModeCount > 1)
+        {
+            Check(game.Gun.Mode != startMode && label.text != initialText, "Mode switch and HUD");
+            Check(game.Gun.SelectMode(startMode), "Restore opening mode");
+        }
+        Equip(Part.Charge, Part.DewCore);
+        Check(game.Gun.SelectMode(AttackMode.Charge), "Modifier unlock");
+        game.Gun.Trigger(true, true, 0, out _);
+        game.CycleAttackMode(true);
+        Check(!game.Gun.Charging && game.Gun.Mode != AttackMode.Charge, "Switch cancels charge");
+        Equip(Part.DewCore);
+        Check(game.Gun.SelectMode(startMode), "Restore after accessory removal");
+        Debug.Log("ATTACK MODE HUD PASS");
         game.Collect(game.Run.Need);
         Check(game.Screen==ScreenState.Upgrade,"XP opens reward");
         var offered=game.Offers[0];
@@ -294,6 +312,7 @@ public static class WeaponCyclePlayCheck
         }
         Check(gravityPulse && Mathf.Abs(before-target.Hp-18*.55f*.3f)<.001f,"gravity pulse coincides with first damage tick");
         Equip(Part.ChargeLaser);
+        Check(game.Gun.SelectMode(AttackMode.Charge), "Laser grants charge mode");
         game.Gun.Tick(1);
         ammo=game.Gun.Ammo;
         game.Gun.Trigger(true,true,0,out _);

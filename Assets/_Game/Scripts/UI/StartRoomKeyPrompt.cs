@@ -10,6 +10,13 @@ namespace S.UI
     {
         [SerializeField] Font font;
         [SerializeField] Sprite keycap;
+        [SerializeField] Sprite dialogueCard;
+        [SerializeField] Vector3[] guestPositions;
+        StartRoomCharacters characters;
+        Text talkHint, confirmation, keyName;
+        KeyCode shownKey;
+        PlayerRoster.Character current;
+        float confirmedUntil;
         LandscapeWalkTest walker;
         StartRoomCrystalOrb orb;
         StartRoomPortal portal;
@@ -21,6 +28,7 @@ namespace S.UI
             walker = GetComponent<LandscapeWalkTest>();
             orb = FindAnyObjectByType<StartRoomCrystalOrb>();
             portal = FindAnyObjectByType<StartRoomPortal>();
+            characters = new StartRoomCharacters(walker, guestPositions, font, dialogueCard);
 
             var overlay = new GameObject("Room interaction prompt", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             overlay.transform.SetParent(transform, false);
@@ -58,19 +66,58 @@ namespace S.UI
             label.alignByGeometry = true;
             label.rectTransform.anchoredPosition = new Vector2(0f, 2f);
             label.color = new Color32(83, 45, 64, 255);
-            label.text = "F";
+            keyName = label;
+            UpdateKey();
             label.raycastTarget = false;
+
+            talkHint = new ProgressionPanel(font).Label(rect, "", 0, -60, 510, 56, 32, Color.white);
+            var outline = talkHint.gameObject.AddComponent<Outline>();
+            outline.effectColor = ProgressionPanel.Ink;
+            outline.effectDistance = new Vector2(2f, -2f);
+
+            current = characters.Current;
+            confirmation = Instantiate(talkHint, overlay.transform, false);
+            confirmation.rectTransform.anchorMin = confirmation.rectTransform.anchorMax = new Vector2(.5f, .88f);
+            confirmation.rectTransform.anchoredPosition = Vector2.zero;
+        }
+
+        void UpdateKey()
+        {
+            shownKey = GameSettings.Key(GameAction.Interact);
+            keyName.text = GameSettings.Caption(shownKey);
+            keyName.fontSize = Mathf.Clamp(54 / keyName.text.Length, 10, 32);
         }
 
         void LateUpdate()
         {
+            if (shownKey != GameSettings.Key(GameAction.Interact)) UpdateKey();
+            bool talking = characters.Talking;
+            var guest = characters.Update();
+            if (talking) return;
             bool nearOrb = walker.isActiveAndEnabled && orb && orb.isActiveAndEnabled && orb.CanInteract(out _);
             bool nearPortal = walker.isActiveAndEnabled && portal && portal.isActiveAndEnabled && portal.CanInteract();
-            bool available = nearOrb || nearPortal;
-            if (!canvas.enabled) appearance.alpha = 0f;
-            canvas.enabled = available;
-            if (available) appearance.alpha = Mathf.MoveTowards(appearance.alpha, 1f, Time.unscaledDeltaTime / .14f);
-            if (!canvas.enabled || !Input.GetKeyDown(KeyCode.F)) return;
+            bool available = guest != null || nearOrb || nearPortal;
+            talkHint.text = guest?.Hint ?? "";
+            if (current != characters.Current)
+            {
+                current = characters.Current;
+                confirmation.text = "已切换为" + current.displayName;
+                confirmedUntil = Time.unscaledTime + 1.6f;
+            }
+            float remaining = confirmedUntil - Time.unscaledTime;
+            confirmation.enabled = walker.isActiveAndEnabled && remaining > 0f;
+            if (confirmation.enabled) confirmation.canvasRenderer.SetAlpha(Mathf.Clamp01(remaining / .35f));
+            if (!canvas.enabled || !available) appearance.alpha = 0f;
+            canvas.enabled = !GameSettings.Current.immersive && (available || confirmation.enabled);
+            if (!available) return;
+            appearance.alpha = Mathf.MoveTowards(appearance.alpha, 1f, Time.unscaledDeltaTime / .14f);
+            if (!GameSettings.Down(GameAction.Interact)) return;
+            if (guest != null)
+            {
+                canvas.enabled = false;
+                characters.Open(guest);
+                return;
+            }
             bool used = nearOrb ? orb.TryInteract() : portal.TryInteract();
             if (used) canvas.enabled = false;
             else if (nearPortal && !string.IsNullOrEmpty(portal.LoadError))
@@ -85,6 +132,7 @@ namespace S.UI
 
         void OnDisable()
         {
+            characters?.Close();
             if (canvas) canvas.enabled = false;
         }
     }

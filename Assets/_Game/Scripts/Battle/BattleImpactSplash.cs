@@ -23,6 +23,9 @@ namespace S.Battle
             var renderer = go.AddComponent<SkinnedMeshRenderer>();
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
+            var block = new MaterialPropertyBlock();
+            block.SetFloat("_SplashEffect", 1f);
+            renderer.SetPropertyBlock(block);
             return renderer;
         }
 

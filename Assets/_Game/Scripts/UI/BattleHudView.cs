@@ -25,6 +25,40 @@ namespace S.Battle.UI
         public BattleHudBar BossBar => boss;
         public event Action PauseRequested;
 
+        Text attackModeLabel;
+        (AttackMode mode, int count, KeyCode key) shownMode;
+
+        void SyncAttackMode(GunRuntime gun)
+        {
+            var key = GameSettings.Key(GameAction.AttackMode);
+            if (attackModeLabel && shownMode == (gun.Mode, gun.ModeCount, key)) return;
+            if (!attackModeLabel)
+            {
+                var rect = S.UI.MenuSettingsPanel.Place(ammoText.transform.parent, "攻击模式", -42, 232, 338, 42);
+                rect.anchorMin = rect.anchorMax = new Vector2(1, 0);
+                rect.pivot = new Vector2(1, .5f);
+                attackModeLabel = rect.gameObject.AddComponent<Text>();
+                attackModeLabel.font = game.Menus.LocalizedFont;
+                attackModeLabel.fontSize = 25;
+                attackModeLabel.resizeTextForBestFit = true;
+                attackModeLabel.resizeTextMinSize = 16;
+                attackModeLabel.resizeTextMaxSize = 25;
+                attackModeLabel.raycastTarget = false;
+                attackModeLabel.alignment = TextAnchor.MiddleRight;
+                attackModeLabel.color = PartVisualLibrary.IvoryInk;
+                var shadow = rect.gameObject.AddComponent<Shadow>();
+                shadow.effectDistance = Vector2.down * 2f;
+                shadow.effectColor = new Color32(50, 23, 49, 200);
+            }
+            shownMode = (gun.Mode, gun.ModeCount, key);
+            string mode = gun.Mode switch {
+                AttackMode.Single => "单发", AttackMode.Burst3 => "三连发",
+                AttackMode.SemiAuto => "半自动", AttackMode.FullAuto => "全自动",
+                AttackMode.Charge => "蓄力", _ => ""
+            };
+            attackModeLabel.text = gun.ModeCount > 1 ? $"[{GameSettings.Caption(key)}]  {mode}" : mode;
+        }
+
         Text waterLabel;
         RectTransform waterIconRect;
         int shownWater = -1;
@@ -52,6 +86,16 @@ namespace S.Battle.UI
         float bossEntrance;
 
         PracticeRangeHud rangeHud;
+        CanvasGroup visibility;
+        DamageNumbers damage;
+
+        internal void ShowDamage(Vector3 point, float amount)
+        {
+            var settings = GameSettings.Current;
+            if (!game || settings.immersive || settings.damageSize == 0 || amount <= 0) return;
+            damage ??= new DamageNumbers((RectTransform)transform, timerText.font);
+            damage.Show(point, amount, settings.damageSize);
+        }
 
         internal void BindRange(PracticeRange range)
         {
@@ -132,6 +176,7 @@ namespace S.Battle.UI
         internal void Bind(BattleSession session)
         {
             game = session;
+            if (!TryGetComponent(out visibility)) visibility = gameObject.AddComponent<CanvasGroup>();
             if (!reloadTrack)
             {
                 ammoInk = ammoText.color;
@@ -160,6 +205,16 @@ namespace S.Battle.UI
 
         internal void SetPlaying(bool value, bool keepHealthFeedback)
         {
+            // Pause, shop and rewards share this canvas. Always restore it for menus.
+            bool hidden = value && GameSettings.Current.immersive;
+            if (visibility)
+            {
+                visibility.alpha = hidden ? 0f : 1f;
+                visibility.blocksRaycasts = !hidden;
+                visibility.interactable = !hidden;
+            }
+            if (waterIconRect) waterIconRect.parent.GetComponent<Canvas>().enabled = !hidden;
+            if (!value) damage?.Clear();
             rangeHud?.SetVisible(value);
             pauseButton.interactable = value;
             reticle.enabled = value;
@@ -282,6 +337,7 @@ namespace S.Battle.UI
                 shownSeconds = seconds;
             }
             var gun = game.Gun;
+            SyncAttackMode(gun);
             var weapon = (gun.Ammo, gun.Capacity, reloading: gun.ReloadLeft > 0f);
             if (weapon != shownWeapon)
             {
@@ -429,6 +485,8 @@ namespace S.Battle.UI
         internal Vector2 MapOffset(Vector3 worldPosition)
         {
             Vector3 delta = worldPosition - player.position;
+            if (GameSettings.Current.followPlayer)
+                delta = Quaternion.Inverse(Quaternion.Euler(0, player.eulerAngles.y, 0)) * delta;
             return new Vector2(delta.x, delta.z) / mapRange;
         }
 
@@ -436,13 +494,14 @@ namespace S.Battle.UI
         {
             if (game) SyncValues();
             rangeHud?.Refresh();
+            if (game && game.Playing) damage?.Tick(game.eyes);
             if (bossAppearance && boss.gameObject.activeSelf && bossEntrance < 1f)
             {
                 bossEntrance = Mathf.MoveTowards(bossEntrance, 1f, Time.unscaledDeltaTime / .2f);
                 DrawBossEntrance();
             }
             healthFeedback?.Tick(Time.unscaledTimeAsDouble);
-            if (player) playerArrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -player.eulerAngles.y);
+            if (player) playerArrow.rectTransform.localRotation = GameSettings.Current.followPlayer ? Quaternion.identity : Quaternion.Euler(0f, 0f, -player.eulerAngles.y);
             foreach (var pair in markers)
             {
                 if (!pair.Key) { expired.Add(pair.Key); continue; }

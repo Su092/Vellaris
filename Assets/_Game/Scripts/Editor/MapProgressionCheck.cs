@@ -130,6 +130,7 @@ public static class MapProgressionCheck
         float hp = 0, elapsed = 0;
         double damage = 0;
         Part active = default;
+        AttackMode firstMode = default, secondMode = default;
         for (int stage = 1; stage <= 4; stage++)
         {
             step = "enter stage " + stage;
@@ -158,6 +159,8 @@ public static class MapProgressionCheck
             Debug.Log($"Map test {stage} {game.MapId}");
             if (stage == 1)
             {
+                game.Gun.CycleMode();
+                firstMode = game.Gun.Mode;
                 run = game.Run;
                 game.DamagePlayer(12);
                 game.OpenChestReward(0, null);
@@ -167,9 +170,12 @@ public static class MapProgressionCheck
                 game.ConfirmChest();
                 active = game.GetComponent<BattlePlayerView>().WeaponPrefab.Round.CorePart;
                 Check(active != Part.DewCore, "second weapon");
+                game.Gun.CycleMode();
+                secondMode = game.Gun.Mode;
             }
             else
             {
+                Check(game.ModeFor(Part.DewCore) == firstMode && game.Gun.Mode == secondMode, "attack modes lost");
                 Check(run == game.Run && run.WaterPoints == water && hp == game.Hp && kills == game.Kills, "state lost");
                 Check(game.TotalElapsed >= elapsed && game.Director.Elapsed < 4 && game.DamageFor(active) == damage,"time or damage lost");
                 Check(game.Menus.WeaponChoices.Count(game.OwnsWeapon) == 2 &&

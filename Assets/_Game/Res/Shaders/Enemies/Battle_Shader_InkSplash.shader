@@ -13,6 +13,7 @@ Shader "S/Battle/Ink Splash"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            float _GameFxFade;
             #include "../Arena/Arena_Shader_Palette.cginc"
             float _Opacity, _ArenaNightBlend;
 
@@ -33,7 +34,7 @@ Shader "S/Battle/Ink Splash"
                 ink += float3(-14,12,-13) * _ArenaGreenBlend;
                 ink += smoothstep(.70,.78,i.sheen) * float3(29,15,23);
                 half4 c = OutputColour(ink / 255.0);
-                c.a = _Opacity;
+                c.a = _Opacity * (1 - _GameFxFade);
                 return c;
             }
             ENDCG

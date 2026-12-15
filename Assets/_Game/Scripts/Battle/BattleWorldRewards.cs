@@ -40,10 +40,18 @@ namespace S.Battle
         bool nearExit;
         Vector3 entry;
 
-        internal string Prompt => nearExit && game.CanExit
-            ? game.ExitError != null ? "F  重试传送  " + game.ExitError
-                : game.Stage == 3 ? "F  前往最终关" : $"F  前往第 {game.Stage + 1} 关"
-            : !nearby ? null : nearbyKind == Site.Chest ? "F  打开宝箱" : nearbyKind == Site.Shop ? "F  商店" : "F  装配配件";
+        internal string Prompt
+        {
+            get
+            {
+                if (!(nearExit && game.CanExit) && !nearby) return null;
+                string key = GameSettings.Caption(GameAction.Interact) + "  ";
+                if (nearExit && game.CanExit)
+                    return key + (game.ExitError != null ? "重试传送  " + game.ExitError :
+                        game.Stage == 3 ? "前往最终关" : $"前往第 {game.Stage + 1} 关");
+                return key + (nearbyKind == Site.Chest ? "打开宝箱" : nearbyKind == Site.Shop ? "商店" : "装配配件");
+            }
+        }
 
         internal void Bind(BattleSession owner, LandscapePlayArea arena)
         {

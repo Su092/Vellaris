@@ -113,6 +113,8 @@ namespace S.Battle
             else phase = MapPhase.Ready;
         }
 
+        internal AttackMode ModeFor(Part frame) => weaponConfigs[frame].gun.Mode;
+
         internal bool Travel()
         {
             if (!CanExit) return false;
@@ -137,11 +139,16 @@ namespace S.Battle
         void RestoreRun()
         {
             Hp = context.Hp;
+            TimeUntilRegen = context.TimeUntilRegen;
             damageLedger = context.Ledger;
             Kills = context.Kills;
             var choices = hudPrefab.GetComponent<BattleMenus>().WeaponChoices;
             foreach (var pair in context.Racks)
-                weaponConfigs.Add(pair.Key, (pair.Value, new GunRuntime(pair.Value, pair.Key)));
+            {
+                var gun = new GunRuntime(pair.Value, pair.Key);
+                if (context.AttackModes.TryGetValue(pair.Key, out var mode)) gun.SelectMode(mode);
+                weaponConfigs.Add(pair.Key, (pair.Value, gun));
+            }
             var weapon = Array.Find(choices, w => w.Round.CorePart == context.Active);
             if (!weapon) throw new InvalidOperationException("缺少已装备武器 " + context.Active);
             if (weapon != playerView.WeaponPrefab) playerView.EquipWeapon(weapon);

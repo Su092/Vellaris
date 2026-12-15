@@ -480,6 +480,7 @@ namespace S.Battle
             {
                 double now = Time.timeAsDouble;
                 Meter.Record(now, amount);
+                session.Hud?.ShowDamage(Aim, amount);
                 session.Range.Combined.Record(now, amount);
                 // Simulate a normal enemy for kill relays without capping damage or awarding loot.
                 remaining -= amount;
@@ -490,6 +491,7 @@ namespace S.Battle
             float before = Hp;
             Hp = Mathf.Max(0f, Hp - amount);
             double lost = before - Hp;
+            session.Hud?.ShowDamage(Aim, (float)lost);
             if (plagueTick)
                 session.RecordPlagueDamage(status.PlagueSources, status.PlagueLayers, lost);
             else

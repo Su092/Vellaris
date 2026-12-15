@@ -16,6 +16,7 @@ Shader "S/Battle/Resonant Contact"
             CGPROGRAM
             #pragma vertex vert_img
             #pragma fragment frag
+            float _GameFxFade;
             #include "UnityCG.cginc"
             float _Phase;
             half4 _RingInk, _CoreInk;
@@ -34,7 +35,7 @@ Shader "S/Battle/Resonant Contact"
                           * smoothstep(.12,.27,r) * (1-smoothstep(.30,.67,r+t*.24));
                 float core = exp(-r*r*24)*(1-t);
                 float alpha = saturate(ring*.87+echo+rays+core) * (1-smoothstep(.38,1,t));
-                return half4(lerp(_RingInk.rgb,_CoreInk.rgb,saturate(core+rays+echo)),alpha);
+                return half4(lerp(_RingInk.rgb,_CoreInk.rgb,saturate(core+rays+echo)),alpha * (1 - _GameFxFade));
             }
             ENDCG
         }

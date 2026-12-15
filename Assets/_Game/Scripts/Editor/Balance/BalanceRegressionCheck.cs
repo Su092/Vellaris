@@ -15,6 +15,7 @@ namespace S.EditorTools.Balance
         public static void RunEditSuite()
         {
             CheckEntryPoints();
+            CheckAttackModes();
             Run();
             ArenaBuildGuard.ValidatePool();
             MapProgressionCheck.Rules();
@@ -138,6 +139,86 @@ namespace S.EditorTools.Balance
                 new BagReplacement(2, fresh.Bag[2]) };
             Check(full.MergeChance == 1 && full.TryMerge(materials, out var accessory, out _) &&
                 accessory != null && !Parts.IsBullet(accessory.Kind) && accessory.Level == 3, "Accessory upgrade");
+        }
+
+        [MenuItem("Tools/Validation/Attack Modes")]
+        public static void CheckAttackModes()
+        {
+            BalanceCatalogBuilder.CheckCurrent();
+            var original = GameDataCatalog.Current;
+            try
+            {
+                Reject("Weapons", s => Cell(s, "attackModes", "Single|Single"));
+                Reject("Weapons", s => Cell(s, "attackModes", "FullAuto|Unknown"));
+                Reject("Weapons", s => Cell(s, "attackModes", "Single|"));
+                Reject("Weapons", s => Cell(s, "attackModes", ""));
+
+                void Configure(string modes)
+                {
+                    var table = Variant("Weapons", s => Cell(s, "attackModes", modes));
+                    GameDataCatalog.UseDatabase(BalanceDatabase.FromBundle(table));
+                }
+
+                Configure("Single|Burst3|SemiAuto|FullAuto");
+                var rack = new ChainItem[] { null, new ChainItem(Part.DewCore), null };
+                var gun = new GunRuntime(rack);
+                bool Press() => gun.Trigger(true, true, 0f, out _);
+                bool Hold() => gun.Trigger(false, true, .01f, out _);
+                bool Release() => gun.Trigger(false, false, .01f, out _);
+                Check(gun.Mode == AttackMode.Single && gun.ModeCount == 4 && Press(), "Default single");
+                gun.Tick(1f);
+                Check(!Hold() && !Release(), "Single repeats while held");
+                Check(gun.CycleMode() && gun.Mode == AttackMode.Burst3, "Configured order");
+                int before = gun.Ammo;
+                Check(Press() && !Press(), "Burst start");
+                gun.Tick(1f);
+                Check(Release(), "Burst second");
+                gun.Tick(1f);
+                Check(Release(), "Burst third");
+                gun.Tick(1f);
+                Check(!Hold() && gun.Ammo == before - 3, "Exactly three paid attacks");
+                Check(Press() && gun.CycleMode(), "Interrupt burst");
+                gun.Tick(1f);
+                Check(!Release() && gun.Mode == AttackMode.SemiAuto, "Cancelled burst");
+                Check(Press() && !Press() && !Press(), "Buffer one click");
+                gun.Tick(1f);
+                Check(Release(), "Buffered click consumed");
+                gun.Tick(1f);
+                Check(!Hold() && gun.CycleMode() && gun.Mode == AttackMode.FullAuto && Press(), "Auto start");
+                gun.Tick(1f);
+                Check(Hold() && !gun.SelectMode(AttackMode.Charge), "Automatic repeat and unavailable charge");
+                gun.Tick(1f);
+                rack[2] = new ChainItem(Part.Charge);
+                gun.Refresh();
+                Check(gun.ModeCount == 4, "Unlinked modifier granted charge");
+                rack[0] = rack[2];
+                rack[2] = null;
+                gun.Refresh();
+                Check(gun.ModeCount == 5 && gun.Mode == AttackMode.FullAuto && gun.CycleMode(), "Accessory unlock");
+                Check(gun.Mode == AttackMode.Charge && !Press() && gun.Charging, "Hold to charge");
+                gun.Trigger(false, true, 1.8f, out _);
+                Check(gun.ModifierChargeProgress > .99f && gun.Trigger(false, false, 0f, out var charged) &&
+                    charged.Damage > GunStats.For(Part.DewCore).Damage, "Charge release");
+                gun.Tick(1f);
+                Check(!Press() && gun.Charging, "Charge again");
+                rack[0] = null;
+                gun.Refresh();
+                Check(!gun.Charging && gun.ModeCount == 4 && gun.Mode == AttackMode.Single && !Release(), "Unequip fallback");
+                Check(gun.SelectMode(AttackMode.Burst3) && Press(), "Burst before reload");
+                gun.StartReload();
+                gun.Tick(10f);
+                Check(!Release() && gun.Ammo == gun.Capacity, "Reload clears queued attacks");
+
+                Configure("Charge");
+                var native = new GunRuntime(rack);
+                Check(!native.CycleMode() && !native.Trigger(true, true, 0f, out _) && native.Charging, "Native charge");
+                Check(native.Trigger(false, false, .5f, out _), "Native charge release");
+                rack[0] = new ChainItem(Part.Charge);
+                native.Refresh();
+                Check(native.ModeCount == 1, "Duplicate charge mode");
+                Debug.Log("ATTACK MODES PASS");
+            }
+            finally { GameDataCatalog.UseDatabase(original); }
         }
 
         [MenuItem("Tools/Validation/Balance and Flow Regression")]

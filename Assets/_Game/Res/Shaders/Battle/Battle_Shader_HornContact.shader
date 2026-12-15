@@ -11,6 +11,7 @@ Shader "S/Battle/Horn Echo Contact"
             CGPROGRAM
             #pragma vertex vert_img
             #pragma fragment frag
+            float _GameFxFade;
             #include "UnityCG.cginc"
             float _Phase;
             float ring(float r,float centre,float aa)
@@ -34,7 +35,7 @@ Shader "S/Battle/Horn Echo Contact"
                 float fineEcho=ring(r,.44*front,aa)*smoothstep(-.38,.4,cos(3*a-4*t));
                 float strength=saturate(.93*leading+.68*echo+.42*fineEcho+flecks+glow+.45*petals)
                               *(1-smoothstep(.45,1,t));
-                return half4(lerp(half3(.52,.82,.71),half3(1,.97,.85),saturate(glow+flecks+leading)),strength);
+                return half4(lerp(half3(.52,.82,.71),half3(1,.97,.85),saturate(glow+flecks+leading)),strength * (1 - _GameFxFade));
             }
             ENDCG
         }
