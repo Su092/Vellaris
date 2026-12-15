@@ -142,7 +142,7 @@ namespace S.Battle
             output.SetSourcePlayable(mixer);
             graph.Play();
             graph.Evaluate(0f);
-            retarget?.Apply(true);
+            retarget?.Apply(0f, true);
             if (battle)
             {
                 elasticPose = new QingciElasticMotion(motion, rightHand, movement.Terrain, elasticMotion);
@@ -222,7 +222,7 @@ namespace S.Battle
             graph.Evaluate(dt);
             if (!weapon)
             {
-                retarget?.Apply(true);
+                retarget?.Apply(dt, true);
                 return;
             }
             SampleGameplayGrip();
@@ -230,7 +230,7 @@ namespace S.Battle
             readyWeight = Mathf.MoveTowards(readyWeight, ready, dt * (ready > readyWeight ? 10f : 4f));
             elasticPose.Apply(dt, transform.InverseTransformDirection(velocity), controller.isGrounded,
                 hitPending, skin.sharedMesh == fullBody, viewCamera.transform.rotation, readyWeight);
-            retarget?.Apply(skin.sharedMesh != fullBody);
+            retarget?.Apply(dt, skin.sharedMesh != fullBody, elasticPose.FloorOffsets);
             hitPending = false;
             float remaining = elasticMotion.rollEnabled ? movement.SprintRemaining : 0f;
             roll.Show(remaining, velocity, dt, skin.sharedMesh == fullBody,

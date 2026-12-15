@@ -62,7 +62,7 @@ namespace S.UI
                 var idle = player.Idle;
                 var motion = retarget?.Source ?? model;
                 idle.SampleAnimation(motion.gameObject, Mathf.Repeat(Time.time + index * .73f, idle.length));
-                retarget?.Apply();
+                retarget?.Apply(Time.deltaTime);
                 return distance;
             }
         }

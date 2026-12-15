@@ -119,6 +119,8 @@
 
 用 Unity 批处理参数 `-batchmode -projectPath "项目路径" -executeMethod QingciMotionCheck.Run -qcAll -qcCapture -qcProfile` 检查 WalkTest 和 Map01 至 Map04。测试会自动退出，无需加 `-quit`。省略 `-qcAll` 可只跑练习场，或改用 `-qcMap Map04` 指定单张地图。单独使用 `-qcCompare` 在练习场以临时数据比较 A、B、C 三组参数，不写回表格。截图存入各自的 `Logs/Qingci/场景名/`，通过时日志包含 `QINGCI MOTION PASS`。
 
+兜盔、礼帽、三叶和双角沿用青瓷的弹性节奏，按各自的腿长和站距计算步幅。加上 `-qcRoster` 可逐个角色检查所选场景，截图按角色 ID 分目录保存。与 `-qcAll` 合用时共检查 5 个场景、25 组角色与场景组合。测试只在批处理内切换角色，不会覆盖玩家选择。日志中的 `ROSTER MOTION` 记录平地采样的前跑步幅、脚底高度范围和最大网格边长拉伸比。
+
 ## 行走测试
 
 打开 [行走测试场景](Assets/_Game/Res/Scene/Arena/Arena_Scene_WalkTest.unity)，点击 Play，聚焦 Game 视图即可操作。该场景供地图和动作验收。

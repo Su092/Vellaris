@@ -14,6 +14,7 @@ namespace S.Player
         public bool armPose = true;
         public bool rollEnabled = true;
         [Range(0f, 16f)] public float leanDegrees = 7f;
+        [Tooltip("Body squash and stretch on strides, changes of speed, jumps and impacts.")]
         [Range(0f, 1.4f)] public float elasticity = 1f;
         [Range(0f, 1.5f)] public float hornFollow = 1f;
         [Tooltip("Multiplier on the forward travel of a foot in RunGrip1H.")]
@@ -48,6 +49,9 @@ namespace S.Player
         float stretch, stretchRate, yaw, twist, twistRate, air, offGround, fallSpeed, turnPhase;
         bool active, applied, airborne;
         public bool PosingArms => applied && settings.armPose;
+        // Retargeted soles need the same smoothed ground samples in model units.
+        internal Vector2 FloorOffsets => applied && settings.directionalSteps
+            ? new Vector2(left.floor, right.floor) / model.lossyScale.y : Vector2.zero;
         public Quaternion CarryRotation { get; private set; } = Quaternion.identity;
 
         struct Foot
@@ -168,7 +172,7 @@ namespace S.Player
             {
                 Spring(ref lean, ref leanRate, target, 19f, .64f, h);
                 Spring(ref trail, ref trailRate, lean, 13f, .48f, h);
-                Spring(ref stretch, ref stretchRate, extension, 24f, .50f, h);
+                Spring(ref stretch, ref stretchRate, extension, 24f, .43f, h);
                 Spring(ref carryPitch, ref carryRate, pitch, 28f, .92f, h);
                 Spring(ref twist, ref twistRate, -turn * .026f, 20f, .72f, h);
             }
@@ -176,7 +180,12 @@ namespace S.Player
             Quaternion gripRotation = hand.rotation;
             Vector3 l = model.InverseTransformPoint(left.foot.position);
             Vector3 r = model.InverseTransformPoint(right.foot.position);
-            float vertical = 1f + Mathf.Clamp(stretch * settings.elasticity, -.22f, .18f);
+            // Use the clip's own compression phase so changes of pace never restart a bounce.
+            // Fade the extra stride motion in flight and bound the combined height on impact.
+            float stridePulse = (sampledScale.y - 1f) * .5f * (1f - air);
+            float deformation = (1.18f * stretch + stridePulse) * settings.elasticity;
+            float height = Mathf.Clamp(sampledScale.y * (1f + deformation), .75f, 1.19f);
+            float vertical = height / sampledScale.y;
             float width = 1f / Mathf.Sqrt(vertical);
             bounce.localScale = Vector3.Scale(sampledScale, new Vector3(width, vertical, width));
             var tilt = Vector3.ClampMagnitude(lean, 1.55f) * settings.leanDegrees;

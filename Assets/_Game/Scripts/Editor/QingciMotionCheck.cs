@@ -34,7 +34,8 @@ public static class QingciMotionCheck
         EditorSceneManager.OpenScene("Assets/_Game/Res/Scene/Arena/Arena_Scene_" + scene + ".unity");
         CheckRoster(Object.FindAnyObjectByType<BattlePlayerView>());
         SessionState.SetBool(Key, true);
-        EditorApplication.EnterPlaymode();
+        // Let editor startup callbacks (including search indexing) finish before domain reload.
+        EditorApplication.delayCall += () => EditorApplication.EnterPlaymode();
     }
 
     // Generic clips can change joint offsets even when an idle silhouette looks fine.
@@ -59,21 +60,34 @@ public static class QingciMotionCheck
                 var hand = rig.Source.Find("Rig/Root/Bounce/Hips/Chest/Arm.R/Hand.R");
                 var pose = new QingciElasticMotion(rig.Source, hand, null,
                     new ElasticMotionSettings { terrainFollow = 0f });
-                var foot = instance.transform.Find("Rig/Root/Bounce/Hips/Leg.L/Foot.L");
+                var bounce = instance.transform.Find("Rig/Root/Bounce");
+                var sourceBounce = rig.Source.Find("Rig/Root/Bounce");
+                var foot = bounce.Find("Hips/Leg.L/Foot.L");
                 float min = float.PositiveInfinity, max = float.NegativeInfinity, worst = 0f;
-                for (int i = 0; i < 90; i++)
+                var meshToBody = instance.transform.worldToLocalMatrix * skin.transform.localToWorldMatrix;
+                float lowest = float.PositiveInfinity, highest = float.NegativeInfinity;
+                var excursion = new float[bones.Length];
+                var directions = new[] { Vector3.back, Vector3.left + Vector3.forward, Vector3.left,
+                    Vector3.left + Vector3.back, Vector3.right + Vector3.back, Vector3.right + Vector3.forward };
+                for (int i = 0; i < 90 + 27 * directions.Length; i++)
                 {
                     pose.Restore();
                     var clip = i < 18 ? view.Idle : run;
                     clip.SampleAnimation(rig.Source.gameObject, Mathf.Repeat(i / 24f, clip.length));
-                    var dir = i < 18 ? Vector3.zero : i < 54 ? Vector3.forward : Vector3.right;
-                    pose.Apply(1f / 24f, dir * PlayerDef.WalkSpeed, i < 65 || i > 76, i == 82, true,
+                    var dir = i < 18 ? Vector3.zero : i < 54 ? Vector3.forward : i < 90 ? Vector3.right :
+                        directions[(i - 90) / 27].normalized;
+                    bool jumping = i >= 65 && i <= 76;
+                    var velocity = dir * PlayerDef.WalkSpeed;
+                    if (jumping) velocity.y = 5f - (i - 65);
+                    pose.Apply(1f / 24f, velocity, !jumping, i == 82, true,
                         Quaternion.Euler(45f * Mathf.Sin(i * .1f), 0, 0), i < 45 ? 0f : 1f);
-                    rig.Apply();
+                    rig.Apply(1f / 24f);
+                    Check(bounce.localScale == sourceBounce.localScale, character.id + " missing elasticity");
                     for (int j = 0; j < bones.Length; j++)
                     {
-                        if (bones[j].name != "Bounce")
-                            Check(bones[j].localPosition == rest[j].localPosition, character.id + " joint " + bones[j].name);
+                        if (bones[j] == bounce) continue;
+                        excursion[j] = Mathf.Max(excursion[j], Quaternion.Angle(bones[j].localRotation, rest[j].localRotation));
+                        Check(bones[j].localPosition == rest[j].localPosition, character.id + " joint " + bones[j].name);
                         Check(bones[j].localScale == rest[j].localScale, character.id + " scale " + bones[j].name);
                     }
                     if (i >= 26 && i < 54)
@@ -85,6 +99,15 @@ public static class QingciMotionCheck
 
                     skin.BakeMesh(baked);
                     var points = baked.vertices;
+                    // Allow the first contact frame to finish untucking both legs.
+                    if (!jumping && i != 77)
+                    {
+                        float sole = float.PositiveInfinity;
+                        foreach (var point in points)
+                            sole = Mathf.Min(sole, meshToBody.MultiplyPoint3x4(point).y);
+                        lowest = Mathf.Min(lowest, sole);
+                        highest = Mathf.Max(highest, sole);
+                    }
                     for (int j = 0; j < triangles.Length; j++)
                     {
                         int a = triangles[j], b = triangles[j % 3 == 2 ? j - 2 : j + 1];
@@ -94,8 +117,37 @@ public static class QingciMotionCheck
                         worst = Mathf.Max(worst, ratio);
                     }
                 }
-                Debug.Log($"ROSTER MOTION {character.id} stride={max - min:F3} peakEdgeRatio={Mathf.Sqrt(worst):F2}");
-                Check(max - min > .05f, character.id + " lost its stride");
+                // Freeze the reference pose after a compression impulse. The visible
+                // ornaments must keep moving briefly, then return to the same pose.
+                pose.Restore();
+                view.Idle.SampleAnimation(rig.Source.gameObject, 0f);
+                rig.Apply(0f, true);
+                rig.Apply(0f);
+                var idle = Array.ConvertAll(bones, bone => bone.localRotation);
+                var scale = sourceBounce.localScale;
+                sourceBounce.localScale = Vector3.Scale(scale, new Vector3(1.1f, .82f, 1.1f));
+                for (int frame = 0; frame < 4; ++frame) rig.Apply(1f / 60f);
+                sourceBounce.localScale = scale;
+                rig.Apply(1f / 60f);
+                var released = Array.ConvertAll(bones, bone => bone.localRotation);
+                for (int frame = 0; frame < 60; ++frame) rig.Apply(1f / 60f);
+                for (int j = 0; j < bones.Length; ++j)
+                {
+                    var name = bones[j].name;
+                    if (name == "Hat" || name == "Helmet" || name.StartsWith("Horn.") || name.StartsWith("Plume."))
+                    {
+                        float minAngle = name == "Helmet" ? 2f : name.StartsWith("Plume.") ? 8f : 5f;
+                        float maxAngle = name == "Helmet" ? 4.1f : name == "Hat" ? 9.1f :
+                            name.StartsWith("Plume.") ? 17.1f : 12.1f;
+                        Debug.Log($"ROSTER SWAY {character.id} {name} peak={excursion[j]:F2} deg");
+                        Check(Quaternion.Angle(idle[j], released[j]) > .5f, character.id + " missing rebound " + name);
+                        Check(Quaternion.Angle(idle[j], bones[j].localRotation) < .15f, character.id + " did not settle " + name);
+                        Check(excursion[j] > minAngle && excursion[j] <= maxAngle, character.id + " sway " + name);
+                    }
+                }
+                Debug.Log($"ROSTER MOTION {character.id} stride={max - min:F3} sole={lowest:F4}..{highest:F4} peakEdgeRatio={Mathf.Sqrt(worst):F2}");
+                Check(lowest > -.012f && highest < .025f, character.id + " sole contact");
+                Check(max - min > .085f, character.id + " lost its stride");
                 Check(worst < 3f * 3f, character.id + " excessive skin stretch");
             }
             finally
@@ -159,19 +211,28 @@ public static class QingciMotionCheck
             finally { GameDataCatalog.UseDatabase(original); }
             yield break;
         }
-        bool all = Array.IndexOf(Environment.GetCommandLineArgs(), "-qcAll") >= 0;
+        var args = Environment.GetCommandLineArgs();
+        bool all = Array.IndexOf(args, "-qcAll") >= 0;
+        bool checkRoster = Array.IndexOf(args, "-qcRoster") >= 0;
+        var roster = PlayerRoster.Load();
+        string firstScene = SceneManager.GetActiveScene().path;
         for (int map = 0; map <= (all ? 4 : 0); ++map)
         {
-            if (map > 0)
+            string path = map == 0 ? firstScene : $"Assets/_Game/Res/Scene/Arena/Arena_Scene_Map{map:D2}.unity";
+            for (int i = 0; i < (checkRoster ? roster.Characters.Length : 1); i++)
             {
-                string path = $"Assets/_Game/Res/Scene/Arena/Arena_Scene_Map{map:D2}.unity";
-                EditorSceneManager.LoadSceneInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Single));
-                yield return null;
+                var character = roster.Characters[i];
+                if (checkRoster) roster.Select(character);
+                if (map > 0 || i > 0)
+                {
+                    EditorSceneManager.LoadSceneInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Single));
+                    yield return null;
+                }
+                deadline = EditorApplication.timeSinceStartup + 150;
+                var exercise = Exercise();
+                while (exercise.MoveNext()) yield return null;
+                Debug.Log($"QINGCI SCENE PASS {SceneManager.GetActiveScene().name} {character.id}");
             }
-            deadline = EditorApplication.timeSinceStartup + 150;
-            var exercise = Exercise();
-            while (exercise.MoveNext()) yield return null;
-            Debug.Log("QINGCI SCENE PASS " + SceneManager.GetActiveScene().name);
         }
     }
 
@@ -201,13 +262,16 @@ public static class QingciMotionCheck
         Time.captureDeltaTime = 1f / 60f;
         yield return null;
         var view = Object.FindAnyObjectByType<BattlePlayerView>();
+        Check(view.Character == view.Roster.Selected, "Roster selection");
         var game = view.GetComponent<BattleSession>();
         var walk = view.GetComponent<LandscapeWalkTest>();
         var motor = view.GetComponent<CharacterController>();
         var model = Read<Transform>(view, "bodyRoot");
         var bounce = model.Find("Rig/Root/Bounce");
         var foot = bounce.Find("Hips/Leg.L/Foot.L");
-        var chest = bounce.Find("Hips/Chest");
+        var retarget = Read<QingciRetarget>(view, "retarget");
+        var motion = retarget?.Source.Find("Rig/Root/Bounce") ?? bounce;
+        var chest = motion.Find("Hips/Chest");
         var hand = chest.Find("Arm.R/Hand.R");
         var freeArm = chest.Find("Arm.L");
         var prop = Read<Transform>(view, "weaponMount");
@@ -229,7 +293,7 @@ public static class QingciMotionCheck
         float maxGripError = 0, maxSwing = 0;
         var horn = chest.Find("Head/Horn.L/Horn.Bend.L");
         var rig = Read<object>(view, "elasticPose");
-        var original = Read<Mesh>(view, "firstPersonHands");
+        var original = Read<Mesh>(view, retarget == null ? "firstPersonHands" : "generatedHands");
         var skin = model.GetComponentInChildren<SkinnedMeshRenderer>();
         Check(game.Playing && skin.sharedMesh == original && model.parent == game.eyes.transform, "First person setup");
         // Run the real controller and late pose deterministically without OS keyboard input.
@@ -243,6 +307,7 @@ public static class QingciMotionCheck
         var update = (Action)Delegate.CreateDelegate(typeof(Action), view, typeof(BattlePlayerView).GetMethod("LateUpdate", Private));
         var restore = (Action)Delegate.CreateDelegate(typeof(Action), rig, rig.GetType().GetMethod("Restore"));
         Write(view, "thirdPerson", true);
+        float runLow = 1f, runHigh = 1f, rebound = 1f;
         float maxLean = 0, maxHorn = 0, minScale = 1, maxScale = 1, maxHand = 0, minHit = 1;
         bool leftGround = false, landed = false;
         Vector2[] dirs = {Vector2.up, Vector2.down, Vector2.left, Vector2.right,
@@ -338,7 +403,9 @@ public static class QingciMotionCheck
                 Vector3 offset = Quaternion.Inverse(hand.rotation) *
                     (prop.position - hand.position - prop.rotation * (inset * model.localScale.x));
                 if (i < 420 || i > 494)
-                    maxGripError = Mathf.Max(maxGripError, Vector3.Distance(offset, authoredAnchor * (model.localScale.x * expectedDepth)));
+                    maxGripError = Mathf.Max(maxGripError, retarget == null
+                        ? Vector3.Distance(offset, authoredAnchor * (model.localScale.x * expectedDepth))
+                        : Vector3.Distance(prop.position, retarget.Palm));
                 if (ball.enabled)
                 {
                     var scale = ball.transform.parent;
@@ -413,12 +480,23 @@ public static class QingciMotionCheck
                 var shoulder = hand.parent.localPosition;
                 Quaternion relaxed = freeArm.localRotation;
                 Quaternion tilt = chest.localRotation, sway = horn.localRotation;
-                float squash = bounce.localScale.y;
+                var bodyScale = bounce.localScale;
+                float squash = bodyScale.y;
+                Check(squash >= .749f && squash <= 1.191f, "Body height out of bounds");
+                // Sample a settled forward stride before the first reversal.
+                if (i >= 65 && i < 90)
+                {
+                    runLow = Mathf.Min(runLow, squash);
+                    runHigh = Mathf.Max(runHigh, squash);
+                }
                 // Leave most frames untouched so the next LateUpdate must remove the prior offsets.
                 if (i < 482 && i % 8 != 0 || i >= 579) continue;
                 restore();
                 maxSwing = Mathf.Max(maxSwing,Quaternion.Angle(relaxed, freeArm.localRotation));
-                float ratio = squash / bounce.localScale.y;
+                var sampled = motion.localScale;
+                float ratio = squash / sampled.y;
+                float volume = (bodyScale.x / sampled.x) * ratio * (bodyScale.z / sampled.z);
+                Check(Mathf.Abs(volume - 1f) < .001f, "Body deformation changed volume");
                 maxHand = Mathf.Max(maxHand,Vector3.Distance(grip,hand.localPosition),
                     Vector3.Distance(shoulder,hand.parent.localPosition));
                 maxLean = Mathf.Max(maxLean,Quaternion.Angle(tilt,chest.localRotation));
@@ -426,11 +504,16 @@ public static class QingciMotionCheck
                 if (i >= 482 && i < 559)
                 {
                     maxScale = Mathf.Max(maxScale, ratio);
-                    if (landed) minScale = Mathf.Min(minScale, ratio);
+                    if (landed)
+                    {
+                        minScale = Mathf.Min(minScale, ratio);
+                        if (minScale < .94f) rebound = Mathf.Max(rebound, ratio);
+                    }
                 }
                 if (i >= 559 && i < 579) minHit = Mathf.Min(minHit,ratio);
             }
         }
+        Debug.Log($"BODY MOTION {view.Character.id} run={runLow:F3}..{runHigh:F3} rebound={rebound:F3}");
         Debug.Log($"QINGCI FEET samples={samples} lowFootTravel={totalSlip / Mathf.Max(1, samples):F4} maxJointGap={maxFloorGap:F4}");
         Debug.Log($"QINGCI RESULTS lean={maxLean:F1} horn={maxHorn:F1} jointTranslation={maxHand:F6} palmError={maxGripError:F6} freeArm={maxSwing:F1} jump={maxScale:F3} landing={minScale:F3} hit={minHit:F3} strides={string.Join(",", ranges)}");
         Check(skin.sharedMesh == original && model.parent == game.eyes.transform && !Read<bool>(rig,"applied"), "Hands not restored");
@@ -444,9 +527,14 @@ public static class QingciMotionCheck
         Check(curled >= rollFrames * .58f && !ball.enabled, "Roll coverage");
         Check(maxGripError < .0001f && maxSwing > 8f, "Palm drift or missing arm motion");
         var fp = hand.TransformPoint(authoredAnchor) + game.eyes.transform.TransformVector(Read<Vector3>(view, "firstPersonWeaponOffset"));
+        // The first-person framing offset is applied to the model after the mount is sampled.
+        fp -= game.eyes.transform.TransformVector(view.Character.handViewOffset);
+        if (retarget != null) Check(bounce.localScale == Vector3.one, "Body squash leaked to hands");
         Check(Vector3.Distance(prop.position, fp) < .0001f, "First person offset changed");
         Check(maxHand < .0001f && maxLean > 3f && maxHorn > 1f, "Pose bounds");
-        Check(leftGround && landed && maxScale > 1.06f && minScale < .94f && minHit < .975f, "Jump/land/hit");
+        Check(runHigh - runLow > .08f, "Missing stride elasticity");
+        Check(leftGround && landed && maxScale > 1.14f && minScale < .80f && rebound > 1.03f &&
+            minHit < .92f, "Jump/land/rebound/hit");
         foreach (float span in ranges) Check(span > .055f, "Stride missing");
 
         // Start just inside the play area and sprint directly out. Test only in play mode.
@@ -531,6 +619,8 @@ public static class QingciMotionCheck
             RenderTexture.active = target;
             pixels.ReadPixels(new Rect(0,0,720,540),0,0);
             string folder = "Logs/Qingci/" + SceneManager.GetActiveScene().name;
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-qcRoster") >= 0)
+                folder += "/" + lens.GetComponentInParent<BattlePlayerView>().Character.id;
             Directory.CreateDirectory(folder);
             if (angle >= 0) File.WriteAllBytes($"{folder}/Pose{frame:D3}_{angle}.png",pixels.EncodeToPNG());
             else if (sequence) File.WriteAllBytes($"{folder}/Step{frame:D3}.jpg", pixels.EncodeToJPG(90));
