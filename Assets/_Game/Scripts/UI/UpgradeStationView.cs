@@ -51,11 +51,62 @@ namespace S.Battle.UI
             previousWeapon.interactable = nextWeapon.interactable = available.Length > 1;
             weaponIndex = Array.FindIndex(available, choice => choice.Round.CorePart == weapon.Round.CorePart);
             gameObject.SetActive(true);
-            InventorySlotGrid.FitBagSlots(ref bag, game.Run.Bag.Length);
+            InventorySlotGrid.FitBagSlots(ref bag, game.Run.Bag.Length, game.IsPractice);
+            if (game.IsPractice && !tiers) BuildPracticeControls();
             Fit();
             Refresh();
             preview.Detail = detail;
             preview.Show(weapon);
+        }
+
+        RectTransform tiers;
+
+        void BuildPracticeControls()
+        {
+            tiers = S.UI.MenuSettingsPanel.Place(layout, "靶场装配", 0, 393, 1360, 82);
+            var background = tiers.gameObject.AddComponent<Image>();
+            background.color = new Color32(65, 33, 54, 225);
+            background.raycastTarget = false;
+            Text Caption(Transform parent, string text, float x, int width)
+            {
+                var label = S.UI.MenuSettingsPanel.Place(parent, "Label", x, 0, width, 64).gameObject.AddComponent<Text>();
+                label.font = session.Menus.LocalizedFont;
+                label.fontSize = 26;
+                label.alignment = TextAnchor.MiddleCenter;
+                label.color = PartVisualLibrary.IvoryInk;
+                label.raycastTarget = false;
+                label.text = text;
+                return label;
+            }
+
+            Caption(tiers, "无限取用    点击装卸 · 拖动替换 · 至少保留一枚弹芯", -312, 720);
+            Caption(tiers, "B / Esc 返回", 564, 220);
+            var buttons = new Button[ItemFusion.MaxLevel];
+            void Select(int tier)
+            {
+                if (Dragging) return;
+                FinishMotions();
+                session.SelectPracticeTier(tier);
+                for (int j = 0; j < buttons.Length; j++)
+                {
+                    bool selected = tier == j + 1;
+                    buttons[j].image.color = selected ? new Color32(164, 233, 205, 255) : PartVisualLibrary.RoseInk;
+                    buttons[j].GetComponentInChildren<Text>().color = selected ? PartVisualLibrary.PlumInk : PartVisualLibrary.IvoryInk;
+                }
+                Refresh();
+            }
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                int tier = i + 1;
+                float step = 400f / buttons.Length;
+                var rect = S.UI.MenuSettingsPanel.Place(tiers, "取用等级 " + tier, 48 + step * (i + .5f), 0, step - 8, 58);
+                var image = rect.gameObject.AddComponent<Image>();
+                var button = buttons[i] = rect.gameObject.AddComponent<Button>();
+                button.targetGraphic = image;
+                button.onClick.AddListener(() => Select(tier));
+                Caption(rect, tier + " 级", 0, (int)step);
+            }
+            Select(session.Run.Bag[0].Level);
         }
 
         void Awake()
@@ -175,6 +226,12 @@ namespace S.Battle.UI
             bool equipped = from < run.Equipment.Length;
             int start = equipped ? run.Equipment.Length : 0;
             int count = equipped ? run.Bag.Length : run.ActiveSlots;
+            if (session.IsPractice && equipped)
+            {
+                RevealSlot(from);
+                session.MovePart(from, start);
+                return;
+            }
             int free = -1;
             for (int i = 0; i < count; i++)
             {
@@ -224,7 +281,8 @@ namespace S.Battle.UI
         void MovePart(int from, int to, bool animateFlight)
         {
             var item = session.Run.At(from);
-            bool merge = ItemFusion.CanMerge(item, session.Run.At(to));
+            bool merge = (!session.IsPractice || (from < equipment.Length && to < equipment.Length)) &&
+                ItemFusion.CanMerge(item, session.Run.At(to));
             if (!session.MovePart(from, to)) return;
 
             RevealSlot(from);
@@ -249,7 +307,7 @@ namespace S.Battle.UI
             pointerId = e.pointerId;
             dragIcon.sprite = library.IconFor(item.Kind);
             dragIcon.gameObject.SetActive(true);
-            discard.gameObject.SetActive(source.Index >= session.Run.Equipment.Length);
+            discard.gameObject.SetActive(!session.IsPractice && source.Index >= session.Run.Equipment.Length);
             Refresh();
             TrackPartDrag(source, e);
         }

@@ -7,7 +7,7 @@ namespace S.Battle.UI
 {
     internal static class InventorySlotGrid
     {
-        internal static void FitBagSlots(ref Slot[] slots, int capacity)
+        internal static void FitBagSlots(ref Slot[] slots, int capacity, bool practice = false)
         {
             if (slots.Length >= capacity) return;
             var template = slots[0];
@@ -17,6 +17,13 @@ namespace S.Battle.UI
             var size = template.root.rect.size;
             float width = lastColumn.x - topLeft.x + size.x;
             float height = topLeft.y - bottomLeft.y + size.y;
+            if (practice)
+            {
+                // Use the broad centre of the station tray for the complete catalogue.
+                width += 150;
+                height += 32;
+                topLeft += new Vector2(-75, 29);
+            }
             int rows = Mathf.Max(2, Mathf.RoundToInt(Mathf.Sqrt(capacity * height / width)));
             int columns = Mathf.CeilToInt((float)capacity / rows);
             var cell = new Vector2(width / columns, height / rows);
@@ -41,7 +48,10 @@ namespace S.Battle.UI
                     };
                 }
                 slots[i].root.localScale = Vector3.one * scale;
-                slots[i].root.anchoredPosition = origin + new Vector2(i % columns * cell.x, -(i / columns) * cell.y);
+                int row = i / columns;
+                int used = Mathf.Min(columns, capacity - row * columns);
+                float inset = practice ? (columns - used) * .5f : 0f;
+                slots[i].root.anchoredPosition = origin + new Vector2((i % columns + inset) * cell.x, -row * cell.y);
             }
         }
     }

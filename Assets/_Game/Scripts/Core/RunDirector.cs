@@ -13,6 +13,9 @@ namespace S.Core
         public void Apply(in SpawnRuleRow row)
         {
             MapId = row.MapId;
+            EliteTarget = row.BossEliteKills;
+            BossLimit = row.BossMaxCount;
+            RepeatSeconds = row.BossRepeatSeconds;
             startCount = row.StartCount;
             endCount = row.EndCount;
             startCap = row.StartCap;
@@ -27,6 +30,8 @@ namespace S.Core
             farRadius = row.FarRadius;
         }
 
+        [NonSerialized] public int EliteTarget, BossLimit = 1;
+        [NonSerialized] public float RepeatSeconds;
         public int startCount = 2, endCount = 7;
         public int startCap = 14, endCap = 72;
         public float startInterval = 2.4f, endInterval = 1.0f;
@@ -39,6 +44,10 @@ namespace S.Core
     {
         readonly WaveTimeline timeline;
 
+        public int EliteKills => timeline.EliteKills;
+        public float BossRemaining => timeline.BossRemaining;
+        public void RecordElite() => timeline.RecordElite();
+        public void StartNextRound() => timeline.StartNextRound();
         public float Elapsed => timeline.Elapsed;
         public float Pressure => timeline.Pressure;
         public int Cap => timeline.Cap;

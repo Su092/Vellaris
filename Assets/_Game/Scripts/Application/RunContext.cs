@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using S.Battle;
+using S.Core;
+using S.Core.Balance;
+using S.Core.Spawning;
+using S.Core.Progression;
+using S.Infrastructure.Flow;
+using UnityEngine;
+
+namespace S.AppServices
+{
+    // Only a pending transfer survives scene destruction. Never carry Unity objects to another map.
+    internal sealed class RunContext
+    {
+        static RunContext pending;
+        static MapRoute opening;
+        internal static RunContext Unclaimed => pending;
+        public readonly MapRoute Route;
+        public readonly int Index;
+        public readonly RunState State;
+        public readonly Dictionary<Part, ChainItem[]> Racks;
+        public readonly Part Active;
+        public readonly int Kills;
+        public readonly float Elapsed, Hp;
+        public readonly DamageLedger Ledger;
+        public readonly TrialLoadout Trial;
+        public readonly Preparation Setup;
+        public string MapId => Route[Index];
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        internal static void Reset() { pending = null; opening = null; }
+
+        RunContext(MapRoute route, TrialLoadout trial)
+        {
+            Route = route;
+            Trial = trial;
+            Setup = PreparationStore.Load();
+        }
+
+        internal RunContext(RunContext previous, BattleSession game, Dictionary<Part, ChainItem[]> racks,
+            Part active, DamageLedger ledger)
+        {
+            Route = previous.Route;
+            Index = previous.Index + 1;
+            if (Index >= MapRoute.Length) throw new InvalidOperationException("已到达最终关");
+            State = game.Run;
+            Hp = game.Hp;
+            Kills = game.Kills;
+            Elapsed = game.TotalElapsed;
+            Racks = racks;
+            Active = active;
+            Ledger = ledger;
+            Trial = previous.Trial;
+            Setup = previous.Setup;
+        }
+
+        internal static void Begin(bool restart = false)
+        {
+            if (restart) Reset();
+            if (opening == null)
+            {
+                var pool = GameDataCatalog.Current.MapPool;
+                var available = new List<string>();
+                foreach (var id in pool)
+                    if (Application.CanStreamedLevelBeLoaded(SceneFlowService.ArenaName(id))) available.Add(id);
+                int seed = Guid.NewGuid().GetHashCode();
+#if UNITY_EDITOR
+                seed = TestSeed ?? seed;
+                TestSeed = null;
+#endif
+                opening = new MapRoute(available, seed);
+                Debug.Log($"本局地图种子 {opening.Seed}  {opening[0]} → {opening[1]} → {opening[2]} → {opening[3]}");
+            }
+            new RunContext(opening, BattleSession.StartingLoadout).Load();
+        }
+
+        internal void Load()
+        {
+            if (pending != null && pending != this) throw new InvalidOperationException("已有待接收的地图");
+            var before = pending;
+            pending = this;
+            try { SceneFlowService.LoadArena(MapId); }
+            catch { pending = before; throw; }
+        }
+
+        internal static RunContext Receive(string id)
+        {
+            if (pending != null)
+            {
+                if (pending.MapId != id) throw new InvalidOperationException($"目标地图 {pending.MapId} 与场景 {id} 不匹配");
+                return pending;
+            }
+            // Direct scene play in the editor keeps the selected map first.
+            var pool = GameDataCatalog.Current.MapPool;
+            var route = new MapRoute(pool, 0, id);
+            return new RunContext(route, BattleSession.StartingLoadout);
+        }
+
+#if UNITY_EDITOR
+        internal RunContext AsFinalStage() => new RunContext(this);
+        RunContext(RunContext source)
+        {
+            Route = source.Route;
+            Index = MapRoute.Length - 1;
+            Trial = source.Trial;
+            Setup = source.Setup;
+        }
+#endif
+
+#if UNITY_EDITOR
+        internal static int? TestSeed;
+        internal static bool SimulateFailedArrival;
+#endif
+        internal void Accept()
+        {
+#if UNITY_EDITOR
+            if (SimulateFailedArrival && pending == this)
+            {
+                SimulateFailedArrival = false;
+                return;
+            }
+#endif
+            if (pending == this) Reset();
+        }
+    }
+}

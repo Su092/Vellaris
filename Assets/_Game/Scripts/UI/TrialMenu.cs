@@ -15,11 +15,11 @@ namespace S.UI
         readonly Button previous, next;
         readonly Text pageNumber;
         int page;
-        public readonly Button Entry;
+        public readonly Button Entry, RangeEntry;
         public bool IsOpen => overlay.gameObject.activeSelf;
 
         public TrialMenu(Button source, Sprite[] icons, UnityAction open, UnityAction close,
-            System.Action<TrialLoadout> choose)
+            System.Action<TrialLoadout> choose, UnityAction enterRange)
         {
             var parent = source.GetComponentInParent<Canvas>().rootCanvas.transform;
             font = source.GetComponentInChildren<Text>().font;
@@ -30,6 +30,11 @@ namespace S.UI
             corner.anchoredPosition = new Vector2(-40, 32);
             Label(corner, "流派体验", 0, 0, 204, 62, 32, TextAnchor.MiddleCenter);
 
+            RangeEntry = MakeButton(parent, "靶场", 0, 0, 160, 72, enterRange);
+            var range = (RectTransform)RangeEntry.transform;
+            range.anchorMin = range.anchorMax = range.pivot = Vector2.right;
+            range.anchoredPosition = new Vector2(-280, 32);
+            Label(range, "靶场", 0, 0, 152, 62, 32, TextAnchor.MiddleCenter);
             overlay = MenuSettingsPanel.Place(parent, "流派选择", 0, 0, 0, 0);
             MenuSettingsPanel.Fill(overlay);
             overlay.gameObject.AddComponent<Image>().color = new Color32(28, 14, 28, 220);

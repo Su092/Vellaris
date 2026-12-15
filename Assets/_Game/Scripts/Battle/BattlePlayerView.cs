@@ -1,5 +1,6 @@
 using S.Core;
 using S.Player;
+using S.Infrastructure.Flow;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
@@ -25,6 +26,14 @@ namespace S.Battle
         [SerializeField] Vector3 firstPersonWeaponOffset = new Vector3(0f, -.09f, 0f);
         [SerializeField] Vector3 shoulderOffset = new Vector3(.78f, .22f, -3.1f);
         [SerializeField, Min(.05f)] float switchDuration = .36f;
+
+        [SerializeField] ElasticMotionSettings elasticMotion = new ElasticMotionSettings();
+        QingciElasticMotion elasticPose;
+        QingciRoll roll;
+        float readyWeight;
+        bool hitPending;
+        Pose gameplayGrip;
+        internal void NotifyDamage() => hitPending = true;
 
         const float ModelScale = 1.155f;
         const float BodyRevealDistance = .85f;
@@ -56,7 +65,9 @@ namespace S.Battle
 
         internal Vector3 EyePosition => transform.TransformPoint(eyeLocal);
 
-        internal Vector3 MuzzlePosition => weapon.MuzzlePosition;
+        // Keep the original interaction point independent of squash, sway and prop scaling.
+        internal Vector3 MuzzlePosition => gameplayGrip.position +
+            gameplayGrip.rotation * weaponMount.InverseTransformPoint(weapon.MuzzlePosition);
         internal void PlayShot() => weapon.Fire();
         internal void UpdateCharge() => weapon.UpdateCharge(battle.Gun.ChargeActive, Time.deltaTime);
 
@@ -103,7 +114,14 @@ namespace S.Battle
             output.SetSourcePlayable(mixer);
             graph.Play();
             graph.Evaluate(0f);
-            if (weapon) UpdateWeaponMount();
+            if (battle)
+            {
+                elasticPose = new QingciElasticMotion(bodyRoot, rightHand, movement.Terrain, elasticMotion);
+                roll = new QingciRoll(controller, bodyRoot, skin, feetLocal, movement.Terrain);
+                roll.BindAccessories(weapon.gameObject);
+                SampleGameplayGrip();
+                UpdateWeaponMount();
+            }
         }
 
         internal void EquipWeapon(BattleHeldWeapon prefab)
@@ -113,6 +131,7 @@ namespace S.Battle
             weapon.gameObject.SetActive(false);
             Destroy(weapon.gameObject);
             weapon = next;
+            roll.BindAccessories(next.gameObject);
             WeaponPrefab = prefab;
         }
 
@@ -124,12 +143,17 @@ namespace S.Battle
                 skin.enabled = movement.isActiveAndEnabled;
                 if (!skin.enabled) return;
             }
-            if (battle && S.Infrastructure.Flow.BattleInputSnapshot.Sample().SwitchViewDown) thirdPerson = !thirdPerson;
+            var input = BattleInputSnapshot.Sample();
+            if (battle && input.SwitchViewDown) thirdPerson = !thirdPerson;
             float dt = Time.deltaTime;
+            // The first frame after resuming can still have zero scaled time.
+            if (dt <= 0f) return;
 
             var velocity = controller.velocity;
             float speed = new Vector2(velocity.x, velocity.z).magnitude;
             runWeight = Mathf.MoveTowards(runWeight, Mathf.InverseLerp(.08f, 1.8f, speed), dt * 7f);
+            roll?.Restore();
+            elasticPose?.Restore();
             if (battle) UpdateCamera(dt);
             else bodyRoot.localPosition = handsOffset - Vector3.up * (RunHandsDrop * runWeight);
             mixer.SetInputWeight(0, 1f - runWeight);
@@ -138,17 +162,42 @@ namespace S.Battle
             runMotion.SetSpeed(Mathf.Clamp(speed, 0f, PlayerDef.SprintSpeed) / PlayerDef.WalkSpeed);
             graph.Evaluate(dt);
             if (!weapon) return;
+            SampleGameplayGrip();
+            float ready = input.FireHeld && !battle.UIPointer && !battle.Clearing ? 1f : 0f;
+            readyWeight = Mathf.MoveTowards(readyWeight, ready, dt * (ready > readyWeight ? 10f : 4f));
+            elasticPose.Apply(dt, transform.InverseTransformDirection(velocity), controller.isGrounded,
+                hitPending, skin.sharedMesh == fullBody, viewCamera.transform.rotation, readyWeight);
+            hitPending = false;
+            float remaining = elasticMotion.rollEnabled ? movement.SprintRemaining : 0f;
+            roll.Show(remaining, velocity, dt, skin.sharedMesh == fullBody,
+                elasticMotion.rollSoftness, elasticMotion.rollSpin);
+            weaponMount.localScale = Vector3.one * roll.AccessoryScale;
             UpdateWeaponMount();
             weapon.Tick(battle.Gun, dt);
+        }
+
+        void SampleGameplayGrip()
+        {
+            var lens = viewCamera.transform;
+            var grip = rightHand.TransformPoint(rightHandGrip);
+            if (bodyRoot.parent == lens) grip += lens.TransformVector(firstPersonWeaponOffset);
+            gameplayGrip = new Pose(grip, lens.rotation);
         }
 
         void UpdateWeaponMount()
         {
             var lens = viewCamera.transform;
-            Vector3 grip = rightHand.TransformPoint(rightHandGrip);
+            // The close camera uses the original offset. In the full mesh seat
+            // the prop slightly deeper in the rounded palm.
+            bool fullPose = bodyRoot.parent == transform && elasticPose.PosingArms;
+            Quaternion pose = fullPose ? elasticPose.CarryRotation : lens.rotation;
+            Vector3 grip = fullPose
+                ? rightHand.position + bodyRoot.localScale.x *
+                    (rightHand.rotation * (rightHandGrip * elasticMotion.palmDepth) + pose * elasticMotion.palmInset)
+                : rightHand.TransformPoint(rightHandGrip);
             if (bodyRoot.parent == lens)
                 grip += lens.TransformVector(firstPersonWeaponOffset);
-            weaponMount.SetPositionAndRotation(grip, lens.rotation);
+            weaponMount.SetPositionAndRotation(grip, pose);
         }
 
         void UpdateCamera(float dt)
@@ -216,6 +265,7 @@ namespace S.Battle
 
         void OnDestroy()
         {
+            roll?.Dispose();
             if (graph.IsValid()) graph.Destroy();
         }
     }

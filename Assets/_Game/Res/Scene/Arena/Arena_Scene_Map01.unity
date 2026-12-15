@@ -648,6 +648,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f7b166cc27504370b89a021d3d278d96, type: 3}
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::S.Battle.BattleSession
+  mapId: Map01
   waves:
     startCount: 2
     endCount: 7
@@ -663,6 +664,7 @@ MonoBehaviour:
     farRadius: 21
   pickupRadius: 1.65
   worldRewards:
+    portalPrefab: {fileID: 2809393473118092009, guid: db0e572a193ed554f9cc34f79939ee10, type: 3}
     stationPrefab: {fileID: 7459924130398809410, guid: 453b3f6dc6eab0d4184054b0a431e114, type: 3}
     shopPrefab: {fileID: 2789543891017757396, guid: 0fdc772169ec2014ca33c6c9f59f94ae, type: 3}
     chestPrefab: {fileID: 6465963723426641266, guid: 4640c3c4f3c48c34fa13efc69620ed8c, type: 3}

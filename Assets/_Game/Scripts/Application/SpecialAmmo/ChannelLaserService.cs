@@ -16,7 +16,7 @@ namespace S.AppServices.SpecialAmmoServices
         GunRuntime channel;
         int channelVersion;
 
-        bool Finished => game.Screen == ScreenState.Defeat || game.Screen == ScreenState.Victory;
+        bool Finished => game.Safe || game.Screen == ScreenState.Defeat || game.Screen == ScreenState.Victory;
 
         public ChannelLaserService(BattleSession game, MonoBehaviour coroutineHost)
         {

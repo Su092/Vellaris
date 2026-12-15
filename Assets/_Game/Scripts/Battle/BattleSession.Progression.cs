@@ -1,0 +1,153 @@
+using System;
+using System.Collections.Generic;
+using S.AppServices;
+using S.Core;
+using S.Core.Spawning;
+using UnityEngine;
+
+namespace S.Battle
+{
+    public sealed partial class BattleSession
+    {
+        RunContext context;
+        internal string MapId => mapId;
+        internal int Stage => (context?.Index ?? 0) + 1;
+#if UNITY_EDITOR
+        internal void TestFinalStage() => context = context.AsFinalStage();
+#endif
+        public float TotalElapsed => (context?.Elapsed ?? 0f) + Director.Elapsed;
+
+        enum MapPhase { Fighting, Clearing, Reward, Ready, Loading, Won }
+        MapPhase phase;
+        int defeatedBosses;
+        bool cleaned, bossRetired;
+        internal bool Safe => phase != MapPhase.Fighting;
+        internal bool Clearing => phase == MapPhase.Clearing;
+        internal bool FinalStage => Stage == MapRoute.Length;
+        internal bool CanExit => Playing && !FinalStage && defeatedBosses > 0 &&
+            !pendingBoss && !Boss && (phase == MapPhase.Ready || phase == MapPhase.Fighting) &&
+            Offers == null && Run.Pending == 0 && !worldRewards.Opening;
+        internal Transform ExitPortal => worldRewards.Exit;
+#if UNITY_EDITOR
+        internal void InteractNearby() => worldRewards.Tick(0f, true);
+#endif
+        internal string ExitError { get; private set; }
+        internal int Round => defeatedBosses;
+        internal bool ReplacingParts { get; private set; }
+
+        void BossDefeated()
+        {
+            if (!Playing || Safe) return;
+            defeatedBosses++;
+            Run.GrantFusion();
+            pendingRegular = pendingElites = 0;
+            pendingBoss = false;
+            if (FinalStage)
+            {
+                phase = MapPhase.Won;
+                Show(ScreenState.Victory);
+                return;
+            }
+            phase = MapPhase.Clearing;
+            cleaned = bossRetired = false;
+        }
+
+        // Wait until the hit callback has unwound before returning projectiles to their pools.
+        void AdvanceClear()
+        {
+            if (!cleaned)
+            {
+                cleaned = true;
+                Scheduler.Clear();
+                Gun.CancelCharge();
+                StopBeam();
+                specialAmmo.CancelChannel();
+                enemyRegistry.ClearSurvivors();
+                foreach (var shot in FindObjectsByType<BattleProjectile>()) shot.Retire();
+                foreach (var shot in FindObjectsByType<InstrumentProjectile>()) InstrumentShots.Release(shot);
+                foreach (var shot in FindObjectsByType<WaterGrenade>()) Grenades.Release(shot);
+            }
+            if (!bossRetired) return;
+            phase = MapPhase.Reward;
+            BeginReward(RewardSource.MapBoss);
+        }
+
+        internal bool TryFuseParts(int primary, int donor)
+        {
+            if (Screen != ScreenState.Bag || !Run.TryFuse(primary, donor)) return false;
+            Gun.Refresh();
+            return true;
+        }
+
+        internal void CancelPartReplacement() => ReplacingParts = false;
+        internal void ArrangeBossBag()
+        {
+            if (Screen != ScreenState.Upgrade || Reward != RewardSource.MapBoss) return;
+            ReplacingParts = false;
+            Show(ScreenState.Bag);
+        }
+
+        internal void ConfirmBoss(BagReplacement[] slots)
+        {
+            if (phase != MapPhase.Reward || Screen != ScreenState.Upgrade ||
+                Reward != RewardSource.MapBoss || ChestPicks != 2) return;
+            if (Run.FreeBagSlots < 2 && !ReplacingParts)
+            {
+                ReplacingParts = true;
+                return;
+            }
+            if (!rewards.CommitBoss(slots)) return;
+            ReplacingParts = false;
+            FinishReward();
+        }
+
+        void UnlockExit()
+        {
+            if (phase != MapPhase.Reward || Offers != null || worldRewards.Opening) return;
+            worldRewards.OpenExit();
+            if (defeatedBosses < waves.BossLimit)
+            {
+                Director.StartNextRound();
+                phase = MapPhase.Fighting;
+            }
+            else phase = MapPhase.Ready;
+        }
+
+        internal bool Travel()
+        {
+            if (!CanExit) return false;
+            phase = MapPhase.Loading;
+            var racks = new Dictionary<Part, ChainItem[]>();
+            foreach (var entry in weaponConfigs) racks.Add(entry.Key, entry.Value.rack);
+            try
+            {
+                new RunContext(context, this, racks, playerView.Round.CorePart, damageLedger).Load();
+                Show(ScreenState.Loading);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                phase = defeatedBosses < waves.BossLimit ? MapPhase.Fighting : MapPhase.Ready;
+                ExitError = ex.Message;
+                Debug.LogWarning(ExitError);
+                return false;
+            }
+        }
+
+        void RestoreRun()
+        {
+            Hp = context.Hp;
+            damageLedger = context.Ledger;
+            Kills = context.Kills;
+            var choices = hudPrefab.GetComponent<BattleMenus>().WeaponChoices;
+            foreach (var pair in context.Racks)
+                weaponConfigs.Add(pair.Key, (pair.Value, new GunRuntime(pair.Value, pair.Key)));
+            var weapon = Array.Find(choices, w => w.Round.CorePart == context.Active);
+            if (!weapon) throw new InvalidOperationException("缺少已装备武器 " + context.Active);
+            if (weapon != playerView.WeaponPrefab) playerView.EquipWeapon(weapon);
+            var equipped = weaponConfigs[context.Active];
+            Run.EquipRack(equipped.rack, context.Active);
+            Gun = equipped.gun;
+        }
+    }
+}

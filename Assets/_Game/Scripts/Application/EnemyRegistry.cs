@@ -23,6 +23,8 @@ namespace S.AppServices
         readonly Dictionary<EnemySpec, Stack<BattleEnemy>> idleModels = new Dictionary<EnemySpec, Stack<BattleEnemy>>();
         readonly HashSet<BattleEnemy> nightEnemies = new HashSet<BattleEnemy>();
         readonly Collider[] spawnContacts = new Collider[16];
+        readonly Dictionary<BattleEnemy, EnemySpec> living = new();
+        int bossFailures;
         EnemySpec bossSpec;
         int idleCount;
 
@@ -51,7 +53,26 @@ namespace S.AppServices
             }
         }
 
-        public bool TrySpawnBoss() => bossSpec != null && TrySpawn(bossSpec, true);
+        public bool TrySpawnBoss()
+        {
+            if (Boss || bossSpec == null) return false;
+            if (TrySpawn(bossSpec, true)) { bossFailures = 0; return true; }
+            if (++bossFailures < 12) return false;
+            bossFailures = 0;
+            for (int i = 0; i < 16; i++)
+            {
+                var p = area.Centre + new Vector2(Mathf.Cos(i * .392699f), Mathf.Sin(i * .392699f)) * area.Radius * .5f;
+                var ray = new Ray(new Vector3(p.x, session.ground.bounds.max.y + 2, p.y), Vector3.down);
+                if ((p - new Vector2(session.transform.position.x, session.transform.position.z)).magnitude < 20 ||
+                    !session.ground.Raycast(ray, out var hit, 120) || SpawnBlocked(bossSpec, true, hit.point)) continue;
+                var actor = SpawnAt(bossSpec, true, hit.point);
+                nightEnemies.Add(actor);
+                if (palette) palette.SetNight(true);
+                return true;
+            }
+            Debug.LogWarning("首领备用落点被占用，继续尝试");
+            return false;
+        }
         public bool TrySpawnRandomElite() => elitePool.Count > 0 && TrySpawn(Pick(elitePool), false);
         public bool TrySpawnRandomNormal() => normalPool.Count > 0 && TrySpawn(Pick(normalPool), false);
 
@@ -126,6 +147,7 @@ namespace S.AppServices
             actor.transform.SetPositionAndRotation(point + Vector3.up * .05f, Quaternion.identity);
             actor.gameObject.SetActive(true);
             actor.Init(session, spec, asBoss);
+            living[actor] = spec;
             session.Hud.AddMarker(actor.transform, BattleHudView.Marker.Enemy);
             if (asBoss) Boss = actor;
             else if (!spec.elite) RegularAlive++;
@@ -138,6 +160,8 @@ namespace S.AppServices
             using var trace = new BattleFrameTrace.Span(FrameTask.Retire);
             BattleFrameSimulation.Retired(actor);
 #endif
+            living.Remove(actor);
+            if (Boss == actor) Boss = null;
             session.Hud.RemoveMarker(actor.transform);
             if (idleCount >= MaxIdleModels || !idleModels.TryGetValue(spec, out var pool))
             {
@@ -149,12 +173,41 @@ namespace S.AppServices
             idleCount++;
         }
 
-        public void NotifyDied(BattleEnemy actor, EnemySpec spec)
+        public bool NotifyDied(BattleEnemy actor, EnemySpec spec)
         {
+            if (!living.Remove(actor)) return false;
+            int focusHits = actor.TakeFocusHits();
+            if (focusHits > 0) TransferFocusHits(actor.Aim, focusHits);
             session.Hud.RemoveMarker(actor.transform);
             if (!actor.IsBoss && !spec.elite) RegularAlive--;
             if (nightEnemies.Remove(actor) && palette && (actor.IsBoss || nightEnemies.Count == 0))
                 palette.SetNight(false, duringVictory: actor.IsBoss);
+            return true;
+        }
+
+        void TransferFocusHits(Vector3 origin, int hits)
+        {
+            BattleEnemy nearest = null;
+            float best = float.PositiveInfinity;
+            foreach (var enemy in living.Keys)
+            {
+                if (!enemy || !enemy.isActiveAndEnabled || enemy.Hp <= 0f) continue;
+                float distanceSq = (enemy.Aim - origin).sqrMagnitude;
+                if (distanceSq >= best) continue;
+                nearest = enemy;
+                best = distanceSq;
+            }
+            if (nearest) nearest.InheritFocusHits(hits);
+        }
+
+        public void ClearSurvivors()
+        {
+            var survivors = new List<KeyValuePair<BattleEnemy, EnemySpec>>(living);
+            foreach (var entry in survivors)
+                if (entry.Key) Retire(entry.Key, entry.Value);
+            living.Clear();
+            nightEnemies.Clear();
+            RegularAlive = 0;
         }
 
         public void Dispose()

@@ -4,6 +4,7 @@ using S.AppServices;
 using S.Battle.UI;
 using S.Core;
 using S.Core.Balance;
+using S.Core.Progression;
 using S.Infrastructure.Content;
 using S.Infrastructure.Flow;
 using S.Infrastructure.PhysicsQuery;
@@ -39,11 +40,13 @@ namespace S.Battle
     }
 
     [DefaultExecutionOrder(-100)]
-    public sealed class BattleSession : MonoBehaviour
+    public sealed partial class BattleSession : MonoBehaviour
     {
         const float HomingCosThreshold = 0.95371695f; // cos(17.5 deg)
 
         [SerializeField] bool practiceRange;
+        [SerializeField] Material practicePigment;
+        internal PracticeRange Range { get; private set; }
         [SerializeField] string mapId = SpawnRules.DefaultMapId;
         internal bool IsPractice => practiceRange;
         internal IGameDataCatalog Catalog { get; private set; }
@@ -66,7 +69,7 @@ namespace S.Battle
         public const int MapMask = 1 << 0;
 
         readonly BattleStateMachine stateMachine = new BattleStateMachine();
-        readonly DamageLedger damageLedger = new DamageLedger();
+        DamageLedger damageLedger = new DamageLedger();
         readonly Dictionary<Part, (ChainItem[] rack, GunRuntime gun)> weaponConfigs = new();
         EnemyRegistry enemyRegistry;
         BattleMenus menus;
@@ -144,6 +147,17 @@ namespace S.Battle
 
         void Awake()
         {
+            try { InitializeSession(); }
+            catch (Exception ex) when (RunContext.Unclaimed != null)
+            {
+                enabled = false;
+                if (Hud) Hud.gameObject.SetActive(false);
+                Debug.LogError("地图初始化失败 " + ex);
+            }
+        }
+
+        void InitializeSession()
+        {
             BindRules(GameDataCatalog.Current);
             gameObject.layer = PlayerLayer;
             playerView = GetComponent<BattlePlayerView>();
@@ -161,20 +175,35 @@ namespace S.Battle
                 (s, center, phase, idx, total) => Combat.EmitGravityRainStep(s, center, phase, idx, total));
             Combat = new CombatResolver(this, ObjectFactory, Scheduler);
 
-            var preset = practiceRange ? null : StartingLoadout;
+            if (!practiceRange) context = RunContext.Receive(mapId);
+            else if (RunContext.Unclaimed != null) throw new InvalidOperationException("练习场不能接收战斗关卡");
+            var preset = context?.Trial;
             Director = new RunDirector(waves, trial: preset != null);
             if (practiceRange)
             {
-                Run = new RunState(Environment.TickCount, Parts.Count + 2);
-                foreach (var part in Parts.Available) Run.StoreReward(part);
+                Run = new RunState(Environment.TickCount, Parts.Count);
+                Run.SetPracticeTier(1);
             }
             else
             {
-                Run = new RunState(Environment.TickCount, startingLevel: preset != null ? RunState.MaxLevel : 1);
+                Run = context.State ?? new RunState(Environment.TickCount, startingLevel: preset != null ? RunState.MaxLevel : 1, setup: context.Setup);
             }
 
             rewards = new RewardFlow(Run, GunFits, Catalog.Economy.ChestMaxQuota);
             ContentCatalog.EnsureLoaded();
+            if (context?.State != null) RestoreRun();
+            else
+            {
+                InitializeLoadout(preset);
+            }
+
+            InitializeWorld();
+            context?.Accept();
+            if (!practiceRange && RunContext.Unclaimed == null) BeginMapBonuses();
+        }
+
+        void InitializeLoadout(TrialLoadout preset)
+        {
             if (preset != null)
             {
                 var choices = hudPrefab.GetComponent<BattleMenus>().WeaponChoices;
@@ -186,7 +215,10 @@ namespace S.Battle
             Run.UseSlots(GunStats.For(frame).Slots);
             Gun = new GunRuntime(Run.Equipment, frame);
             weaponConfigs.Add(frame, (Run.Equipment, Gun));
+        }
 
+        void InitializeWorld()
+        {
             AmmoArt = gameObject.AddComponent<SpecialAmmoPresentation>();
             AmmoArt.Bind(this);
             var effects = new GameObject("配件战斗表现");
@@ -216,13 +248,8 @@ namespace S.Battle
         void Start()
         {
             if (!practiceRange) return;
-            var centre = transform.position + transform.forward * 8f;
-            for (int i = -1; i <= 1; i++)
-            {
-                var point = GroundBelow(centre + transform.right * (i * 2.5f));
-                var target = SpawnAt(roster[0], false, point);
-                target.PracticeTarget = true;
-            }
+            Range = new PracticeRange(this, practicePigment);
+            Hud.BindRange(Range);
         }
 
         void Update()
@@ -238,6 +265,8 @@ namespace S.Battle
             if (input.EscapeDown)
             {
                 if (Playing) Show(ScreenState.Pause);
+                else if (Screen == ScreenState.Contract) SelectContract(-1);
+                else if (ReplacingParts) CancelPartReplacement();
                 else if (ReplacingGun) CancelReplacement();
                 else if (Screen == ScreenState.Pause) menus.PauseEscape();
                 else if (Screen == ScreenState.Shop) Resume();
@@ -246,8 +275,9 @@ namespace S.Battle
             }
             if (!Playing) return;
 
-            int maxGuns = Catalog.Economy.GunLimit;
-            if (!practiceRange && weaponConfigs.Count == maxGuns && input.QuickSwapWeaponDown)
+            if (practiceRange && input.ResetStatsDown) Range.Reset();
+            if (practiceRange && input.QuickSwapWeaponDown) CyclePracticeWeapon();
+            else if (!practiceRange && weaponConfigs.Count == Catalog.Economy.GunLimit && input.QuickSwapWeaponDown)
             {
                 var next = Array.Find(menus.WeaponChoices, w => CanSelectWeapon(w) && w.Round.CorePart != playerView.Round.CorePart);
                 if (next) EquipConfigured(next);
@@ -256,6 +286,7 @@ namespace S.Battle
                 BattleStateMachine.SetPointer(UIPointer);
 
             float dt = Time.deltaTime;
+            if (Clearing) { AdvanceClear(); return; }
             if (!practiceRange) worldRewards.Tick(dt, input.InteractDown);
             if (!Playing) return;
 
@@ -263,10 +294,12 @@ namespace S.Battle
             Gun.Tick(dt);
             if (input.ReloadDown) Gun.StartReload();
 
-            if (practiceRange) return;
+            if (practiceRange || Safe) return;
+            if (Contract?.Tick(dt) == true) CompleteContract();
             Director.Tick(dt, enemyRegistry.RegularAlive + pendingRegular, out int wave, out int elites, out bool boss);
             pendingElites += elites;
             pendingBoss |= boss;
+            if (pendingBoss) pendingElites = 0;
             pendingRegular += wave;
             if (pendingBoss && enemyRegistry.TrySpawnBoss()) { pendingBoss = false; return; }
             if (pendingElites > 0 && enemyRegistry.TrySpawnRandomElite()) { pendingElites--; return; }
@@ -279,7 +312,7 @@ namespace S.Battle
 
         void LateUpdate()
         {
-            if (!Playing || UIPointer)
+            if (!Playing || UIPointer || Clearing)
             {
                 Gun.CancelCharge();
                 playerView.UpdateCharge();
@@ -448,7 +481,11 @@ namespace S.Battle
 
         internal bool TrySpawn(EnemySpec spec, bool asBoss = false) => enemyRegistry.TrySpawn(spec, asBoss);
         internal BattleEnemy SpawnAt(EnemySpec spec, bool asBoss, Vector3 point) => enemyRegistry.SpawnAt(spec, asBoss, point);
-        internal void Retire(BattleEnemy actor, EnemySpec spec) => enemyRegistry.Retire(actor, spec);
+        internal void Retire(BattleEnemy actor, EnemySpec spec)
+        {
+            if (actor == Boss && Clearing) bossRetired = true;
+            enemyRegistry.Retire(actor, spec);
+        }
 
         public Vector2 ClampToMap(Vector2 point, float inset) => area.ClampPosition(point, inset);
 
@@ -457,16 +494,27 @@ namespace S.Battle
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             if (BattleFrameTrace.Mode == "crowd" || BattleFrameTrace.Mode == "crowdMiss") return;
 #endif
-            if (!Playing || grace > 0f || damage <= 0f) return;
+            if (!Playing || Safe || grace > 0f || damage <= 0f) return;
+            if (bellReady)
+            {
+                bellReady = false;
+                grace = PlayerDef.HitGrace;
+                Hud.NotifyProgress("守夜铃  ·  已抵挡伤害");
+                return;
+            }
+            if (Restricted(ContractKind.Fragile)) damage *= 1.5f;
             Hp = Mathf.Max(0f, Hp - damage);
+            playerView.NotifyDamage();
             Hud.AnimateHealth(Hp, PlayerDef.MaxHp);
-            grace = PlayerDef.HitGrace;
+            grace = PlayerDef.HitGrace * (Restricted(ContractKind.Pursuit) ? .5f : 1f);
             if (Hp <= 0f) Show(ScreenState.Defeat);
         }
 
         public void EnemyDied(BattleEnemy actor, EnemySpec spec, bool killedByPlayer)
         {
-            enemyRegistry.NotifyDied(actor, spec);
+            if (!enemyRegistry.NotifyDied(actor, spec)) return;
+            if (actor.IsBoss && (!Playing || Safe || actor != Boss)) return;
+            if (spec.elite && !actor.IsBoss && killedByPlayer) Director.RecordElite();
             if (killedByPlayer)
             {
                 Kills++;
@@ -475,10 +523,11 @@ namespace S.Battle
                 int reward = actor.IsBoss ? eco.BossWater
                     : spec.elite ? eco.EliteWater
                     : Random.Range(0, 100) < lowThresh ? eco.NormalWaterLow : eco.NormalWaterHigh;
-                Run.AwardWater(reward);
+                if (!Restricted(ContractKind.Tithe)) Run.AwardWater(reward);
+                if (!practiceRange) OnProgressKill(spec.elite, actor.IsBoss);
             }
             if (spec.elite && !actor.IsBoss && killedByPlayer) worldRewards.DropChest(GroundBelow(actor.transform.position));
-            if (actor.IsBoss && Playing) Show(ScreenState.Victory);
+            if (actor.IsBoss) BossDefeated();
         }
 
         internal Vector3 GroundBelow(Vector3 at) => PhysicsQueryService.ProjectToGround(ground, at);
@@ -508,9 +557,11 @@ namespace S.Battle
             BattlePickup.Drop(this, at + Vector3.up * .24f, amount);
         }
 
-        internal void CollectHeart()
+        internal void CollectHeart() => Heal(Catalog.Economy.HeartHealRatio);
+
+        void Heal(float ratio)
         {
-            float ratio = Catalog.Economy.HeartHealRatio;
+            if (!CanHeal) return;
             float healed = Mathf.Min(PlayerDef.MaxHp, Hp + PlayerDef.MaxHp * ratio);
             if (healed == Hp) return;
             Hp = healed;
@@ -522,6 +573,7 @@ namespace S.Battle
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new BattleFrameTrace.Span(FrameTask.Collect);
 #endif
+            if (Carries(MagicItem.Prism)) amount += amount / 4;
             Run.AddXp(amount);
             if (Run.Pending > 0 && Playing) NextReward();
         }
@@ -530,7 +582,7 @@ namespace S.Battle
 
         internal void OpenChestReward(int xp, Part[] preferred)
         {
-            Run.AwardWater(Catalog.Economy.ChestOpenWater);
+            Run.AwardWater(Catalog.Economy.ChestOpenWater + (Carries(MagicItem.Purse) ? 20 : 0));
             Run.AddXp(xp);
             BeginReward(RewardSource.EliteChest, preferred);
         }
@@ -619,7 +671,25 @@ namespace S.Battle
 
         internal void SelectStationWeapon(BattleHeldWeapon prefab)
         {
-            if (Screen != ScreenState.Bag || !CanSelectWeapon(prefab) || playerView.WeaponPrefab == prefab) return;
+            if (Screen == ScreenState.Bag && CanSelectWeapon(prefab) && playerView.WeaponPrefab != prefab)
+                EquipAvailable(prefab);
+        }
+
+        internal void SelectPracticeTier(int tier)
+        {
+            if (practiceRange && Screen == ScreenState.Bag) Run.SetPracticeTier(tier);
+        }
+
+        internal void CyclePracticeWeapon()
+        {
+            if (!practiceRange || !Playing) return;
+            var choices = menus.WeaponChoices;
+            int index = Array.IndexOf(choices, playerView.WeaponPrefab);
+            EquipAvailable(choices[(index + 1) % choices.Length]);
+        }
+
+        void EquipAvailable(BattleHeldWeapon prefab)
+        {
             var frame = prefab.Round.CorePart;
             if (!weaponConfigs.TryGetValue(frame, out var config))
             {
@@ -636,6 +706,7 @@ namespace S.Battle
             var frame = prefab.Round.CorePart;
             var config = weaponConfigs[frame];
             Gun.CancelCharge();
+            if (practiceRange) specialAmmo.CancelChannel();
             playerView.EquipWeapon(prefab);
             Run.EquipRack(config.rack, frame);
             Gun = config.gun;
@@ -662,6 +733,11 @@ namespace S.Battle
 
         internal void ConfirmChest()
         {
+            if (Screen == ScreenState.Upgrade && Reward == RewardSource.MapBoss)
+            {
+                ConfirmBoss(Array.Empty<BagReplacement>());
+                return;
+            }
             if (Screen != ScreenState.Upgrade || Reward != RewardSource.EliteChest || ReplacingGun
                 || ChestPicks != ChestQuota || SelectedParts > Run.FreeBagSlots) return;
             if (ChestSelected[Offers.Length])
@@ -674,7 +750,7 @@ namespace S.Battle
                     return;
                 }
                 var rack = new ChainItem[Run.Equipment.Length];
-                rack[0] = new ChainItem(ChestGun.Round.CorePart);
+                rack[0] = new ChainItem(Run.StartingBullet(ChestGun.Round.CorePart));
                 ReceiveGun(rack);
             }
             CommitChestParts();
@@ -688,14 +764,18 @@ namespace S.Battle
 
         public void Choose(int index)
         {
-            if (Screen == ScreenState.Upgrade && !ReplacingGun && rewards.Choose(index)) FinishReward();
+            if (Screen == ScreenState.Upgrade && !ReplacingGun && !ReplacingParts && rewards.Choose(index)) FinishReward();
         }
 
         void FinishReward()
         {
             ChestGun = null;
             if (rewards.Finish()) NextReward();
-            else Show(ScreenState.Playing);
+            else
+            {
+                Show(ScreenState.Playing);
+                UnlockExit();
+            }
         }
 
         internal InstrumentPattern EquippedPattern => playerView.Round.pattern;
@@ -716,7 +796,8 @@ namespace S.Battle
 
         public void Resume()
         {
-            if (Screen == ScreenState.Bag && !practiceRange) worldRewards.ReleaseStationWave();
+            if (Screen == ScreenState.Contract) return;
+            if (Screen == ScreenState.Bag && !practiceRange && Offers == null) worldRewards.ReleaseStationWave();
             Show(Offers != null ? ScreenState.Upgrade : ScreenState.Playing);
         }
 
@@ -725,7 +806,8 @@ namespace S.Battle
         public void Restart()
         {
             Time.timeScale = 1f;
-            SceneFlowService.Reload(gameObject.scene);
+            if (practiceRange) SceneFlowService.Reload(gameObject.scene);
+            else RunContext.Begin(restart: true);
         }
 
         void OnDestroy()

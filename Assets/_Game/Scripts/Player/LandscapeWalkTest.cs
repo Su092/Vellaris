@@ -1,6 +1,7 @@
 using S.Core;
 using S.Battle;
 using S.World;
+using S.Infrastructure.Flow;
 using UnityEngine;
 
 namespace S.Player
@@ -20,6 +21,8 @@ namespace S.Player
         BattleSession battle;
         float sprintLeft, sprintCooldown;
 
+        internal MeshCollider Terrain => terrain;
+        internal float SprintRemaining { get; private set; }
         internal float LookPitch => pitch;
 
         public void BindBattle(BattleSession session) => battle = session;
@@ -31,7 +34,7 @@ namespace S.Player
             pitch = Mathf.DeltaAngle(0f, eyes.localEulerAngles.x);
         }
 
-        void Start() => SetCursor(true);
+        void Start() => SetCursor(!battle || battle.Playing);
         void OnDisable() => SetCursor(false);
 
         internal static void SetCursor(bool captured)
@@ -49,13 +52,14 @@ namespace S.Player
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             if (BattleFrameSimulation.Auto)
             {
-                Walk(BattleFrameSimulation.Movement, Time.deltaTime);
+                Walk(BattleFrameSimulation.Movement, Time.deltaTime, false, false);
                 return;
             }
 #endif
 
+            var frame = BattleInputSnapshot.Sample();
             if (!battle && Input.GetKeyDown(KeyCode.Escape)) SetCursor(false);
-            else if (S.Infrastructure.Flow.BattleInputSnapshot.Sample().FirePressed && (!battle || !battle.UIPointer)) SetCursor(true);
+            else if (frame.FirePressed && (!battle || !battle.UIPointer)) SetCursor(true);
 
             var movement = Vector2.zero;
             if (Cursor.lockState == CursorLockMode.Locked)
@@ -66,24 +70,30 @@ namespace S.Player
                 if (!battle) eyes.localRotation = Quaternion.Euler(pitch, 0f, 0f);
                 movement = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
             }
-            Walk(movement, Time.deltaTime);
+            bool captured = Cursor.lockState == CursorLockMode.Locked && (!battle || !battle.UIPointer);
+            Walk(movement, Time.deltaTime, captured && frame.SprintDown, captured && frame.JumpDown);
         }
 
-        void Walk(Vector2 input, float dt)
+        void Walk(Vector2 input, float dt, bool sprintDown, bool jumpDown)
         {
+            if (dt <= 0f) return;
             input = Vector2.ClampMagnitude(input, 1f);
             float speed = PlayerDef.WalkSpeed;
             if (battle)
             {
-                sprintLeft -= dt;
-                sprintCooldown -= dt;
-                if (sprintCooldown <= 0 && input.sqrMagnitude > 0 && Input.GetKeyDown(KeyCode.LeftShift))
+                if (sprintCooldown <= .00001f && input.sqrMagnitude > 0 && sprintDown)
                 {
                     sprintLeft = PlayerDef.SprintTime;
                     sprintCooldown = PlayerDef.SprintCooldown;
                 }
-                if (sprintLeft > 0) speed = PlayerDef.SprintSpeed;
-                if (capsule.isGrounded && Input.GetKeyDown(KeyCode.Space))
+                SprintRemaining = sprintLeft;
+                // Only accelerate for the fraction of this frame still inside the sprint.
+                if (sprintLeft > 0f)
+                    speed = Mathf.Lerp(speed, PlayerDef.SprintSpeed, sprintLeft / dt);
+                sprintLeft = Mathf.Max(0f, sprintLeft - dt);
+                if (sprintLeft < .00001f) sprintLeft = 0f;
+                sprintCooldown = Mathf.Max(0f, sprintCooldown - dt);
+                if (capsule.isGrounded && jumpDown)
                     verticalSpeed = Mathf.Sqrt(2 * rules.Gravity * PlayerDef.JumpHeight);
             }
             var delta = (transform.right * input.x + transform.forward * input.y) * (speed * dt);

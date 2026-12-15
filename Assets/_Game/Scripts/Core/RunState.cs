@@ -5,6 +5,21 @@ using S.Core.Progression;
 
 namespace S.Core
 {
+    public readonly struct BagReplacement
+    {
+        public readonly int Index;
+        readonly ChainItem item;
+        readonly int level;
+        public BagReplacement(int index, ChainItem expected)
+        {
+            Index = index;
+            item = expected;
+            level = expected?.Level ?? 0;
+        }
+        internal bool Matches(ChainItem[] bag) => (uint)Index < bag.Length &&
+            item != null && bag[Index] == item && item.Level == level;
+    }
+
     public sealed class RunState
     {
         readonly InventoryGrid inventory;
@@ -23,17 +38,31 @@ namespace S.Core
         public int Slots => inventory.TotalSlots;
         public int FreeBagSlots => inventory.FreeBagSlots;
 
-        public RunState(int seed, int bagCapacity = -1, int startingLevel = 1)
+        public RunState(int seed, int bagCapacity = -1, int startingLevel = 1, Preparation setup = null)
         {
             int cap = bagCapacity < 0 ? GameDataCatalog.Current.Economy.BagCapacity : bagCapacity;
-            inventory = new InventoryGrid(cap, Part.DewCore);
+            roller = new RewardRoller(seed, setup);
+            inventory = new InventoryGrid(cap, StartingBullet(Part.DewCore));
             experience = new ExperienceTracker(startingLevel);
-            roller = new RewardRoller(seed);
         }
 
+        public bool Allows(Part kind) => roller.Allows(kind);
+        public Part StartingBullet(Part preferred) => roller.StartingBullet(preferred);
+
         internal void EquipRack(ChainItem[] rack, Part frame) => inventory.EquipRack(rack, frame);
+        internal void SetPracticeTier(int level) => inventory.SetPracticeTier(level);
         public void UseSlots(int count) => inventory.UseSlots(count);
         public ChainItem At(int i) => inventory.At(i);
+        public int FusionCharges { get; private set; }
+        internal void GrantFusion() => FusionCharges++;
+
+        public bool TryFuse(int primary, int donor)
+        {
+            if (FusionCharges <= 0 || !inventory.TryFuse(primary, donor)) return false;
+            FusionCharges--;
+            return true;
+        }
+
         public bool Move(int from, int to) => inventory.Move(from, to);
         public bool Discard(int slotIndex) => inventory.Discard(slotIndex);
 
@@ -65,9 +94,13 @@ namespace S.Core
 
         public bool StoreReward(Part choice)
         {
-            if (!RewardRoller.IsEligibleReward(choice)) return false;
+            if (!Allows(choice)) return false;
             return inventory.StoreInFirstFreeBagSlot(choice);
         }
+
+        public bool StoreBossPair(Part a, Part b, BagReplacement[] replace) =>
+            a != b && Allows(a) && Allows(b) &&
+            inventory.StorePair(a, b, replace);
 
         public void SkipReward() => experience.ConsumePending();
 

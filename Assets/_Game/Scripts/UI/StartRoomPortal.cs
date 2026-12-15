@@ -12,6 +12,8 @@ namespace S.UI
         Vector3[] restPositions;
         Quaternion[] restRotations;
         bool loading;
+        string loadError;
+        public string LoadError => loadError;
 
         void Awake()
         {
@@ -51,13 +53,15 @@ namespace S.UI
             loading = true;
             try
             {
-                SceneFlowService.Load(SceneId.ArenaMap01);
+                S.AppServices.RunContext.Begin();
                 return true;
             }
-            catch
+            catch (System.Exception ex)
             {
                 loading = false;
-                throw;
+                loadError = ex.Message;
+                Debug.LogError(loadError);
+                return false;
             }
         }
     }

@@ -28,7 +28,7 @@ namespace S.Battle.UI
             var heading = summary.Find("Heading").GetComponent<Text>();
             heading.text = won ? "成功" : "失败";
             SetText(summary, "Level badge/Level", $"Lv. {game.Run.Level}");
-            int seconds = Mathf.FloorToInt(game.Director.Elapsed);
+            int seconds = Mathf.FloorToInt(game.TotalElapsed);
             SetText(summary, "Time/Value", $"{seconds / 60:00}:{seconds % 60:00}");
             SetText(summary, "Kills/Value", game.Kills.ToString());
 

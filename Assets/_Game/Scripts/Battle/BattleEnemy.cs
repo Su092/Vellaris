@@ -15,6 +15,7 @@ namespace S.Battle
         const float HitInterval = .2f;
         const float HitFlashDuration = .16f;
         const float LootDropPhase = .8f;
+        const int FocusBurstHits = 8;
         static readonly int HitFlashId = Shader.PropertyToID("_HitFlash");
         static readonly int StatusInk = Shader.PropertyToID("_StatusInk");
 
@@ -48,7 +49,36 @@ namespace S.Battle
         Vector4 statusInk;
         int focusHits;
 
-        internal bool PracticeTarget { get; set; }
+        Scarecrow scarecrow;
+        internal PracticeDamage Meter { get; private set; }
+        internal bool PracticeTarget => Meter != null;
+        internal int PracticeBreaks { get; private set; }
+        float remaining;
+
+        internal void InitPractice(BattleSession owner, Material pigment)
+        {
+            session = owner;
+            gameObject.layer = BattleSession.EnemyLayer;
+            box = gameObject.AddComponent<BoxCollider>();
+            box.size = new Vector3(.91f, 1.59f, .64f);
+            box.center = new Vector3(0, 1.22f, 0);
+            radius = .45f;
+            MaxHp = Hp = owner.Director.SpawnHealth(false, false, false);
+            Meter = new PracticeDamage();
+            scarecrow = new Scarecrow(transform, pigment);
+            ResetPractice();
+        }
+
+        internal void ResetPractice()
+        {
+            Meter.Reset();
+            remaining = MaxHp;
+            PracticeBreaks = focusHits = plagueLayers = 0;
+            burnEnd = 0;
+            status.Reset();
+            SetStatusInk(Vector4.zero);
+            SetHitFlash(0);
+        }
         internal bool IsDead => dead;
         public bool IsBoss { get; private set; }
         internal int SpawnVersion { get; private set; }
@@ -62,15 +92,25 @@ namespace S.Battle
 
         internal bool CountFocusHit()
         {
-            focusHits++;
-            if (focusHits < 8)
-            {
-                session.AmmoArt.Focus(this, focusHits, false);
-                return false;
-            }
+            if (dead) return false;
+            bool burst = ++focusHits == FocusBurstHits;
+            if (burst) focusHits = 0;
+            session.AmmoArt.Focus(this, focusHits, burst);
+            return burst;
+        }
+
+        internal int TakeFocusHits()
+        {
+            int hits = focusHits;
             focusHits = 0;
-            session.AmmoArt.Focus(this, 0, true);
-            return true;
+            return hits;
+        }
+
+        internal void InheritFocusHits(int hits)
+        {
+            // Only a beam hit can trigger the burst and supply its damage multiplier.
+            focusHits = Mathf.Min(focusHits + hits, FocusBurstHits - 1);
+            session.AmmoArt.Focus(this, focusHits, false);
         }
 
         public void Init(BattleSession owner, EnemySpec definition, bool asBoss)
@@ -79,7 +119,6 @@ namespace S.Battle
             using var trace = new BattleFrameTrace.Span(FrameTask.Spawn);
             BattleFrameSimulation.Registered(this);
 #endif
-            PracticeTarget = false;
             SpawnVersion++;
             focusHits = 0;
             session = owner;
@@ -192,7 +231,7 @@ namespace S.Battle
 
         void FixedUpdate()
         {
-            if (dead || !session.Playing) return;
+            if (PracticeTarget || dead || !session.Playing) return;
             Vector3 p = motor.position;
             float dt = Time.fixedDeltaTime;
             Vector3 velocity = desiredVelocity;
@@ -213,7 +252,7 @@ namespace S.Battle
         void OnDisable()
         {
             if (session && session.Contours && spec != null && spec.elite && !IsBoss) session.Contours.Untrack(body);
-            if (session && session.Crowd) session.Crowd.Remove(crowdAgent);
+            if (!PracticeTarget && session && session.Crowd) session.Crowd.Remove(crowdAgent);
         }
 
         void Play(AnimationClip action, float age = 0f)
@@ -244,6 +283,7 @@ namespace S.Battle
                 return;
             }
             if (!session.Playing) return;
+            if (PracticeTarget) { TickStatus(); return; }
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new BattleFrameTrace.Span(FrameTask.EnemyAI);
 #endif
@@ -274,11 +314,6 @@ namespace S.Battle
                     nextHitTime = Time.time + HitInterval;
                     Play(attacking ? spec.attack : spec.walk, interruptedClipAge);
                 }
-                return;
-            }
-            if (PracticeTarget)
-            {
-                SamplePose(Mathf.Repeat(clipAge, clip.length), 1f / 24f);
                 return;
             }
 
@@ -340,8 +375,10 @@ namespace S.Battle
 
         void Face(Vector3 dir) => facing = dir;
 
-        internal void PullToward(Vector3 point, float pullSpeed) =>
-            status.PullToward(motor.position, point, pullSpeed);
+        internal void PullToward(Vector3 point, float pullSpeed)
+        {
+            if (!PracticeTarget) status.PullToward(motor.position, point, pullSpeed);
+        }
 
         internal void ApplyStatus(Shot shot, float hitDamage)
         {
@@ -354,6 +391,7 @@ namespace S.Battle
         {
             if (statusInk == value) return;
             statusInk = value;
+            if (PracticeTarget) return;
             hitProperties ??= new MaterialPropertyBlock();
             body.GetPropertyBlock(hitProperties);
             hitProperties.SetVector(StatusInk, value);
@@ -423,6 +461,7 @@ namespace S.Battle
         void SetHitFlash(float remaining)
         {
             flashRemaining = remaining;
+            if (PracticeTarget) { scarecrow.Flash(remaining / HitFlashDuration); return; }
             hitProperties ??= new MaterialPropertyBlock();
             body.GetPropertyBlock(hitProperties);
             hitProperties.SetFloat(HitFlashId, remaining / HitFlashDuration);
@@ -433,20 +472,28 @@ namespace S.Battle
 
         internal bool Hit(float amount, Vector3 impactDirection, Part sourceFrame = default, bool plagueTick = false)
         {
-            if (dead || !session.Playing || amount <= 0f) return false;
+            if (dead || !session.Playing || session.Safe || amount <= 0f) return false;
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new BattleFrameTrace.Span(FrameTask.Hit);
 #endif
-            if (!PracticeTarget)
+            if (PracticeTarget)
             {
-                float before = Hp;
-                Hp = Mathf.Max(0f, Hp - amount);
-                double lost = before - Hp;
-                if (plagueTick)
-                    session.RecordPlagueDamage(status.PlagueSources, status.PlagueLayers, lost);
-                else
-                    session.RecordDamage(sourceFrame, lost);
+                double now = Time.timeAsDouble;
+                Meter.Record(now, amount);
+                session.Range.Combined.Record(now, amount);
+                // Simulate a normal enemy for kill relays without capping damage or awarding loot.
+                remaining -= amount;
+                if (remaining <= 0f) { remaining = MaxHp; PracticeBreaks++; }
+                SetHitFlash(HitFlashDuration);
+                return true;
             }
+            float before = Hp;
+            Hp = Mathf.Max(0f, Hp - amount);
+            double lost = before - Hp;
+            if (plagueTick)
+                session.RecordPlagueDamage(status.PlagueSources, status.PlagueLayers, lost);
+            else
+                session.RecordDamage(sourceFrame, lost);
             SetHitFlash(HitFlashDuration);
             impactDirection.y = 0f;
             if (Hp > 0f && impactDirection.sqrMagnitude > .0001f && Time.time >= nextRecoilTime)

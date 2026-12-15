@@ -105,6 +105,9 @@ namespace S.Core.Balance
     public readonly struct SpawnRuleRow
     {
         public readonly string MapId;
+        public readonly bool InMapPool;
+        public readonly int BossEliteKills, BossMaxCount;
+        public readonly float BossRepeatSeconds;
         public readonly int StartCount, EndCount, StartCap, EndCap;
         public readonly float StartInterval, EndInterval, RampSeconds, HpThreatBonus, DmgThreatBonus;
         public readonly float FirstElite, EliteInterval, BossAt, NearRadius, FarRadius;
@@ -113,8 +116,13 @@ namespace S.Core.Balance
         public SpawnRuleRow(string mapId, int startCount, int endCount, int startCap, int endCap,
             float startInterval, float endInterval, float rampSeconds, float hpThreatBonus,
             float dmgThreatBonus, float firstElite, float eliteInterval, float bossAt,
-            float nearRadius, float farRadius, float trialHpMul, float trialEliteIntervalMul)
+            float nearRadius, float farRadius, float trialHpMul, float trialEliteIntervalMul,
+            bool inMapPool, int bossEliteKills, float bossRepeatSeconds, int bossMaxCount)
         {
+            InMapPool = inMapPool;
+            BossEliteKills = bossEliteKills;
+            BossRepeatSeconds = bossRepeatSeconds;
+            BossMaxCount = bossMaxCount;
             MapId = mapId; StartCount = startCount; EndCount = endCount; StartCap = startCap; EndCap = endCap;
             StartInterval = startInterval; EndInterval = endInterval; RampSeconds = rampSeconds;
             HpThreatBonus = hpThreatBonus; DmgThreatBonus = dmgThreatBonus;

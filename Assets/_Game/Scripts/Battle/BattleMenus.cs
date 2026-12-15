@@ -13,7 +13,7 @@ namespace S.Battle
         [SerializeField] BattlePauseView pausePrefab;
         [SerializeField] RectTransform settlementPrefab;
         BattlePauseView pause;
-        EliteChestView chest;
+        EliteChestView chest, bossReward;
         [SerializeField] UpgradeStationView stationPrefab;
         UpgradeStationView station;
         [SerializeField] Sprite shopPlatform, refreshArt, roundButton;
@@ -85,6 +85,7 @@ namespace S.Battle
         void OnDisable()
         {
             if (chest) chest.gameObject.SetActive(false);
+            if (bossReward) bossReward.gameObject.SetActive(false);
             if (itemChoice) itemChoice.Hide();
         }
 
@@ -93,6 +94,19 @@ namespace S.Battle
         void SyncItemChoice()
         {
             if (!itemChoice) return;
+            if (ShouldShowItemChoice && game.Reward == RewardSource.MapBoss)
+            {
+                itemChoice.Hide();
+                if (chest) chest.gameObject.SetActive(false);
+                if (!bossReward)
+                {
+                    bossReward = EliteChestView.Create(transform, localizedFont, itemChoice);
+                    bossReward.name = "Boss reward";
+                }
+                bossReward.Show(game, WeaponChoices);
+                return;
+            }
+            if (bossReward) bossReward.gameObject.SetActive(false);
             if (ShouldShowItemChoice && game.Reward == RewardSource.EliteChest)
             {
                 itemChoice.Hide();

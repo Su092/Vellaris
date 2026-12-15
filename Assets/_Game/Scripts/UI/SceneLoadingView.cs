@@ -18,6 +18,7 @@ namespace S.UI
         RectTransform chase;
         RawImage ivory, coral;
         float elapsed, fill;
+        S.AppServices.RunContext rejected;
 
         public static AsyncOperation Load(string sceneName) =>
             Begin(() => SceneManager.LoadSceneAsync(sceneName));
@@ -85,6 +86,12 @@ namespace S.UI
 
         void Update()
         {
+            if (rejected != null)
+            {
+                if (Input.GetKeyDown(KeyCode.R)) Recover(false);
+                else if (Input.GetKeyDown(KeyCode.Escape)) Recover(true);
+                return;
+            }
             elapsed += Time.unscaledDeltaTime;
             // Unity reports 0.9 when the scene is ready for activation.
             float ready = Mathf.Clamp01(operation.progress / .9f);
@@ -117,8 +124,42 @@ namespace S.UI
                 (rowFromBottom + bottom) / AtlasRows, 1f / AtlasColumns, (top - bottom) / AtlasRows);
         }
 
+        internal void Recover(bool leave)
+        {
+            current = null;
+            try
+            {
+                Time.timeScale = 1f;
+                if (leave) StartMenuPlay.LoadStartRoom();
+                else rejected.Load();
+                gameObject.SetActive(false);
+                Destroy(gameObject);
+            }
+            catch (Exception ex)
+            {
+                current = this;
+                Time.timeScale = 0;
+                Debug.LogWarning(ex.Message);
+            }
+        }
+
         void Finish(AsyncOperation completed)
         {
+            // Awake must acknowledge the pending run before the loading overlay is removed.
+            rejected = S.AppServices.RunContext.Unclaimed;
+            if (rejected != null)
+            {
+                Time.timeScale = 0;
+                chase.gameObject.SetActive(false);
+                var notice = new GameObject("Transfer failed", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                notice.transform.SetParent(transform,false);
+                notice.rectTransform.sizeDelta = new Vector2(Screen.width,Screen.height);
+                notice.font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "SimHei", "PingFang SC", "Noto Sans CJK SC" }, 32);
+                notice.fontSize = Mathf.Clamp(Screen.width / 40, 18, 36);
+                notice.alignment = TextAnchor.MiddleCenter;
+                notice.text = $"未能进入 {rejected.MapId}，本局进度已保留\n\nR  重试      Esc  返回开始房间";
+                return;
+            }
             current = null;
             gameObject.SetActive(false);
             Destroy(gameObject);

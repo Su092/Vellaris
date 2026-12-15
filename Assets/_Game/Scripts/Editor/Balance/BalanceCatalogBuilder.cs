@@ -95,6 +95,10 @@ namespace S.EditorTools.Balance
     public sealed class BalanceBuildGuard : IPreprocessBuildWithReport
     {
         public int callbackOrder => -100;
-        public void OnPreprocessBuild(BuildReport report) => BalanceCatalogBuilder.CheckCurrent();
+        public void OnPreprocessBuild(BuildReport report)
+        {
+            BalanceCatalogBuilder.CheckCurrent();
+            S.EditorTools.ArenaBuildGuard.ValidatePool();
+        }
     }
 }

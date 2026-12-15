@@ -152,6 +152,7 @@ public static class BattleHudPlayCheck
         game.Choose(-1);
         Require(game.Playing && !menus.enabled && Time.timeScale==1,"Return to gameplay");
         while(hud.transform.Find("Battle_Prefab_XPBar/Level").GetComponent<Text>().text!="Lv. 2") yield return null;
+        game.TestFinalStage();
         game.waves.bossAt = 0;
         game.enabled = true;
         while (!game.Boss || !hud.BossBar.gameObject.activeSelf) yield return null;

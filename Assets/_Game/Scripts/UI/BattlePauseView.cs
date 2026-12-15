@@ -65,6 +65,7 @@ namespace S.Battle.UI
 
         internal void Open(BattleSession game, IPartVisualProvider library)
         {
+            if (game.IsPractice) { OpenRoom(game.Resume); return; }
             session = game;
             BeginOpen(game.Resume);
             BindBattle(game, library);
@@ -128,7 +129,7 @@ namespace S.Battle.UI
                 if (i < run.Bag.Length) BindSlot(bag[i], run.At(bagBase + i), library);
             }
             bagCount.text = $"{run.Bag.Length - run.FreeBagSlots} / {run.Bag.Length}";
-            int seconds = Mathf.FloorToInt(game.Director.Elapsed);
+            int seconds = Mathf.FloorToInt(game.TotalElapsed);
             elapsed.text = $"{seconds / 60:00}:{seconds % 60:00}";
             kills.text = game.Kills.ToString();
         }

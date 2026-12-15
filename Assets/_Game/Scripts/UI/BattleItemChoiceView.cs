@@ -187,9 +187,15 @@ namespace S.Battle.UI
                     edgePixels / sprite.texture.height, 0f, 0f));
             }
 
+            if (session.Reward == RewardSource.MapBoss)
+            {
+                skipButton.gameObject.SetActive(false);
+                var rectConfirm = (RectTransform)confirmChest.transform;
+                rectConfirm.anchoredPosition = new Vector2(0, rectConfirm.anchoredPosition.y);
+            }
             confirmChest.onClick = new Button.ButtonClickedEvent();
             confirmChest.onClick.AddListener(session.ConfirmChest);
-            transform.Find("Title").GetComponent<Text>().text = session.ChestQuota == 2
+            transform.Find("Title").GetComponent<Text>().text = session.Reward == RewardSource.MapBoss ? "首领奖励 · 五选二" : session.ChestQuota == 2
                 ? "选择两项奖励" : "背包空间有限，选择一项奖励";
 
             for (int i = 0; i < cards.Length; i++)
@@ -442,7 +448,7 @@ namespace S.Battle.UI
             {
                 if (phase != MotionPhase.Floating && !(index == -1 && phase == MotionPhase.Entering)) return;
                 chestSession.Choose(index);
-                if (index >= 0 && chestSession.ChestGun) RefreshChestSelection();
+                if (index >= 0 && chestSession.Offers != null) RefreshChestSelection();
                 return;
             }
             bool ready = phase == MotionPhase.Floating;

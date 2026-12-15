@@ -1,0 +1,268 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using S.Battle;
+using S.Battle.UI;
+using S.Core;
+using S.Core.Spawning;
+using S.Core.Progression;
+using S.UI;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.EventSystems;
+using Object = UnityEngine.Object;
+
+public static class MapProgressionCheck
+{
+    const string Armed = "Arena.Progression.Armed";
+    static IEnumerator test;
+    static double deadline;
+    static string step;
+
+    static void Check(bool ok, string detail)
+    {
+        if (!ok) throw new InvalidOperationException(step + " / " + detail);
+    }
+
+    public static void Run()
+    {
+        if (!Application.isBatchMode) throw new InvalidOperationException("Use batch mode");
+        Rules();
+        EditorSceneManager.OpenScene("Assets/_Game/Res/Scene/StartRoom/StartRoom_Scene_Interior.unity");
+        SessionState.SetBool(Armed,true);
+        EditorApplication.EnterPlaymode();
+    }
+
+    [InitializeOnLoadMethod]
+    static void Register() => EditorApplication.update += Tick;
+
+    static void Tick()
+    {
+        if (!SessionState.GetBool(Armed,false) || !Application.isPlaying) return;
+        try
+        {
+            if (test == null) { deadline = EditorApplication.timeSinceStartup + 120; test = Play(); }
+            Check(EditorApplication.timeSinceStartup < deadline, "timeout");
+            if (test.MoveNext()) return;
+            Debug.Log("FOUR MAP PLAY PASS");
+            SessionState.SetBool(Armed,false);
+            EditorApplication.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            Debug.LogException(ex);
+            SessionState.SetBool(Armed,false);
+            EditorApplication.Exit(1);
+        }
+    }
+
+    public static void Rules()
+    {
+        PreparationCheck.Run();
+        step = "route";
+        string[] ids = { "Map01","Map02","Map03","Map04","Map05" };
+        var orders = new HashSet<string>();
+        for (int seed = 0; seed < 1000; seed++)
+        {
+            var four = new MapRoute(ids.Take(4).ToArray(),seed);
+            orders.Add(string.Join("/",Enumerable.Range(0,4).Select(i => four[i])));
+            var a = new MapRoute(ids, seed);
+            var b = new MapRoute(ids.Reverse().ToArray(), seed);
+            Check(Enumerable.Range(0,4).All(i => a[i] == b[i]) &&
+                Enumerable.Range(0,4).Select(i => a[i]).Distinct().Count() == 4, "seed or duplicates");
+        }
+        Check(orders.Count == 24,"missing permutations");
+        foreach (var invalid in new[] { ids.Take(3).ToArray(), new[] {"A","B","C","A"} })
+        {
+            bool rejected = false;
+            try { new MapRoute(invalid, 0); } catch (InvalidOperationException) { rejected = true; }
+            Check(rejected,"invalid map pool accepted");
+        }
+        var director = new RunDirector(new SpawnRules { EliteTarget = 3, RepeatSeconds = 180 });
+        director.Tick(479.9f,0,out _,out _,out bool boss);
+        Check(!boss,"premature boss");
+        for (int i = 0; i < 3; i++) director.RecordElite();
+        director.Tick(.2f,0,out _,out _,out boss);
+        Check(boss,"simultaneous triggers missed");
+        director.Tick(1,0,out _,out _,out boss);
+        Check(!boss,"duplicate boss");
+        director.StartNextRound();
+        director.Tick(179,0,out _,out _,out boss);
+        Check(!boss,"repeat early");
+        director.Tick(1,0,out _,out _,out boss);
+        Check(boss,"repeat missing");
+        for (int free = 0; free <= 2; free++)
+        {
+            var run = new RunState(31, 3, RunState.MaxLevel);
+            while (run.FreeBagSlots > free) run.StoreReward(Parts.Available[0]);
+            var reward = new RewardFlow(run, _ => false, 1);
+            reward.Begin(RewardSource.MapBoss, null);
+            Check(reward.Quota == 2 && !reward.Choose(-1),"boss quota");
+            reward.Choose(0);
+            reward.Choose(1);
+            var slots = Enumerable.Range(0,2-free).Select(i=>new BagReplacement(i,run.Bag[i])).ToArray();
+            var before = run.Bag.ToArray();
+            Check(!reward.CommitBoss(new[] { default(BagReplacement) }) && before.SequenceEqual(run.Bag),"partial commit");
+            Check(reward.CommitBoss(slots) && !reward.CommitBoss(slots) && run.FreeBagSlots == 0,"commit twice");
+        }
+        Debug.Log("MAP ROUTE AND REWARD RULES PASS");
+    }
+
+    static IEnumerator Play()
+    {
+        step = "room";
+        yield return null;
+        var portal = Object.FindAnyObjectByType<StartRoomPortal>();
+        var controller = Camera.main.GetComponentInParent<CharacterController>();
+        controller.enabled = false;
+        controller.transform.position += GameObject.Find("SM_Portal_EnergyCore").transform.position - Camera.main.transform.position;
+        controller.enabled = true;
+        S.AppServices.RunContext.TestSeed = Enumerable.Range(0, 10000).First(seed =>
+            ExchangeContract.Roll(seed, 2)?.Any(c => c.Kind == ContractKind.Pursuit) == true &&
+            ExchangeContract.Roll(seed, 3) != null);
+        Check(portal.TryInteract() && !portal.TryInteract(),"start portal");
+        var seen = new HashSet<string>();
+        RunState run = null;
+        int water = 0, kills = 0;
+        float hp = 0, elapsed = 0;
+        double damage = 0;
+        Part active = default;
+        for (int stage = 1; stage <= 4; stage++)
+        {
+            step = "enter stage " + stage;
+            BattleSession game;
+            while (!(game = Object.FindAnyObjectByType<BattleSession>()) || SceneLoadingView.IsLoading) yield return null;
+            if (stage == 2 || stage == 3) Check(game.Screen == ScreenState.Contract, "missing contract");
+            if (game.Screen == ScreenState.Contract)
+            {
+                yield return null;
+                Check(Cursor.visible && Cursor.lockState == CursorLockMode.None, "Contract cursor");
+                var contractView = GameObject.Find("Equivalent exchange");
+                Check(!game.Playing && Time.timeScale == 0 && contractView && game.ContractOffers.Length == 3, "contract pause");
+                int index = stage == 2 ? Array.FindIndex(game.ContractOffers, c => c.Kind == ContractKind.Pursuit) : -1;
+                var choice = contractView.transform.Find(index < 0 ? "Skip contract" : "Contract " + index).GetComponent<Button>();
+                var pointer = new PointerEventData(EventSystem.current)
+                {
+                    position = RectTransformUtility.WorldToScreenPoint(null, choice.transform.position)
+                };
+                var hits = new List<RaycastResult>();
+                EventSystem.current.RaycastAll(pointer, hits);
+                Check(hits.Count > 0 && hits[0].gameObject.GetComponentInParent<Button>() == choice, "Contract pointer hit");
+                choice.onClick.Invoke();
+                Check(game.ContractOffers == null && (game.Contract != null) == (index >= 0), "contract selection");
+            }
+            Check(game.Playing && game.Stage == stage && seen.Add(game.MapId), "route or HUD");
+            Debug.Log($"Map test {stage} {game.MapId}");
+            if (stage == 1)
+            {
+                run = game.Run;
+                game.DamagePlayer(12);
+                game.OpenChestReward(0, null);
+                Check(run.WaterPoints == game.Catalog.Economy.ChestOpenWater + 20, "Magic purse");
+                game.Choose(0);
+                game.Choose(game.Offers.Length);
+                game.ConfirmChest();
+                active = game.GetComponent<BattlePlayerView>().WeaponPrefab.Round.CorePart;
+                Check(active != Part.DewCore, "second weapon");
+            }
+            else
+            {
+                Check(run == game.Run && run.WaterPoints == water && hp == game.Hp && kills == game.Kills, "state lost");
+                Check(game.TotalElapsed >= elapsed && game.Director.Elapsed < 4 && game.DamageFor(active) == damage,"time or damage lost");
+                Check(game.Menus.WeaponChoices.Count(game.OwnsWeapon) == 2 &&
+                    game.GetComponent<BattlePlayerView>().WeaponPrefab.Round.CorePart == active, "dual loadout lost");
+            }
+            Check(!game.Travel(), "exit too early");
+            step = "trigger " + stage;
+            if (stage == 1)
+            {
+                game.waves.EliteTarget = 1;
+                var elite = game.roster.First(e => e.elite && !e.boss);
+                game.SpawnAt(elite,false,game.transform.position + Vector3.forward * 10).Hit(float.MaxValue);
+            }
+            else game.waves.bossAt = 0f;
+            while (!game.Boss) yield return null;
+            var boss = game.Boss;
+            int before = game.Kills;
+            boss.Hit(float.MaxValue, Vector3.zero, active);
+            Check(run.FusionCharges == stage, "boss fusion grant");
+            var saved = S.AppServices.PreparationStore.Load();
+            Check(saved.Has(MagicItem.Bell) && saved.Has(MagicItem.Prism) && saved.Equipped == MagicItem.Purse,
+                "Magic unlocks must persist without auto-equipping");
+            if (stage == 2) Check(game.Contract.Completed && game.Hp == PlayerDef.MaxHp &&
+                run.WaterPoints == water + game.Catalog.Economy.BossWater + game.Contract.Water, "contract payout");
+            Check(game.Kills == before + 1 && !boss.Hit(1),"kill count");
+            if (stage == 4)
+            {
+                Check(game.Screen == ScreenState.Victory && !game.ExitPortal && game.Offers == null &&
+                    game.Hud.transform.Find("Settlement") && !game.Travel(),"final victory");
+                Check(game.DamageFor(active) > damage,"final blow");
+                yield break;
+            }
+            step = "reward " + stage;
+            while (game.Screen != ScreenState.Upgrade) yield return null;
+            Check(game.Reward == RewardSource.MapBoss && game.Offers.Distinct().Count() == 5, "boss choices");
+            var offers = game.Offers;
+            game.Choose(-1);
+            Check(offers == game.Offers && !game.Travel(),"skipped");
+            float until = Time.realtimeSinceStartup + 1.5f;
+            while (Time.realtimeSinceStartup < until) yield return null;
+            var view = game.Hud.transform.Find("Boss reward");
+            var claim = view.GetComponentsInChildren<Button>().Single(b => b.name == "ConfirmChest");
+            var cards = view.GetComponentsInChildren<Button>().Where(b => b != claim && b.interactable).ToArray();
+            Check(cards.Length == 5,"card count " + cards.Length);
+            cards[0].onClick.Invoke();
+            cards[1].onClick.Invoke();
+            Check(game.ChestPicks == 2 && claim.interactable && !cards[2].interactable,"toggle");
+            if (stage == 2) while (run.FreeBagSlots > 0) run.StoreReward(Parts.Available[0]);
+            int free = run.FreeBagSlots;
+            claim.onClick.Invoke();
+            if (free < 2)
+            {
+                step = "overflow " + stage;
+                Check(game.ReplacingParts, "missing replacement");
+                while (!view.Find("Replacement layout")) yield return null;
+                game.ArrangeBossBag();
+                Check(game.Screen == ScreenState.Bag, "arrange");
+                yield return null;
+                game.Resume();
+                Check(game.Offers == offers && game.ChestPicks == 2,"rerolled");
+                game.ConfirmChest();
+                yield return null;
+                yield return null;
+                var layout = view.Find("Replacement layout");
+                for (int i=0;i<2-free;i++) layout.Find("Bag " + i).GetComponent<Button>().onClick.Invoke();
+                layout.Find("确认替换并领取").GetComponent<Button>().onClick.Invoke();
+            }
+            Check(game.CanExit && game.ExitPortal && run.FreeBagSlots == Math.Max(0,free-2),"exit locked");
+            step = "travel " + stage;
+            game.DamagePlayer(1000);
+            Check(game.Playing,"unsafe after victory");
+            hp = game.Hp; water = run.WaterPoints; kills = game.Kills;
+            elapsed = game.TotalElapsed; damage = game.DamageFor(active);
+            controller = game.GetComponent<CharacterController>();
+            controller.enabled = false;
+            game.transform.position = game.ExitPortal.position;
+            controller.enabled = true;
+            if (stage == 2) S.AppServices.RunContext.SimulateFailedArrival = true;
+            game.InteractNearby();
+            Check(game.Screen == ScreenState.Loading && !game.Travel(),"portal interaction");
+            while (game) yield return null;
+            if (stage == 2)
+            {
+                step = "retry stage 3";
+                while (!GameObject.Find("Transfer failed")) yield return null;
+                var rejected = S.AppServices.RunContext.Unclaimed;
+                Check(rejected.Index == 2 && rejected.State == run, "pending transfer lost");
+                Object.FindAnyObjectByType<SceneLoadingView>().Recover(false);
+                while (SceneLoadingView.IsLoading) yield return null;
+                Check(S.AppServices.RunContext.Unclaimed == null &&
+                    Object.FindAnyObjectByType<BattleSession>().MapId == rejected.MapId, "retry changed route");
+                Debug.Log("ARRIVAL RETRY PASS");
+            }
+        }
+    }
+}

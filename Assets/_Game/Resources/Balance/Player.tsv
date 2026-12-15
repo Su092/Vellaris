@@ -1,2 +1,2 @@
 id	maxHp	walkSpeed	sprintSpeed	sprintTime	sprintCooldown	jumpHeight	hitGrace	gravity	pickupRadius
-QingciDefault	100	3	4.35	0.55	1.4	1.3	0.25	22	1.65
+QingciDefault	100	3	5.5	0.65	1.4	1.3	0.25	22	1.65

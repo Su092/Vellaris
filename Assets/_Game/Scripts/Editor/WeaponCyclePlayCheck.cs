@@ -84,6 +84,39 @@ public static class WeaponCyclePlayCheck
         for (int i=0;i<items.Length;i++) game.Run.Equipment[i]=new ChainItem(items[i]);
         game.Gun.Refresh();
     }
+    static void VerifyFocusTransfer(BattleEnemy source, Vector3 point)
+    {
+        var near = (BattleEnemy)Call("SpawnAt", game.roster[0], false, point + game.transform.right * 2f);
+        var far = (BattleEnemy)Call("SpawnAt", game.roster[0], false, point - game.transform.right * 4f);
+        var hp = typeof(BattleEnemy).GetProperty("Hp");
+        var hits = typeof(BattleEnemy).GetField("focusHits", Methods);
+        int Stacks(BattleEnemy enemy) => (int)hits.GetValue(enemy);
+        hp.SetValue(near, 300f);
+        hp.SetValue(far, 300f);
+        Physics.SyncTransforms();
+
+        for (int i = 0; i < 3; ++i) Fire(source.Aim);
+        for (int i = 0; i < 2; ++i) Fire(near.Aim);
+        for (int i = 0; i < 3; ++i) Fire(far.Aim);
+        float before = far.Hp;
+        hp.SetValue(source, 1f);
+        Fire(source.Aim);
+        Check(source.Hp == 0 && Stacks(source) == 0 && Stacks(near) == 6 && Stacks(far) == 3,
+            "Lethal focus hit transfers all four stacks only to the nearest enemy");
+        near.Hit(near.Hp);
+        Check(Stacks(far) == 7 && far.Hp == before, "Non-beam kill merges focus up to seven without damage");
+        Fire(far.Aim);
+        Check(Stacks(far) == 0 && Mathf.Abs(before - far.Hp - 18 * 3.3f) < .001f,
+            "First hit after inheriting seven stacks triggers a single burst");
+        Fire(far.Aim);
+        Check(Stacks(far) == 1, "Burst restarts the count");
+        far.Hit(far.Hp);
+        Check(Stacks(far) == 0, "Last enemy leaves no pending focus stacks");
+        game.Gun.StartReload();
+        game.Gun.Tick(game.Gun.ReloadDuration);
+        Debug.Log("FOCUS TRANSFER PASS");
+    }
+
     static IEnumerator VerifyStationFeedback()
     {
         var station = Object.FindAnyObjectByType<UpgradeStationView>();
@@ -359,6 +392,8 @@ public static class WeaponCyclePlayCheck
                 var mark=GameObject.Find("Focus progress sprite");
                 Check(mark && mark.TryGetComponent(out UnityEngine.UI.RawImage ring) && ring.texture &&
                     ring.texture.name=="Battle_atlas_FocusProgress","focus progress rendered from the 2D atlas");
+                VerifyFocusTransfer(foe, point);
+                continue;
             }
             foe.Hit(foe.Hp);
         }

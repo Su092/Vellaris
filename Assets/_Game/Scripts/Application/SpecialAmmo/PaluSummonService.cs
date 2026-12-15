@@ -16,7 +16,7 @@ namespace S.AppServices.SpecialAmmoServices
         readonly MonoBehaviour coroutineHost;
         readonly List<GameObject> allies = new List<GameObject>(4);
 
-        bool Finished => game.Screen == ScreenState.Defeat || game.Screen == ScreenState.Victory;
+        bool Finished => game.Safe || game.Screen == ScreenState.Defeat || game.Screen == ScreenState.Victory;
 
         public PaluSummonService(BattleSession game, MonoBehaviour coroutineHost)
         {

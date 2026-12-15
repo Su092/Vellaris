@@ -73,6 +73,14 @@ namespace S.UI
             if (!canvas.enabled || !Input.GetKeyDown(KeyCode.F)) return;
             bool used = nearOrb ? orb.TryInteract() : portal.TryInteract();
             if (used) canvas.enabled = false;
+            else if (nearPortal && !string.IsNullOrEmpty(portal.LoadError))
+            {
+                var notice = appearance.GetComponentInChildren<Text>();
+                notice.text = portal.LoadError;
+                notice.color = Color.white;
+                if (!notice.GetComponent<Shadow>()) notice.gameObject.AddComponent<Shadow>();
+                notice.rectTransform.anchoredPosition = Vector2.down * 72f;
+            }
         }
 
         void OnDisable()

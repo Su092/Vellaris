@@ -110,6 +110,7 @@ public static class DewOrbPlayCheck
         while(Time.frameCount-first<10) yield return null;
         Check(Vector3.Distance(orb.transform.position,p)<.05f, "Reused pickup kept attraction");
 
+        game.TestFinalStage();
         game.waves.bossAt=0f;
         game.enabled=true;
         while (!game.Boss) yield return null;

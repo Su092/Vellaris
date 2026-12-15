@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using S.Core;
 using UnityEngine;
 using UnityEngine.UI;
@@ -49,11 +50,12 @@ namespace S.Battle.UI
         internal void Show(BattleSession game, BattleHeldWeapon[] catalog)
         {
             gameObject.SetActive(true);
-            if (lastOffers == game.Offers && lastReplacing == game.ReplacingGun) return;
+            bool replacing = game.ReplacingGun || game.ReplacingParts;
+            if (lastOffers == game.Offers && lastReplacing == replacing) return;
             lastOffers = game.Offers;
-            lastReplacing = game.ReplacingGun;
+            lastReplacing = replacing;
 
-            if (!game.ReplacingGun)
+            if (!replacing)
             {
                 if (replacementLayout) replacementLayout.gameObject.SetActive(false);
                 if (!rewardLayout)
@@ -76,6 +78,12 @@ namespace S.Battle.UI
                 S.UI.MenuNavigation.Open();
                 replacementLayout = Node(transform, "Replacement layout", 0f, 0f, 1600f, 900f);
                 layout = replacementLayout;
+                if (game.ReplacingParts)
+                {
+                    ShowBagReplacement(game);
+                    LateUpdate();
+                    return;
+                }
                 Label(layout, "替换武器", -495f, 305f, 470f, 90f, 62, Cream);
                 WeaponCard(game, game.ChestGun, -480, true);
                 int index = 0;
@@ -84,6 +92,51 @@ namespace S.Battle.UI
                 ActionButton(layout, "返回宝箱", 0f, -325f, 245f, game.CancelReplacement);
             }
             LateUpdate();
+        }
+
+        void ShowBagReplacement(BattleSession game)
+        {
+            Fill(layout, "Paper", 0, 0, 1470, 770, Cream);
+            int need = 2 - game.Run.FreeBagSlots;
+            Label(layout, $"还需腾出 {need} 格，请选择要替换的配件", 0, 306, 1350, 72, 46, Ink);
+            var names = new List<string>();
+            for (int i = 0; i < game.Offers.Length; i++)
+                if (game.ChestSelected[i]) names.Add(Parts.Name(game.Offers[i]) + " Lv.1");
+            Label(layout, "获得  " + string.Join("    ", names), 0, 223, 1320, 56, 31, Ink);
+            var selected = new List<BagReplacement>();
+            var bag = game.Run.Bag;
+            var discard = Node(layout, "Replace preview", 0, -179, 1300, 55).gameObject.AddComponent<Text>();
+            discard.font = font;
+            discard.color = Ink;
+            discard.fontSize = 30;
+            discard.alignment = TextAnchor.MiddleCenter;
+            var confirm = ActionButton(layout, "确认替换并领取", 380, -293, 320,
+                () => game.ConfirmBoss(selected.ToArray()), false);
+            ActionButton(layout, "返回选卡", -380, -293, 280, game.CancelPartReplacement);
+            ActionButton(layout, "整理与合成", 0, -293, 280, game.ArrangeBossBag);
+            int rows = (bag.Length + 4) / 5;
+            float height = 300f / rows;
+            for (int i = 0; i < bag.Length; i++)
+            {
+                int index = i;
+                var item = bag[i];
+                if (item == null) continue;
+                var face = Fill(layout, "Bag " + i, (i % 5 - 2) * 270, 175 - (i / 5 + .5f) * height, 249, height - 10, Mint);
+                var button = face.gameObject.AddComponent<Button>();
+                button.targetGraphic = face;
+                Label(face.transform, $"{Parts.Name(item.Kind)}  Lv.{item.Level}", 0, 0, 244, height - 12, 25, Ink);
+                button.onClick.AddListener(() =>
+                {
+                    int found = selected.FindIndex(slot => slot.Index == index);
+                    if (found >= 0) selected.RemoveAt(found);
+                    else if (selected.Count < need) selected.Add(new BagReplacement(index, item));
+                    else return;
+                    face.color = found >= 0 ? Mint : new Color32(249, 168, 151, 255);
+                    confirm.interactable = selected.Count == need;
+                    discard.text = "将移除  " + string.Join("    ", selected.ConvertAll(slot =>
+                        Parts.Name(bag[slot.Index].Kind) + " Lv." + bag[slot.Index].Level));
+                });
+            }
         }
 
         void WeaponCard(BattleSession game, BattleHeldWeapon weapon, int x, bool incoming)
@@ -143,7 +196,7 @@ namespace S.Battle.UI
             preview.Show(weapon);
         }
 
-        void ActionButton(Transform parent, string caption, float x, float y, float width, Action action, bool enabled = true)
+        Button ActionButton(Transform parent, string caption, float x, float y, float width, Action action, bool enabled = true)
         {
             bool footer = parent == layout;
             var face = Fill(parent, caption, x, y, width, 52f, footer ? Cream : enabled ? Ink : Muted);
@@ -152,6 +205,7 @@ namespace S.Battle.UI
             button.interactable = enabled;
             button.onClick.AddListener(() => action());
             Label(face.transform, caption, 0f, 0f, width - 8f, 48f, 24, footer ? Ink : Cream);
+            return button;
         }
 
         void Label(Transform parent, string caption, float x, float y, float w, float h, int size, Color color)

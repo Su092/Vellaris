@@ -29,7 +29,7 @@
 ```text
 [Arena_Scene_StartMenu] ──(开始游戏 / 选择7套满级流派体验 TrialLoadout)──► [StartRoom_Scene_Interior]
    ├─ 90s 自动昼夜循环与追逐背景演绎 (StartMenuDayNightCycle / StartMenuChase)     ├─ 承接主菜单昼夜相位，室内外同步调色
-   ├─ 画面设置面板 (帧率上限 / 窗口模式 / 分辨率持久化 MenuDisplaySettings)        ├─ 水晶球交互 (F)：双环停靠动画 + 局外养成页预览 (OrbGrowthPage)
+   ├─ 画面设置面板 (帧率上限 / 窗口模式 / 分辨率持久化 MenuDisplaySettings)        ├─ 水晶球交互 (F)：双环停靠动画 + 局外养成页 (OrbGrowthPage)
    └─ 流派体验弹窗 (TrialMenu：携带 StartingLoadout 预设进入后续流程)             └─ 瓷白浮空传送门 (F)：异步加载进入主战场 Map01
                                                                                           │
                                                                                           ▼
@@ -55,14 +55,14 @@
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
 | **三孔笛枪**（默认开局） | `DewCore` | `ThreeHoleFlute` | **12** | 18 | 50 | 1.50s | 6.0 /s | 水滴直线弹，命中液滴飞溅与表面留痕 |
 | **青籽短铳** | `GrenadeCore` | `SeedPistol` | **8** | 31 | 40 | 2.40s | 2.0 /s | `1.35×` 重力抛物线大水珠榴弹，碰墙/怪弹跳，落地 `5.5m` 范围爆炸 |
-| **双叉音枪** | `FocusCore` | `TuningFork` | **10** | 14 | 48 | 1.20s | 8.0 /s | 视口 `17.5%×26%` 自动索敌聚焦光束，同目标每满 8 击触发高额爆发 |
+| **双叉音枪** | `FocusCore` | `TuningFork` | **10** | 14 | 48 | 1.20s | 8.0 /s | 视口 `17.5%×26%` 自动索敌聚焦光束，聚焦满 8 层爆发，目标死亡时剩余层数转给最近的存活敌人，合并上限 7 层 |
 | **花冠喇叭枪** | `HornCore` | `FlowerHorn` | **11** | 24 | 44 | 1.90s | 2.5 /s | `21×21` 遮挡掩码扩散三圈声波，穿透并最多扫过 5 名敌人 |
 | **荚铃** | `SeedCore` | `SeedPod` | **8** | 10 | 60 | 1.65s | 9.0 /s | 五孔轮射高速荚籽弹（`92 m/s`），播放 `60%` 缩放水滴泼溅 |
 | **垂舌铃**（当前停用） | *(原索引 15)* | `ClapperBell` | — | — | — | — | — | `90°` 向前扩张扇形声波，命中施加 `50%` 减速 `2s`（代码保留 `Bell` 分支） |
 
 ### 3.2 九种可装配弹芯（5 种原生弹芯 + 4 种特殊机制弹芯）
 子弹与辅助配件**共用枪槽**，开火游标 `cursor` 按槽位顺序循环读取未被跳过的弹芯槽：
-- **5 种原生弹芯**：`DewCore`（露珠芯，`100%/150%/200%`，耗弹 1）、`GrenadeCore`（水冠芯，`85%/127.5%/170%`，耗弹 3）、`FocusCore`（聚焦芯，`30%/40%/50%`，第 8 击额外 `300%/350%/400%`，耗弹 1）、`HornCore`（涟音芯，`70%/105%/140%`，寿命 `2.4/2.7/3.0s`，耗弹 2）、`SeedCore`（荚籽芯，`80%/100%/120%`，耗弹 1）。
+- **5 种原生弹芯**：`DewCore`（露珠芯，`100%/150%/200%`，耗弹 1）、`GrenadeCore`（水冠芯，`85%/127.5%/170%`，耗弹 3）、`FocusCore`（聚焦芯，`30%/40%/50%`，满 8 层额外 `300%/350%/400%`，耗弹 1）、`HornCore`（涟音芯，`70%/105%/140%`，寿命 `2.4/2.7/3.0s`，耗弹 2）、`SeedCore`（荚籽芯，`80%/100%/120%`，耗弹 1）。
 - **4 种特殊弹芯**：
   - `Gravity`（**引力弹**，史诗级特殊弹，耗弹 6）：命中生成半径 `3m×Area` 的黑洞，持续 `3/3.5/4.5s`，牵引敌人并每秒造成跳伤；若配合 `KillRelay`（狩）+ `Burst`（积能）击杀敌人，触发专属奇观 **`GravityRain`（四重星落）** 在目标四周环形依次天降引力弹。
   - `Magnet`（**磁力弹**，耗弹 1）：正负极交替发射，敌人标记存续 `4/5/6s`（地形减半）；**同一敌人**集齐正负极化合为头顶共鸣闪电球持续落雷，**6m 内不同位置**异极连成 13 节点动态噪声磁力电线切割沿途敌人。
@@ -105,6 +105,15 @@
 4. **共鸣音叉升级台**：首台在 `20~25s` 投放，后续每 `6.4~9.6s` 按 Weibull 分布 `1 - exp(-(t/67.2)^5)` 检定（`86.4s` 检定必出，最晚 `96s` 保底落地），小地图外带距离衰减白光柱指引（`StationGuide`），使用一次关闭界面时释放击退冲击波（`StationShockwave`）。
 5. **水源货币与水源商店（`ShopView`）**：击杀普通怪掉 `1`（70%）或 `2`（30%）水源、精英 `10`、Boss `25`、开箱 `15`。每 `150s` 在战场空地投放一座浮石水源商店（5 个商品位，定价：普通 `18` / 精良 `27` / 弹芯 `36` / 稀有 `42` / 史诗 `63`，刷新费 `8` 水源，售罄自动退场）。
 
+### 局外养成、首领融合与等价交换
+
+- 在开始房间靠近水晶球按 F。局外选择自动存到本机 `S.Preparation.v1`，开始新局时生效。练习场保持全配件，不触发养成、解锁和合约。
+- 屏蔽覆盖初始弹芯、流派体验预设、新获得武器的弹芯、升级、宝箱、首领和商店。至少保留 5 种配件和 1 种弹芯。预设移除被屏蔽的配件，若没有弹芯，优先补入未屏蔽的原生弹芯，否则使用可用列表中的第一种弹芯。
+- 魔法物品须携带 1～2 件。潮汐钱袋初始携带，精英宝箱额外给 20 水源。常青芽在单局击败 60 个敌人时解锁，每 20 次击败恢复 8% 生命上限。星露棱镜在击败精英后解锁，拾取经验增加 25%。守夜铃在击败首领后解锁，每图抵挡第一次伤害。
+- 每击败一个地图首领获得一次融合，次数跨图累计，新局重置。仅提供逻辑入口 `BattleSession.TryFuseParts(primary, donor)`，参数沿用背包移动的槽位编号。主件保留种类和等级，副件消耗。连续数值继承一半增减量，弹芯继承部分基础伤害，复制、配对和接力等机制转为伤害加成。成品不可再融合或同类升阶。失败不消耗次数或物品。
+- 第 2～4 图各有 40% 概率弹出等价交换，四份合约随机展示三份，可按 Esc 跳过。薄冰提高受到的伤害，枯泉禁止治疗，献纳暂停击败收益，追猎缩短受伤保护。完成目标立即解除限制，恢复全部生命并获得 100～150 水源。未完成的合约在离开本图时失效。
+- 回归入口为 `PreparationCheck.Run`、`MapProgressionCheck.Run`、`StartMenuFlowCheck.Run`。批处理使用隔离的内存档案。
+
 ### 4.3 风格化环境渲染与视觉特效亮点
 - **日夜与青绿麦地双通道调色（`LandscapeDayNight`）**：精英或 Boss 在场时以 `3.0s` 平滑切入深紫夜景，清场或击败 Boss 后切回暖杏日景（预留 `SetGreen` 青绿麦地权重），同步驱动地面、天空盒、近深远浅双色阶树石障碍物材质及全局 Shader 参数（`_ArenaNightBlend` / `_ArenaGreenBlend`）。
 - **GPU Instancing 视锥分块草场（`LandscapeGrassField`）**：按固定种子在 `104m` 活动区及外延 `16m` 渐变边缘生成草簇矩阵，划分为 `12m × 12m` 空间分块、每批最多 `511` 株，在 `Camera.onPreCull` 中做视锥平面 AABB 剔除后调用 `Graphics.RenderMeshInstanced` 无阴影提交，并共享树石轮廓投影缓存（`LandscapeShadowLight`）。
@@ -124,7 +133,7 @@
 | **升级台与背包** | `UpgradeStationView`、`PartSlotTarget`、`PartDetailView`、`StationPartMotion`、`StationWeaponPreview` | 双武器预览切换、`8~12` 枪槽 + `15` 背包格拖拽/点击快移、合成飞行轨迹动效、满槽抖动拒绝边框、`1.5s` 长按丢弃进度框、悬停配件关联槽位高亮 |
 | **水源商店** | `ShopView` | 浮石 5 槽商品展示、水源余额校验购买、8 水源刷新未售槽位 |
 | **暂停与结算页** | `BattlePauseView`、`BattleSettlementView`、`MenuSettingsPanel` | 战斗中查看当前属性/装备与画面设置、放弃对局；胜败渐暗提示与按武器核心归集的全渠道伤害占比条形图展示 |
-| **主菜单与房间 UI** | `StartMenuPlay`、`TrialMenu`、`StartRoomHud`、`OrbGrowthPage`、`SceneLoadingView`、`MenuNavigation` | 开始菜单、7 套流派体验分页选择、房间按键提示、水晶球局外养成预览页、异步场景过渡遮罩及键盘/手柄焦点波纹导航 |
+| **主菜单与房间 UI** | `StartMenuPlay`、`TrialMenu`、`StartRoomHud`、`OrbGrowthPage`、`SceneLoadingView`、`MenuNavigation` | 开始菜单、7 套流派体验分页选择、房间按键提示、水晶球魔法物品携带和配件屏蔽、异步场景过渡遮罩及键盘/手柄焦点波纹导航 |
 
 ### 5.2 编辑器构建器与帧级性能诊断工具（`Scripts/Editor/` + `BattleFrameTrace`）
 - **帧耗时与 GC 采样器（`BattleFrameTrace` + `BattleFrameSimulation` + `BattleFrameDiagnostics`）**：支持录制最高 `65,536` 帧，逐帧采集 Windows QPC 时间戳、主线程托管内存分配字节数、Gen0 GC 次数、`FrameTimingManager` CPU/渲染线程/GPU 耗时，以及 **20 个细粒度任务区间**（`Spawn`、`Shot`、`Hit`、`Death`、`InkBuild`、`InkDeform`、`EnemyAI`、`MoveEnemy`、`LivePose`、`ProjectileStep`、`GrassSubmit`、`HudGUI` 等），导出 `frames.csv` 与 `engine.csv`，并内置 `noInk` / `noXP` / `noDeathFx` / `noFragments` / `crowd` 等多组消融实验模式。

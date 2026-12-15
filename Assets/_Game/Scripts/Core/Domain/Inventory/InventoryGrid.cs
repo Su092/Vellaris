@@ -68,6 +68,67 @@ namespace S.Core.Inventory
             return true;
         }
 
+        public bool StorePair(Part a, Part b, BagReplacement[] replace)
+        {
+            if (replace == null || replace.Length != Math.Max(0, 2 - FreeBagSlots)) return false;
+            int first = Array.IndexOf(Bag, null);
+            int second = first < 0 ? -1 : Array.IndexOf(Bag, null, first + 1);
+            foreach (var slot in replace)
+            {
+                if (!slot.Matches(Bag)) return false;
+                if (first < 0) first = slot.Index;
+                else second = slot.Index;
+            }
+            if (first < 0 || second < 0 || first == second) return false;
+            var left = new ChainItem(a);
+            var right = new ChainItem(b);
+            Bag[first] = left;
+            Bag[second] = right;
+            return true;
+        }
+
+        // Practice slots are reusable templates. Only the active rack ever changes on transfer.
+        bool practice;
+        internal void SetPracticeTier(int level)
+        {
+            if (Bag.Length != Parts.Count || level < 1 || level > ItemFusion.MaxLevel)
+                throw new ArgumentOutOfRangeException(nameof(level));
+            practice = true;
+            for (int i = 0; i < Bag.Length; i++)
+                Bag[i] = new ChainItem(Parts.Available[i]) { Level = level };
+        }
+
+        bool TransferPractice(int from, int to)
+        {
+            bool take = from >= Equipment.Length;
+            int slot = take ? to : from;
+            if (slot >= ActiveSlots) return false;
+            var original = Equipment[slot];
+            var source = At(from);
+            Equipment[slot] = take ? new ChainItem(source.Kind) { Level = source.Level } : null;
+            if (HasActiveBullet()) return true;
+            Equipment[slot] = original;
+            return false;
+        }
+
+        public bool TryFuse(int primary, int donor)
+        {
+            if (practice || primary == donor || (uint)primary >= TotalSlots || (uint)donor >= TotalSlots ||
+                IsLocked(primary) || IsLocked(donor)) return false;
+            var a = At(primary);
+            var b = At(donor);
+            if (a == null || b == null || a == b || a.InheritedKind.HasValue || b.InheritedKind.HasValue)
+                return false;
+            Put(donor, null);
+            if (!HasActiveBullet())
+            {
+                Put(donor, b);
+                return false;
+            }
+            Put(primary, new ChainItem(a, b));
+            return true;
+        }
+
         public bool Move(int from, int to)
         {
             if (from < 0 || to < 0 || from >= TotalSlots || to >= TotalSlots || from == to || IsLocked(from) || IsLocked(to))
@@ -75,6 +136,8 @@ namespace S.Core.Inventory
             var a = At(from);
             var b = At(to);
             if (a == null) return false;
+            if (practice && (from >= Equipment.Length || to >= Equipment.Length))
+                return TransferPractice(from, to);
             bool fuse = ItemFusion.CanMerge(a, b);
             Put(from, fuse ? null : b);
             Put(to, fuse ? b : a);
@@ -90,7 +153,7 @@ namespace S.Core.Inventory
 
         public bool Discard(int slotIndex)
         {
-            if (slotIndex < Equipment.Length || slotIndex >= TotalSlots) return false;
+            if (practice || slotIndex < Equipment.Length || slotIndex >= TotalSlots) return false;
             int bagIndex = slotIndex - Equipment.Length;
             if (Bag[bagIndex] == null) return false;
             Bag[bagIndex] = null;

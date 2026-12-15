@@ -21,9 +21,18 @@ namespace S.UI
 
         void Awake()
         {
+            S.AppServices.RunContext.Reset();
             BattleSession.StartingLoadout = null;
             play = GetComponent<Button>();
-            trials = new TrialMenu(play, trialIcons, OpenTrials, CloseTrials, SelectTrial);
+            trials = new TrialMenu(play, trialIcons, OpenTrials, CloseTrials, SelectTrial, EnterRange);
+        }
+
+        void EnterRange()
+        {
+            if (!trials.RangeEntry.interactable || SceneLoadingView.IsLoading) return;
+            SetMenuEnabled(false);
+            try { SceneFlowService.Load(SceneId.PracticeRange); }
+            catch { SetMenuEnabled(true); throw; }
         }
 
         void OpenTrials()
@@ -92,7 +101,7 @@ namespace S.UI
 
         void SetMenuEnabled(bool value)
         {
-            play.interactable = settingsButton.interactable = quitButton.interactable = trials.Entry.interactable = value;
+            play.interactable = settingsButton.interactable = quitButton.interactable = trials.Entry.interactable = trials.RangeEntry.interactable = value;
         }
 
         static void Quit()
@@ -104,7 +113,11 @@ namespace S.UI
 #endif
         }
 
-        internal static AsyncOperation LoadStartRoom() => SceneFlowService.Load(SceneId.StartRoom);
+        internal static AsyncOperation LoadStartRoom()
+        {
+            S.AppServices.RunContext.Reset();
+            return SceneFlowService.Load(SceneId.StartRoom);
+        }
 
         void EnterStartRoom()
         {

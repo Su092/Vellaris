@@ -132,12 +132,19 @@ public static class StartMenuFlowCheck
         Check(orb.IsDocked && !orb.TryInteract(), "Docked orb accepted a second interaction");
         var page = Object.FindFirstObjectByType<OrbGrowthPage>();
         Check(page && !walkInput.enabled && Cursor.visible, "Growth page input");
-        var options = page.GetComponentsInChildren<Text>().Where(t => t.text == "功能监修中").ToArray();
-        Check(options.Length == 3 && options.All(t => t.font && t.GetComponentInParent<Image>().sprite),
-            "Growth option placeholders and art");
+        Button Option(string key) => page.GetComponentsInChildren<Button>().Single(b => b.name == key);
+        Check(Option("Purse").interactable && !Option("Bell").interactable, "Magic item defaults");
+        Option("配件屏蔽").onClick.Invoke();
+        var part = Option("Part 0");
+        part.onClick.Invoke();
+        Check(part.GetComponentInChildren<Text>().text.Contains("已屏蔽"), "Block part");
+        part.onClick.Invoke();
+        Option("下一页").onClick.Invoke();
+        Check(Option("Part 0").GetComponentInChildren<Text>().text == Parts.Name(Parts.Available[16]), "Part page");
+        Option("魔法物品").onClick.Invoke();
         var orbPosition = roomCamera.WorldToViewportPoint(orb.transform.TransformPoint(center));
         Check(orbPosition.z > 0 && orbPosition.x > .1f && orbPosition.x < .4f, "Orb framing");
-        page.GetComponentInChildren<Button>().onClick.Invoke();
+        Option("返回  Esc").onClick.Invoke();
         Check(!walkInput.enabled && !page.GetComponent<CanvasGroup>().interactable, "Returning camera owns input");
         while (!walkInput.enabled) yield return null;
         Check(!page.gameObject.activeSelf && walkInput.enabled &&
@@ -432,17 +439,17 @@ public static class StartMenuFlowCheck
             Check((outer.localPosition - outerStart - (middle.localPosition - middleStart)).sqrMagnitude > .000001f,
                 "Portal rings did not move independently");
             Check(portal.TryInteract() && !portal.TryInteract(), "Nearby portal interaction");
-            waitingFor = "Map01";
-            while (SceneManager.GetActiveScene().path != Arena) yield return null;
+            waitingFor = "random battle";
+            while (SceneManager.GetActiveScene().path == Room) yield return null;
             var battle = Object.FindFirstObjectByType<BattleSession>();
-            Check(battle && battle.Playing && battle.Run != null && battle.Hp > 0 && Object.FindFirstObjectByType<BattleHudView>(), "Map01 failed to start");
+            Check(battle && battle.Playing && battle.Run != null && battle.Hp > 0 && Object.FindFirstObjectByType<BattleHudView>(), "First arena failed to start");
             Check(!Object.FindFirstObjectByType<StartMenuPlay>() && Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Length == 1, "Menu objects survived load");
             if (pass == 0)
             {
                 battle.Restart();
                 waitingFor = "restarted battle";
                 while (battle) yield return null;
-                Check(SceneManager.GetActiveScene().path == Arena && Object.FindFirstObjectByType<BattleSession>().Playing, "Restart target");
+                Check(Object.FindFirstObjectByType<BattleSession>().Stage == 1 && Object.FindFirstObjectByType<BattleSession>().Playing, "Restart target");
                 var back = SceneManager.LoadSceneAsync(0);
                 waitingFor = "return to menu for submit check";
                 while (!back.isDone) yield return null;
@@ -484,7 +491,7 @@ public static class StartMenuFlowCheck
             walker.transform.position += destination - Camera.main.transform.position;
             walker.enabled = true;
             Check(portal.TryInteract(), "Trial portal");
-            while (SceneManager.GetActiveScene().path != Arena) yield return null;
+            while (SceneManager.GetActiveScene().path == Room) yield return null;
             var battle = Object.FindFirstObjectByType<BattleSession>();
             var expected = new RunState(0);
             preset.Equip(expected);

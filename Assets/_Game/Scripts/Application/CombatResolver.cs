@@ -26,16 +26,19 @@ namespace S.AppServices
 
         public bool ApplySecondaryHit(BattleEnemy enemy, float amount, Part sourceFrame, Vector3 direction = default)
         {
-            if (!enemy || !enemy.Hit(amount, direction, sourceFrame)) return false;
+            if (!enemy) return false;
+            int breaks = enemy.PracticeBreaks;
+            if (!enemy.Hit(amount, direction, sourceFrame)) return false;
             bool killed = enemy.Hp <= 0f;
             session.Hud.ConfirmHit(killed);
-            return killed;
+            return killed || enemy.PracticeBreaks != breaks;
         }
 
         public void ApplyContact(Shot shot, BattleEnemy actor, Vector3 point, Vector3 normal, Vector3 dir,
             float damage, bool directDamage = true, Vector3? impactDirection = null)
         {
             if (!session.Playing) return;
+            int breaks = actor ? actor.PracticeBreaks : 0;
             bool killed = false;
 
             if (actor && shot.Kind != Part.Palu && shot.Kind != Part.Gravity)
@@ -95,7 +98,8 @@ namespace S.AppServices
                     session.LaunchProjectile(back, point + normal * (back.Radius + .02f), backDir, false, false);
             }
 
-            TriggerLinks(shot, point, normal, dir, onImpact: true, killed: killed);
+            TriggerLinks(shot, point, normal, dir, onImpact: true,
+                killed: killed || (actor && actor.PracticeBreaks != breaks));
         }
 
         public void TriggerLinks(Shot shot, Vector3 point, Vector3 normal, Vector3 dir, bool onImpact, bool killed)
@@ -154,7 +158,7 @@ namespace S.AppServices
 
             float age = 0f;
             int next = 1;
-            while (age < life && session.Screen != ScreenState.Victory && session.Screen != ScreenState.Defeat)
+            while (age < life && !session.Safe && session.Screen != ScreenState.Victory && session.Screen != ScreenState.Defeat)
             {
                 yield return null;
                 if (!session.Playing) continue;
@@ -186,7 +190,7 @@ namespace S.AppServices
             factory.ReleasePooledModel("GravityWellCore", core);
 
             float tail = 0f;
-            while (tail < .33f && session.Screen != ScreenState.Victory && session.Screen != ScreenState.Defeat)
+            while (tail < .33f && !session.Safe && session.Screen != ScreenState.Victory && session.Screen != ScreenState.Defeat)
             {
                 yield return null;
                 if (!session.Playing) continue;

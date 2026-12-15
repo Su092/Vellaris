@@ -40,7 +40,7 @@ namespace S.AppServices.SpecialAmmoServices
         readonly FocusRound focusImpact;
         bool positive;
 
-        bool Finished => game.Screen == ScreenState.Defeat || game.Screen == ScreenState.Victory;
+        bool Finished => game.Safe || game.Screen == ScreenState.Defeat || game.Screen == ScreenState.Victory;
 
         public MagnetFieldService(BattleSession game, MonoBehaviour coroutineHost)
         {

@@ -8,7 +8,7 @@ namespace S.Battle.UI
 {
     public sealed class BattleHudView : MonoBehaviour
     {
-        public enum Marker { Enemy, Chest, Upgrade, Shop }
+        public enum Marker { Enemy, Chest, Upgrade, Shop, Exit }
         [SerializeField] BattleHudBar boss, health, experience;
         [SerializeField] Text timerText, healthText, levelText, ammoText;
         [SerializeField] Image reticle, playerArrow;
@@ -50,6 +50,15 @@ namespace S.Battle.UI
         CanvasGroup bossAppearance;
         Vector2 bossHome;
         float bossEntrance;
+
+        PracticeRangeHud rangeHud;
+
+        internal void BindRange(PracticeRange range)
+        {
+            timerText.gameObject.SetActive(false);
+            waterLabel.transform.parent.gameObject.SetActive(false);
+            rangeHud = new PracticeRangeHud((RectTransform)transform, game, range);
+        }
 
         void CreateWaterCounter()
         {
@@ -151,6 +160,7 @@ namespace S.Battle.UI
 
         internal void SetPlaying(bool value, bool keepHealthFeedback)
         {
+            rangeHud?.SetVisible(value);
             pauseButton.interactable = value;
             reticle.enabled = value;
             hitMarker.enabled = value;
@@ -160,6 +170,78 @@ namespace S.Battle.UI
                 interactionPromptLabel.gameObject.SetActive(false);
             }
             if (!value && !keepHealthFeedback) healthFeedback?.Clear();
+        }
+
+        Text stageLabel, progressLabel;
+        string notice;
+        float noticeUntil;
+        int shownProgress = -1;
+
+        internal void NotifyProgress(string message)
+        {
+            notice = Time.time < noticeUntil ? notice + "\n" + message : message;
+            noticeUntil = Time.time + 4f;
+            shownProgress = -1;
+        }
+
+        void SyncContract()
+        {
+            if (!stageLabel) return;
+            var contract = game.Contract;
+            bool notify = Time.time < noticeUntil;
+            bool active = contract != null && !contract.Completed;
+            if (!game.Playing || (!notify && !active))
+            {
+                if (progressLabel) progressLabel.enabled = false;
+                return;
+            }
+            if (!progressLabel)
+            {
+                progressLabel = Instantiate(stageLabel, stageLabel.transform.parent, false);
+                progressLabel.name = "Contract progress";
+                var rect = progressLabel.rectTransform;
+                rect.pivot = Vector2.one;
+                rect.anchoredPosition = new Vector2(-36, -220);
+                rect.sizeDelta = new Vector2(670, 166);
+                progressLabel.alignment = TextAnchor.UpperRight;
+                progressLabel.fontSize = 25;
+            }
+            progressLabel.enabled = true;
+            int value = notify ? -2 : contract.Progress;
+            if (value == shownProgress) return;
+            shownProgress = value;
+            progressLabel.text = notify ? notice :
+                $"{contract.Name}  ·  {contract.Goal} {value}/{contract.Target}\n{contract.Restriction}";
+        }
+
+        (int stage, int kills, int round, bool safe, bool active, bool exit) shownStage;
+
+        void SyncStage()
+        {
+            if (game.IsPractice) return;
+            var value = (game.Stage, game.Director.EliteKills, game.Round, game.Safe, game.Boss && game.Boss.Hp > 0, game.CanExit);
+            if (stageLabel && shownStage == value) return;
+            shownStage = value;
+            if (!stageLabel)
+            {
+                stageLabel = Instantiate(timerText, timerText.transform.parent, false);
+                stageLabel.name = "Map progress";
+                stageLabel.font = game.Menus.LocalizedFont;
+                stageLabel.fontSize = 27;
+                stageLabel.resizeTextForBestFit = false;
+                stageLabel.alignment = TextAnchor.MiddleRight;
+                var rect = stageLabel.rectTransform;
+                rect.anchorMin = rect.anchorMax = Vector2.one;
+                rect.pivot = new Vector2(1,.5f);
+                rect.sizeDelta = new Vector2(540,54);
+                rect.anchoredPosition = new Vector2(-36,-191);
+                stageLabel.raycastTarget = false;
+            }
+            string stage = game.FinalStage ? "最终关  4/4" : $"第 {game.Stage}/4 关";
+            string goal = game.Safe ? shownStage.exit ? "前往传送门" : "首领已击败" :
+                shownStage.active ? "首领战" : game.Round > 0 ? "下一轮首领" :
+                game.waves.EliteTarget > 0 ? $"或击败精英 {shownStage.kills}/{game.waves.EliteTarget}" : "首领倒计时";
+            stageLabel.text = stage + "    " + goal;
         }
 
         void SyncValues()
@@ -191,7 +273,9 @@ namespace S.Battle.UI
                 SetExperience(xp.Xp, xp.Need, xp.Level);
                 shownExperience = xp;
             }
-            int seconds = Mathf.Max(0, Mathf.CeilToInt(game.waves.bossAt - game.Director.Elapsed));
+            SyncStage();
+            SyncContract();
+            int seconds = Mathf.CeilToInt(game.Director.BossRemaining);
             if (seconds != shownSeconds)
             {
                 SetTime(seconds);
@@ -320,8 +404,13 @@ namespace S.Battle.UI
             RemoveMarker(target);
             var icon = kind == Marker.Enemy && unusedEnemyMarkers.Count > 0
                 ? unusedEnemyMarkers.Pop()
-                : Instantiate(markerTemplates[(int)(kind == Marker.Shop ? Marker.Upgrade : kind)], map, false);
+                : Instantiate(markerTemplates[(int)(kind == Marker.Shop || kind == Marker.Exit ? Marker.Upgrade : kind)], map, false);
             if (kind == Marker.Shop) icon.sprite = shopMarker;
+            if (kind == Marker.Exit)
+            {
+                icon.color = new Color32(96, 255, 207, 255);
+                icon.rectTransform.sizeDelta *= 1.4f;
+            }
             icon.enabled = false;
             icon.transform.SetSiblingIndex(playerArrow.transform.GetSiblingIndex());
             markers.Add(target, icon);
@@ -346,6 +435,7 @@ namespace S.Battle.UI
         void LateUpdate()
         {
             if (game) SyncValues();
+            rangeHud?.Refresh();
             if (bossAppearance && boss.gameObject.activeSelf && bossEntrance < 1f)
             {
                 bossEntrance = Mathf.MoveTowards(bossEntrance, 1f, Time.unscaledDeltaTime / .2f);

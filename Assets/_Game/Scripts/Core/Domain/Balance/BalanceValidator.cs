@@ -17,8 +17,11 @@ namespace S.Core.Balance
             Require(p.MaxHp > 0 && p.WalkSpeed > 0 && p.SprintSpeed >= p.WalkSpeed && p.Gravity > 0 && p.PickupRadius > 0,
                 "Player.tsv 基础数值必须为正数且冲刺速度不低于行走速度。");
 
+            Require(p.SprintTime > 0f && p.SprintCooldown >= 0f,
+                "Player.tsv 冲刺时长必须大于零，冷却时间不能为负。");
+
             ref readonly var ec = ref db.Economy;
-            Require(ec.MaxLevel >= 1 && ec.BagCapacity >= 1 && ec.GunLimit >= 1 && ec.MaxPartLevel == 3,
+            Require(ec.MaxLevel >= 1 && ec.BagCapacity >= 2 && ec.GunLimit >= 1 && ec.MaxPartLevel == 3,
                 "EconomyAndWorld.tsv 等级或背包上限配置非法。");
             Require(ec.NormalHeartChance >= 0f && ec.NormalHeartChance <= 1f &&
                     ec.HeartHealRatio > 0f && ec.HeartHealRatio <= 1f &&
@@ -29,7 +32,7 @@ namespace S.Core.Balance
                     ec.StationCheckMin > 0 && ec.StationCheckMax >= ec.StationCheckMin &&
                     ec.StationWeibullScale > 0 && ec.StationWeibullPower > 0 && ec.StationGuaranteeAt > 0,
                 "EconomyAndWorld.tsv 升级台时间区间或分布参数非法。");
-            Require(db.AvailableParts.Count >= Math.Max(3, Math.Max(ec.ShopSlots, ec.ChestPartOffers)),
+            Require(db.AvailableParts.Count >= Math.Max(5, Math.Max(ec.ShopSlots, ec.ChestPartOffers)),
                 "Parts.tsv 可用奖励不足，无法无重复抽取。");
             Require(ec.ChestRarityStep >= 1 && ec.MaxLevel <= 10000, "EconomyAndWorld.tsv 品质步长或等级上限非法。");
             for (int level = 1; level <= ec.MaxLevel; level++)

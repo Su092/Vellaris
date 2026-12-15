@@ -45,7 +45,15 @@ namespace S.Core
     {
         public readonly Part Kind;
         public int Level { get; internal set; }
+        public Part? InheritedKind { get; }
+        public int InheritedLevel { get; }
         public ChainItem(Part kind) { Kind = kind; Level = 1; }
+        internal ChainItem(ChainItem primary, ChainItem donor) : this(primary.Kind)
+        {
+            Level = primary.Level;
+            InheritedKind = donor.Kind;
+            InheritedLevel = donor.Level;
+        }
         public float Strength => 1f + .5f * (Level - 1);
     }
 }

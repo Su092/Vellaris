@@ -17,7 +17,7 @@
 
 ---
 
-## 2. 运行时与基础通用功能总表（28 项）
+## 2. 运行时与基础通用功能总表
 
 ### 2.1 配置数据与资源目录
 
@@ -45,16 +45,21 @@
 | `weapon.reload_switch` | `GunRuntime.StartReload`、`BattleSession.EquipConfigured / SelectStationWeapon / ReplaceGun` | `WeaponStateMachine.StartReload / CancelCharge` + `BattleSession.EquipConfigured` | 统一处理取消蓄力、停止持续光束、切换枪架与弹匣同步 | Domain、AppServices | 已切换 |
 | `combat.apply_hit` | `BattleSession.Contact`、`InstrumentProjectile.Hit`、`WaterGrenade.OnCollisionEnter`、`SpecialAmmo` 伤害散落 | `S.AppServices.CombatResolver.ApplyContact / ApplySecondaryHit`（`BattleSession.Contact` 单行转发） | 唯一伤害、爆炸、跳电、回弹与接力触发入口 | AppServices | 兼容转发 |
 | `combat.apply_status` | `BattleEnemy.ApplyStatus`、`TickStatus`、`SlowFor`、`PullToward` 内联 | `S.AppServices.Enemies.EnemyStatusController`（配置由 `Statuses.tsv` 驱动） | 统一管理灼烧、疫病多源叠层、寒冰 10 层冻结、垂舌铃减速与引力牵引 | AppServices | 已切换 |
+| `practice.damage` | 靶场单靶与全场秒伤 | BattleEnemy.Hit → PracticeDamage.Record / Advance / Reset | 以游戏时间统计最近一秒、峰值与累计命中，不写入闯关伤害 | Domain、Battle、UI | 已接入 |
 | `combat.damage_ledger` | `BattleSession.RecordDamage`、`BattleEnemy.Hit` 内疫病分摊循环 | `S.AppServices.DamageLedger`（`Record` / `RecordPlagueTick` / `GetDamage`） | 统一记录直击与持续异常分摊伤害，供结算页只读查询 | AppServices、Presentation（只读） | 兼容转发 |
 
 ### 2.4 背包、合成、掉落与局内经济
 
 | 功能 ID | 历史散落实现 | 唯一正式入口（实际落地类/接口） | 请求 / 返回模型 | 允许调用层 | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| `practice.inventory` | 靶场取用、替换和卸下 | BattleSession.SelectPracticeTier / MovePart → RunState → InventoryGrid | 仅靶场把背包当作可重复取用的模板，保留最后一枚弹芯 | UI → Battle → Core | 已接入 |
 | `inventory.mutate` | 背包移动与丢弃 | BattleSession.MovePart / DiscardPart → RunState → InventoryGrid | 检查界面状态，移动成功后统一刷新，失败不改库存 | UI → Battle → Core | 已接入 |
 | `inventory.fusion` | `ItemFusion.CanMerge`、`RunState.Move` | `S.Core.ItemFusion.CanMerge`（上限读取 `EconomyAndWorld.tsv` `maxPartLevel`） | 合成校验由 `InventoryGrid.Move` 统一原子提交 | Domain | 已切换 |
+| `inventory.boss_fusion` | 首领融合 | BattleSession.TryFuseParts → RunState.TryFuse → InventoryGrid.TryFuse | 主、副槽索引，成功后扣次数并刷新装备。继承由 LoadoutCompiler 结算 | Battle → Core | 逻辑已接入，交互待做 |
+| `progression.preparation` | 水晶球 | PreparationStore.Load / Save → Preparation | 屏蔽名单、魔法物品解锁和携带状态。RewardRoller 开局复制屏蔽名单 | UI、AppServices、Core | 已接入 |
+| `progression.exchange` | 等价交换 | ExchangeContract.Roll → BattleSession.SelectContract | 关卡种子决定三选一，计时或击败目标后单次结算 | UI → Battle → Core | 已接入 |
 | `inventory.transfer_gun` | `RunState.Overflow`、`RunState.TransferRack`、`RunState.UseSlots` | `InventoryGrid.Overflow / TransferRack / UseSlots`（`RunState` 转发） | 自动压缩旧槽、保护末位唯一弹芯并将溢出配件转入背包空位 | Domain、AppServices | 兼容转发 |
-| `reward.roll_offers` | `RunState.Roll`、`RunState.RollChest` | `S.Core.Progression.RewardRoller`（确定性 `System.Random(seed)` + `Parts.tsv` `inRewardPool`） | 升级三选一与精英宝箱稀有度升阶抽卡唯一入口 | Domain | 兼容转发 |
+| `reward.roll_offers` | `RunState.Roll`、`RunState.RollChest` | `S.Core.Progression.RewardRoller`（确定性 `System.Random(seed)` + `Parts.tsv` `inRewardPool`） | 升级、精英宝箱、首领奖励和商店均在抽取时排除屏蔽配件 | Domain | 兼容转发 |
 | `reward.grant_commit` | 等级与宝箱 | BattleSession.Choose / ConfirmChest → RewardFlow.Choose / CommitParts | 同一奖励界面由 RewardFlow 保存选择状态，入包走 RunState | Battle → Flow → Core | 已接入 |
 | `shop.transaction` | 购买与刷新 | BattleSession.BuyMerchandise / RefreshShop → RunState.ShopStock.Buy / Refresh | 费用和价格由库存对象读取，UI 只展示结果 | UI → Battle → Core | 已接入 |
 
@@ -67,7 +72,7 @@
 | `world.site_placement` | `BattleWorldRewards` 硬编码刷新时间与 Weibull 参数 | `BattleWorldRewards`（读取 `EconomyAndWorld.tsv` 升级台 Weibull 参数、商店周期与宝箱经验） | 统一管理升级台、商店、精英宝箱落点与交互提示字符串 | AppServices | 已切换 |
 | `physics.query_nonalloc` | 批量物理查询 | PhysicsQueryService.OverlapBox / OverlapSphere / OverlapCapsule / RaycastSorted / SphereCastSorted | Box 使用调用方缓存。EnemyRegistry 出生检查保留固定容量满即占用语义 | Unity 侧 | 已接入 |
 | `battle.screen_state` | 暂停、商店、结算 | BattleSession.Show → BattleStateMachine.TransitionTo → ScreenTransition | 纯状态判断在 Flow，时间和光标在 Unity 侧 | Battle → Flow | 已接入 |
-| `scene.flow` | `StartMenuPlay.LoadStartRoom`、`StartRoomPortal.TryInteract`、`BattlePauseView`、`BattleSession.Restart` 散落场景名 | `S.Infrastructure.Flow.SceneFlowService.Load(SceneId) / Reload(Scene)` | 集中收口 4 大场景名称枚举与 `SceneLoadingView` 异步过渡 | Infrastructure、Presentation | 已切换 |
+| `scene.flow` | `StartMenuPlay.LoadStartRoom`、`StartRoomPortal.TryInteract`、`BattlePauseView`、`BattleSession.Restart` 散落场景名 | `S.Infrastructure.Flow.SceneFlowService.Load(SceneId) / Reload(Scene)` | 集中收口场景名称枚举与 `SceneLoadingView` 异步过渡 | Infrastructure、Presentation | 已切换 |
 | `input.frame_snapshot` | 按键与鼠标 | BattleInputSnapshot.Sample | 同帧共享功能键、视角切换和主键状态。轴、跳跃与冲刺仍归移动控制器 | Battle / Player | 已接入 |
 | `ui.press_feedback` | `BattleItemChoiceView.SelectionStretch`、`ShopView` 手写按压动画 | `S.Battle.UI.UiPressAnimator` + `BattleHudView` UGUI 交互提示（已彻底移除 `BattleMenus.OnGUI`） | 统一按钮弹性缩放与延迟提交，战斗期 **0 IMGUI 开销** | Presentation | 已切换 |
 | `ui.slot_grid_binding` | 配件卡片与槽位 | PartCardBinder.Bind / InventorySlotGrid.FitBagSlots / IPartVisualProvider | BattlePauseView.Slot 保留原序列化类型，显示信息由 PartVisualLibrary.GetInfo 提供 | UI | 已接入 |

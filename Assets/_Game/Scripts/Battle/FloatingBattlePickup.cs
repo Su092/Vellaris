@@ -23,7 +23,7 @@ namespace S.Battle
 
         protected void Update()
         {
-            if (!Session.Playing) return;
+            if (!Session.Playing || Session.Clearing) return;
             Vector3 target = Session.transform.position + Vector3.up * .55f;
             bool eligible = CanCollect;
             if (!attracted || !eligible)

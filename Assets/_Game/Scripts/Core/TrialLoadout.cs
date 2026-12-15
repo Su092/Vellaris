@@ -50,7 +50,9 @@ namespace S.Core
         {
             var rack = new ChainItem[run.Equipment.Length];
             for (int i = 0; i < parts.Length; i++)
-                rack[i] = new ChainItem(parts[i]) { Level = partLevel };
+                if (run.Allows(parts[i])) rack[i] = new ChainItem(parts[i]) { Level = partLevel };
+            if (!Array.Exists(rack, item => item != null && Parts.IsBullet(item.Kind)))
+                rack[Array.IndexOf(rack, null)] = new ChainItem(run.StartingBullet(Frame)) { Level = partLevel };
             run.EquipRack(rack, Frame);
         }
     }

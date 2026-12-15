@@ -71,6 +71,8 @@ namespace S.Battle
         readonly Dictionary<Mesh,Skin> skins=new Dictionary<Mesh,Skin>();
         public Contact Sample(BattleEnemy enemy,Vector3 axis,Vector3 near)
         {
+            if (enemy.PracticeTarget)
+                return new Contact(enemy.transform, enemy.GetComponent<BoxCollider>().ClosestPoint(near + axis));
             var body=enemy.BodyRenderer;
             var mesh=body.sharedMesh;
             if (!mesh.isReadable || mesh.bindposeCount==0)

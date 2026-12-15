@@ -1,6 +1,6 @@
 namespace S.Battle
 {
-    public enum ScreenState { Playing, Bag, Upgrade, Pause, Victory, Defeat, Shop }
+    public enum ScreenState { Playing, Bag, Upgrade, Pause, Victory, Defeat, Shop, Loading, Contract }
 
     public readonly struct ScreenTransition
     {

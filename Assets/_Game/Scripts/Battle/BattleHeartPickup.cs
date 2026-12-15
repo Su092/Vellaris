@@ -5,7 +5,7 @@ namespace S.Battle
 {
     public sealed class BattleHeartPickup : FloatingBattlePickup
     {
-        protected override bool CanCollect => Session.Hp < PlayerDef.MaxHp;
+        protected override bool CanCollect => Session.CanHeal && Session.Hp < PlayerDef.MaxHp;
 
         internal static void Drop(BattleSession owner, Vector3 position)
         {

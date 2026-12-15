@@ -94,6 +94,7 @@ public static class LandscapePaletteCheck
         BattleEnemy survivingElite = null;
         // Exercise the encounter triggers without unrelated waves killing the stationary player
         // or dropping experience close enough to open the upgrade screen.
+        battle.TestFinalStage();
         battle.waves.startCount = battle.waves.endCount = 0;
         battle.waves.nearRadius = 40f;
         battle.waves.farRadius = 48f;

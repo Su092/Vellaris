@@ -13,6 +13,7 @@ namespace S.Battle
     [Serializable]
     internal sealed class BattleWorldRewards
     {
+        [SerializeField] GameObject portalPrefab;
         [SerializeField] Animator stationPrefab, chestPrefab, shopPrefab;
         [SerializeField, Min(1)] float shopInterval = 150f;
         float shopElapsed;
@@ -34,11 +35,20 @@ namespace S.Battle
         bool firstStationPending;
         float elapsed, nextCheck;
 
-        internal string Prompt => !nearby ? null : nearbyKind == Site.Chest ? "F  打开宝箱" : nearbyKind == Site.Shop ? "F  商店" : "F  装配配件";
+        internal Transform Exit { get; private set; }
+        internal bool Opening => opening;
+        bool nearExit;
+        Vector3 entry;
+
+        internal string Prompt => nearExit && game.CanExit
+            ? game.ExitError != null ? "F  重试传送  " + game.ExitError
+                : game.Stage == 3 ? "F  前往最终关" : $"F  前往第 {game.Stage + 1} 关"
+            : !nearby ? null : nearbyKind == Site.Chest ? "F  打开宝箱" : nearbyKind == Site.Shop ? "F  商店" : "F  装配配件";
 
         internal void Bind(BattleSession owner, LandscapePlayArea arena)
         {
             game = owner;
+            entry = owner.transform.position;
             area = arena;
             shopElapsed = 0f;
             elapsed = 0f;
@@ -62,10 +72,14 @@ namespace S.Battle
 
         internal void Tick(float dt, bool interact)
         {
-            if (stationPrefab) AdvanceStations(dt);
-            shopElapsed += dt;
-            if (shopPrefab && shopElapsed >= shopInterval)
-                shopElapsed -= TryPlaceSite(true) ? shopInterval : 1f;
+            if (!game.Safe)
+            {
+                if (stationPrefab) AdvanceStations(dt);
+                shopElapsed += dt;
+                if (shopPrefab && shopElapsed >= shopInterval)
+                    shopElapsed -= TryPlaceSite(true) ? shopInterval : 1f;
+            }
+            nearExit = false;
             if (opening)
             {
                 var state = opening.GetCurrentAnimatorStateInfo(0);
@@ -83,6 +97,14 @@ namespace S.Battle
             FindNearby(stations, Site.Station, ref nearest);
             FindNearby(chests, Site.Chest, ref nearest);
             FindNearby(shops, Site.Shop, ref nearest);
+            if (Exit && game.CanExit && (Exit.position - game.transform.position).sqrMagnitude < nearest &&
+                !Physics.Linecast(game.PlayerAimPosition, Exit.position + Vector3.up, BattleSession.MapMask, QueryTriggerInteraction.Ignore))
+            {
+                nearExit = true;
+                nearby = null;
+                if (interact) game.Travel();
+                return;
+            }
             if (!interact || !nearby) return;
 
             var item = nearby;
@@ -160,8 +182,40 @@ namespace S.Battle
             return false;
         }
 
-        bool PlaceAt(Vector2 p, bool shop)
+        internal void OpenExit()
         {
+            if (Exit) return;
+            var origin = new Vector2(entry.x, entry.z);
+            // The common spawn clearing is reachable on foot. Try the radial anchors before falling back to spawn.
+            Vector3 location = game.GroundBelow(entry);
+            for (int i = 0; i < 32; i++)
+            {
+                float angle = i * 2.39996f;
+                var p = origin + new Vector2(Mathf.Sin(angle), Mathf.Cos(angle)) * (5 + i % 8);
+                if (TryGround(p, out var spot)) { location = spot; break; }
+            }
+            Exit = UnityEngine.Object.Instantiate(portalPrefab, location + Vector3.up * .024f, Quaternion.identity).transform;
+            Exit.name = "Map exit";
+            game.Hud.AddMarker(Exit, BattleHudView.Marker.Exit);
+            if (stationGuideMaterial)
+            {
+                var guide = new GameObject("Exit guide");
+                guide.transform.SetParent(Exit, false);
+                guide.AddComponent<StationGuide>().Bind(game, stationGuideMaterial);
+            }
+            if (!stationPrefab) return;
+            for (int i = 0; i < 16; i++)
+            {
+                var p = new Vector2(location.x, location.z) + new Vector2(Mathf.Cos(i * .393f), Mathf.Sin(i * .393f)) * 4f;
+                if (PlaceAt(p, false)) return;
+            }
+            TryPlaceSite(false);
+        }
+
+        bool TryGround(Vector2 p, out Vector3 point)
+        {
+            point = default;
+            if ((p - area.Centre).magnitude > area.Radius - 2f) return false;
             Bounds bounds = game.ground.bounds;
             var ray = new Ray(new Vector3(p.x, bounds.max.y + 1f, p.y), Vector3.down);
             if (!game.ground.Raycast(ray, out var hit, bounds.size.y + 2f) || hit.normal.y < .8f) return false;
@@ -180,14 +234,22 @@ namespace S.Battle
             for (int i = 0; i < shops.Count; i++)
                 if ((hit.point - shops[i].transform.position).sqrMagnitude < 9f) return false;
 
+            if (Exit && (Exit.position - hit.point).sqrMagnitude < 9f) return false;
+            point = hit.point;
+            return true;
+        }
+
+        bool PlaceAt(Vector2 p, bool shop)
+        {
+            if (!TryGround(p, out var point)) return false;
             if (shop)
             {
-                var item = Place(shopPrefab, hit.point);
+                var item = Place(shopPrefab, point);
                 shops.Add(item);
                 stocks.Add(item, new RunState.ShopStock(game.Run));
                 game.Hud.AddMarker(item.transform, BattleHudView.Marker.Shop);
             }
-            else RegisterStation(Place(stationPrefab, hit.point));
+            else RegisterStation(Place(stationPrefab, point));
             return true;
         }
 

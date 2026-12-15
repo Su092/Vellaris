@@ -54,9 +54,24 @@ namespace S.Core.Progression
         readonly List<Part> poolBuffer = new List<Part>(48);
         readonly List<Part> upgradeBuffer = new List<Part>(24);
 
-        public RewardRoller(int seed)
+        readonly HashSet<Part> blocked = new HashSet<Part>();
+
+        public RewardRoller(int seed, Preparation setup = null)
         {
             random = new Random(seed);
+            if (setup != null)
+                foreach (var part in Parts.Available)
+                    if (setup.IsBlocked(part)) blocked.Add(part);
+        }
+
+        public bool Allows(Part part) => !blocked.Contains(part) && IsEligibleReward(part);
+
+        public Part StartingBullet(Part preferred)
+        {
+            if (Parts.IsBullet(preferred) && Allows(preferred)) return preferred;
+            foreach (var part in Parts.Available)
+                if (Parts.IsBullet(part) && Allows(part)) return part;
+            throw new InvalidOperationException("当前没有可用弹芯");
         }
 
         public static bool IsEligibleReward(Part kind)
@@ -68,7 +83,7 @@ namespace S.Core.Progression
         public Part[] Roll(int count, Part[] preferred = null)
         {
             var available = Parts.Available;
-            if (count < 1 || count > available.Count)
+            if (count < 1 || count > available.Count - blocked.Count)
                 throw new ArgumentOutOfRangeException(nameof(count));
 
             poolBuffer.Clear();
@@ -77,7 +92,7 @@ namespace S.Core.Progression
                 for (int i = 0; i < preferred.Length; i++)
                 {
                     var kind = preferred[i];
-                    if (IsEligibleReward(kind) && !poolBuffer.Contains(kind))
+                    if (Allows(kind) && !poolBuffer.Contains(kind))
                         poolBuffer.Add(kind);
                 }
             }
@@ -90,7 +105,7 @@ namespace S.Core.Progression
                     for (int k = 0; k < available.Count; k++)
                     {
                         var kind = available[k];
-                        if (Array.IndexOf(choices, kind, 0, i) < 0)
+                        if (!blocked.Contains(kind) && Array.IndexOf(choices, kind, 0, i) < 0)
                             poolBuffer.Add(kind);
                     }
                 }
@@ -118,7 +133,7 @@ namespace S.Core.Progression
                 for (int k = 0; k < available.Count; k++)
                 {
                     var part = available[k];
-                    if (Parts.Rarity(part) == nextRarity && Array.IndexOf(choices, part) < 0)
+                    if (!blocked.Contains(part) && Parts.Rarity(part) == nextRarity && Array.IndexOf(choices, part) < 0)
                         upgradeBuffer.Add(part);
                 }
                 if (upgradeBuffer.Count > 0)

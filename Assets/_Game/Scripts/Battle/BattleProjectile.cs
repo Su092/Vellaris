@@ -79,7 +79,7 @@ namespace S.Battle
                 item => item.gameObject.SetActive(false), item => Destroy(item.gameObject), maxSize: 64);
         }
 
-        void Retire() => (friendly ? session.FriendlyShots : session.EnemyShots).Release(this);
+        internal void Retire() => (friendly ? session.FriendlyShots : session.EnemyShots).Release(this);
 
         void Update()
         {

@@ -56,9 +56,17 @@ namespace S.Core.Weapons
             var linkBuffer = new List<ShotLink>(4);
             for (int i = rounds.Length - 1; i >= 0; --i)
             {
+                var original = equipment[i];
+                if (original?.InheritedKind is Part donor && catalog.GetPart(donor).LogicScope == PartLogicScope.WholeGunWeapon)
+                {
+                    ref readonly var bonus = ref catalog.GetPartEffect(donor, original.InheritedLevel);
+                    cap *= Half(bonus.MagazineMul);
+                    reloadSpeed *= Half(bonus.ReloadSpeedMul);
+                    fireRate *= Half(bonus.FireRateMul);
+                }
                 var item = resolvedSlots[i];
                 rounds[i] = item != null && catalog.GetPart(item.Kind).IsBullet
-                    ? BuildBulletRound(catalog, frame, in stats, resolvedSlots, rounds.Length, affectedSlots, i, item.Level)
+                    ? BuildBulletRound(catalog, frame, in stats, equipment, resolvedSlots, rounds.Length, affectedSlots, i, item.Level)
                     : null;
 
                 if (item == null) continue;
@@ -129,10 +137,65 @@ namespace S.Core.Weapons
             return -1;
         }
 
+        static float Half(float multiplier) => 1f + (multiplier - 1f) * .5f;
+
+        // Continuous bonuses and penalties retain half their delta. Discrete mechanics yield
+        // one related stat instead of creating another slot, firing sequence or recursive link.
+        static void Inherit(IGameDataCatalog catalog, Part donor, int level, float baseDamage,
+            ref Shot shot, ref float cost)
+        {
+            if (catalog.GetPart(donor).IsBullet)
+            {
+                shot.Damage += .5f * baseDamage * catalog.GetAmmo(donor, level).DamageMultiplier;
+                return;
+            }
+            ref readonly var fx = ref catalog.GetPartEffect(donor, level);
+            switch (donor)
+            {
+                case Part.Echo:
+                case Part.TwinCast:
+                case Part.Alternation:
+                case Part.ImpactRelay:
+                case Part.KillRelay:
+                    shot.Damage *= 1f + .08f * level;
+                    return;
+                case Part.Scatter: shot.Damage *= 1f + fx.SidePelletScale; break;
+                case Part.Charge: shot.Damage *= 1f + fx.ChargeBonus * .1f; break;
+                case Part.Burst: shot.Damage *= 1f + (fx.BurstCount - 1) * .12f; break;
+                case Part.Throttle: cost *= .8f; break;
+                case Part.Homing:
+                case Part.Guidance:
+                case Part.Orbit:
+                    if (shot.Trajectory == default)
+                    {
+                        shot.Trajectory = donor;
+                        shot.OrbitSpeed = fx.OrbitSpeed * .5f;
+                    }
+                    else shot.RangeBonus += .1f * level;
+                    break;
+            }
+            shot.Damage *= Half(fx.DamageMul);
+            shot.Speed *= Half(fx.SpeedMul);
+            shot.Radius *= Half(fx.RadiusMul);
+            shot.Area *= Half(fx.AreaMul);
+            shot.Duration *= Half(fx.DurationMul);
+            shot.Spread *= Half(fx.SpreadMul);
+            shot.RangeBonus = (1f + shot.RangeBonus) * Half(fx.LifetimeMul) - 1f + .5f * fx.RangeBonusAdd;
+            cost *= Half(fx.CostMul);
+            shot.Pierce += (fx.PierceAdd + 1) / 2;
+            shot.Lightning += .5f * fx.LightningRatio;
+            shot.Blast += .5f * fx.BlastRatio;
+            shot.Burn += .5f * fx.BurnRatio;
+            shot.Freeze += .5f * fx.FreezeRatio;
+            shot.Plague += .5f * fx.PlagueMaxHpRatio;
+            shot.ReturnDamage += .5f * fx.ReturnRatio;
+        }
+
         static CompiledRound BuildBulletRound(
             IGameDataCatalog catalog,
             Part frame,
             in GunStats stats,
+            ChainItem[] equipment,
             ChainItem[] slots,
             int length,
             bool[,] affectedSlots,
@@ -252,6 +315,24 @@ namespace S.Core.Weapons
             {
                 s.Burst = 1;
                 if (burstSource >= 0) affectedSlots[burstSource, index] = false;
+            }
+            // Read the physical slot once. Echo copies the main effect, never an extra inheritance.
+            for (int i = 0; i < length; i++)
+            {
+                var item = equipment[i];
+                if (!(item?.InheritedKind is Part donor)) continue;
+                var scope = catalog.GetPart(donor).LogicScope;
+                if (scope == PartLogicScope.WholeGunWeapon) continue;
+                if (catalog.GetPart(item.Kind).IsBullet)
+                {
+                    if (index != i) continue;
+                }
+                else if (scope == PartLogicScope.RightBullet && FindBullet(catalog, slots, length, i, 1) != index)
+                    continue;
+                else if (scope == PartLogicScope.BothAdjacentBullets && FindBullet(catalog, slots, length, i, 1) != index &&
+                         FindBullet(catalog, slots, length, i, -1) != index) continue;
+                Inherit(catalog, donor, item.InheritedLevel, stats.Damage, ref s, ref costMultiplier);
+                affectedSlots[i, index] = true;
             }
             s.Damage *= throttleScale;
             r.Cost = r.FixedCost ? 1f : r.Cost * costMultiplier * (s.Burst > 1 ? 2f : 1f);

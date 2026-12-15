@@ -16,6 +16,9 @@ namespace S.EditorTools.Balance
         {
             CheckEntryPoints();
             Run();
+            ArenaBuildGuard.ValidatePool();
+            MapProgressionCheck.Rules();
+            PracticeRangeCheck.Rules();
             BalanceParityCheck.Run();
             BattleArenaHudCheck.Run();
             BattleHudFontCheck.Run();
@@ -122,11 +125,11 @@ namespace S.EditorTools.Balance
                 Check(!new ScreenTransition(ScreenState.Victory, ScreenState.Victory).EnteringResult, "Repeated result");
                 Check(new ScreenTransition(ScreenState.Shop, ScreenState.Playing).ClearShop, "Stale shop");
                 var maps = Variant("SpawnRules", s => s.TrimEnd() + "\n" +
-                    Cell(s, "bossAt", "90").Split('\n')[1].Replace("Map01", "Map02"));
+                    Cell(s, "bossAt", "90").Split('\n')[1].Replace("Map01", "MapTest"));
                 var data = BalanceDatabase.FromBundle(maps);
                 ref readonly var firstMap = ref data.GetSpawnRule("Map01");
                 var rules = new SpawnRules();
-                rules.Apply(data.GetSpawnRule("Map02"));
+                rules.Apply(data.GetSpawnRule("MapTest"));
                 Check(firstMap.MapId == "Map01" && rules.bossAt == 90, "Map reference overwritten");
             }
             finally { GameDataCatalog.UseDatabase(original); }

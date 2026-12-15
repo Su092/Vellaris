@@ -39,6 +39,7 @@ namespace S.Core.Balance
         readonly StatusRow burnStatus, plagueStatus, freezeStatus, bellSlowStatus;
 
         public IReadOnlyList<Part> AvailableParts { get; }
+        public IReadOnlyList<string> MapPool { get; }
         public IReadOnlyList<TrialRow> Trials { get; }
 
         public ref readonly PlayerRow Player => ref player;
@@ -66,6 +67,11 @@ namespace S.Core.Balance
             StatusesById.TryGetValue("BellSlow", out bellSlowStatus);
             bossArchetype = ReadEnemies(in bundle);
             ReadMaps(in bundle);
+            var pool = new List<string>();
+            foreach (var pair in SpawnsByMapId)
+                if (pair.Value[0].InMapPool) pool.Add(pair.Key);
+            pool.Sort(StringComparer.Ordinal);
+            MapPool = pool.AsReadOnly();
             Trials = ReadTrials(in bundle);
 
             if (validate) BalanceValidator.Validate(this);
@@ -277,12 +283,17 @@ namespace S.Core.Balance
                 row.Require(row.GetFloat("firstElite") >= 0, "firstElite", "不得为负");
                 row.Require(row.GetFloat("nearRadius") >= SpawnRules.MinimumSpawnRadius, "nearRadius", "小于地图下限");
                 row.Require(row.GetFloat("farRadius") >= row.GetFloat("nearRadius"), "farRadius", "不得小于内圈");
+                int count = row.GetInt("bossMaxCount");
+                float repeat = row.GetFloat("bossRepeatSeconds");
+                row.Require(count >= 1 && (count == 1 ? repeat == 0 : repeat > 0), "bossMaxCount", "单次间隔须为零，多轮须有正间隔");
+                row.Require(row.GetInt("bossEliteKills") >= 0, "bossEliteKills", "不得为负");
                 SpawnsByMapId.Add(mapId, new[] { new SpawnRuleRow(mapId, row.GetInt("startCount"), row.GetInt("endCount"),
                     row.GetInt("startCap"), row.GetInt("endCap"), row.GetFloat("startInterval"),
                     row.GetFloat("endInterval"), row.GetFloat("rampSeconds"), row.GetFloat("hpThreatBonus"),
                     row.GetFloat("dmgThreatBonus"), row.GetFloat("firstElite"), row.GetFloat("eliteInterval"),
                     row.GetFloat("bossAt"), row.GetFloat("nearRadius"), row.GetFloat("farRadius"),
-                    row.GetFloat("trialHpMul"), row.GetFloat("trialEliteIntervalMul")) });
+                    row.GetFloat("trialHpMul"), row.GetFloat("trialEliteIntervalMul"),
+                    row.GetBool("inMapPool"), row.GetInt("bossEliteKills"), repeat, count) });
             }
         }
 

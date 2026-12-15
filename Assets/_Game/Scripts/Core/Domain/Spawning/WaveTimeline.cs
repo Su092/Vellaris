@@ -10,7 +10,21 @@ namespace S.Core.Spawning
         readonly IGameDataCatalog catalog;
         readonly SpawnRuleRow map;
         float waveLeft, nextElite;
-        bool bossIssued;
+        bool bossIssued, repeat;
+        float repeatAt;
+        public int EliteKills { get; private set; }
+        public float BossRemaining => bossIssued ? 0f : Math.Max(0f, (repeat ? repeatAt : rules.bossAt) - Elapsed);
+        public void RecordElite()
+        {
+            if (!bossIssued && !repeat) EliteKills++;
+        }
+
+        public void StartNextRound()
+        {
+            repeat = true;
+            bossIssued = false;
+            repeatAt = Elapsed + rules.RepeatSeconds;
+        }
 
         public float Elapsed { get; private set; }
         public float Pressure => Math.Min(1f, Elapsed / Math.Max(1f, rules.rampSeconds));
@@ -54,12 +68,14 @@ namespace S.Core.Spawning
             boss = false;
             if (dt <= 0f) return;
             Elapsed += dt;
-            while (nextElite < rules.bossAt && nextElite <= Elapsed)
+            while (!repeat && !bossIssued && nextElite < rules.bossAt && nextElite <= Elapsed)
             {
                 elites++;
                 nextElite += EliteInterval;
             }
-            if (!bossIssued && Elapsed >= rules.bossAt) boss = bossIssued = true;
+            if (!bossIssued && (BossRemaining <= 0f ||
+                (!repeat && rules.EliteTarget > 0 && EliteKills >= rules.EliteTarget)))
+                boss = bossIssued = true;
             waveLeft -= dt;
             if (waveLeft > 0f) return;
             regular = Math.Min(WaveSize, Math.Max(0, Cap - regularAlive));
