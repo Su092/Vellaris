@@ -29,6 +29,7 @@ namespace S.Battle
 
         [SerializeField] ElasticMotionSettings elasticMotion = new ElasticMotionSettings();
         QingciElasticMotion elasticPose;
+        QingciRetarget retarget;
         QingciRoll roll;
         float readyWeight;
         bool hitPending;
@@ -36,6 +37,7 @@ namespace S.Battle
         internal void NotifyDamage() => hitPending = true;
 
         internal const float ModelScale = 1.155f;
+        internal AnimationClip Idle => idle;
         internal PlayerRoster Roster { get; private set; }
         internal PlayerRoster.Character Character { get; private set; }
         Mesh generatedHands;
@@ -109,27 +111,23 @@ namespace S.Battle
             body.transform.localScale = Vector3.one * ModelScale;
             skin = body.GetComponentInChildren<SkinnedMeshRenderer>();
             fullBody = skin.sharedMesh;
-            if (character.model != model)
-            {
-                generatedHands = CreateHands(skin, !battle);
-                // Keep rigid horns out of the curved horn tracks in Qingci's clips.
-                var head = bodyRoot.Find("Rig/Root/Bounce/Hips/Chest/Head");
-                foreach (Transform child in head)
-                    if (child.name == "Horn.L" || child.name == "Horn.R") child.name = "Rigid" + child.name;
-            }
+            retarget = character.model == model ? null : new QingciRetarget(bodyRoot, model);
+            var motion = retarget?.Source ?? bodyRoot;
+            if (retarget != null) generatedHands = CreateHands(skin, !battle);
             shading = new MaterialPropertyBlock();
             if (handsFieldOfView > 0f)
                 shading.SetFloat(HandProjectionY, 1f / Mathf.Tan(.5f * Mathf.Deg2Rad * handsFieldOfView));
             if (battle)
             {
-                rightHand = bodyRoot.Find("Rig/Root/Bounce/Hips/Chest/Arm.R/Hand.R");
+                // Gameplay always samples the reference pose, independent of the visible arm.
+                rightHand = motion.Find("Rig/Root/Bounce/Hips/Chest/Arm.R/Hand.R");
                 weaponMount = new GameObject("Right hand weapon mount").transform;
                 weaponMount.SetParent(transform, false);
                 WeaponPrefab = defaultWeapon;
                 weapon = Instantiate(defaultWeapon, weaponMount, false);
             }
             SetBodyVisible(false);
-            if (!body.TryGetComponent<Animator>(out var animator)) animator = body.AddComponent<Animator>();
+            if (!motion.TryGetComponent<Animator>(out var animator)) animator = motion.gameObject.AddComponent<Animator>();
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             graph = PlayableGraph.Create(character.id + " locomotion");
@@ -144,9 +142,10 @@ namespace S.Battle
             output.SetSourcePlayable(mixer);
             graph.Play();
             graph.Evaluate(0f);
+            retarget?.Apply(true);
             if (battle)
             {
-                elasticPose = new QingciElasticMotion(bodyRoot, rightHand, movement.Terrain, elasticMotion);
+                elasticPose = new QingciElasticMotion(motion, rightHand, movement.Terrain, elasticMotion);
                 roll = new QingciRoll(controller, bodyRoot, skin, feetLocal, movement.Terrain);
                 roll.BindAccessories(weapon.gameObject);
                 SampleGameplayGrip();
@@ -221,12 +220,17 @@ namespace S.Battle
             // Advance the run cycle by distance travelled, including partial-speed movement.
             runMotion.SetSpeed(Mathf.Clamp(speed, 0f, PlayerDef.SprintSpeed) / PlayerDef.WalkSpeed);
             graph.Evaluate(dt);
-            if (!weapon) return;
+            if (!weapon)
+            {
+                retarget?.Apply(true);
+                return;
+            }
             SampleGameplayGrip();
             float ready = input.FireHeld && !battle.UIPointer && !battle.Clearing ? 1f : 0f;
             readyWeight = Mathf.MoveTowards(readyWeight, ready, dt * (ready > readyWeight ? 10f : 4f));
             elasticPose.Apply(dt, transform.InverseTransformDirection(velocity), controller.isGrounded,
                 hitPending, skin.sharedMesh == fullBody, viewCamera.transform.rotation, readyWeight);
+            retarget?.Apply(skin.sharedMesh != fullBody);
             hitPending = false;
             float remaining = elasticMotion.rollEnabled ? movement.SprintRemaining : 0f;
             roll.Show(remaining, velocity, dt, skin.sharedMesh == fullBody,
@@ -250,14 +254,18 @@ namespace S.Battle
         void UpdateWeaponMount()
         {
             var lens = viewCamera.transform;
-            // The close camera uses the original offset. In the full mesh seat
-            // the prop slightly deeper in the rounded palm.
+            // The other rigs have a centred palm. Qingci's inset is specific
+            // to the off-axis hand on its original skin.
             bool fullPose = bodyRoot.parent == transform && elasticPose.PosingArms;
             Quaternion pose = fullPose ? elasticPose.CarryRotation : lens.rotation;
-            Vector3 grip = fullPose
-                ? rightHand.position + bodyRoot.localScale.x *
-                    (rightHand.rotation * (rightHandGrip * elasticMotion.palmDepth) + pose * elasticMotion.palmInset)
-                : rightHand.TransformPoint(rightHandGrip);
+            Vector3 grip;
+            if (retarget != null && bodyRoot.parent == transform)
+                grip = retarget.Palm;
+            else if (fullPose)
+                grip = rightHand.position + bodyRoot.localScale.x *
+                    (rightHand.rotation * (rightHandGrip * elasticMotion.palmDepth) + pose * elasticMotion.palmInset);
+            else
+                grip = rightHand.TransformPoint(rightHandGrip);
             if (bodyRoot.parent == lens)
                 grip += lens.TransformVector(firstPersonWeaponOffset);
             weaponMount.SetPositionAndRotation(grip, pose);

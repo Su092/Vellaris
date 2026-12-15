@@ -15,11 +15,14 @@ namespace S.UI
             internal PlayerRoster.Character character;
             Transform model;
             readonly Quaternion home;
+            readonly BattlePlayerView player;
+            QingciRetarget retarget;
             internal Vector3 ViewDirection => home * Vector3.forward;
             internal string Hint { get; private set; }
 
-            internal Guest(Transform parent, Vector3 position, PlayerRoster.Character occupant)
+            internal Guest(Transform parent, Vector3 position, PlayerRoster.Character occupant, BattlePlayerView player)
             {
+                this.player = player;
                 slot = new GameObject("Guest").transform;
                 slot.SetParent(parent, false);
                 slot.position = position;
@@ -45,6 +48,8 @@ namespace S.UI
                 model = Object.Instantiate(occupant.model, slot, false).transform;
                 model.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 model.localScale = Vector3.one * BattlePlayerView.ModelScale;
+                var reference = player.Roster.Default.model;
+                retarget = occupant.model == reference ? null : new QingciRetarget(model, reference);
             }
 
             internal float LookAt(Vector3 viewer, int index)
@@ -54,9 +59,10 @@ namespace S.UI
                 float distance = direction.magnitude;
                 var facing = distance > .01f && distance < 2.5f ? Quaternion.LookRotation(direction) : home;
                 slot.rotation = Quaternion.RotateTowards(slot.rotation, facing, 260f * Time.deltaTime);
-                float breath = Mathf.Sin(Time.time * 2.6f + index * 1.7f) * .018f;
-                model.localScale = new Vector3(1f - breath * .4f, 1f + breath, 1f - breath * .4f)
-                    * BattlePlayerView.ModelScale;
+                var idle = player.Idle;
+                var motion = retarget?.Source ?? model;
+                idle.SampleAnimation(motion.gameObject, Mathf.Repeat(Time.time + index * .73f, idle.length));
+                retarget?.Apply();
                 return distance;
             }
         }
@@ -89,7 +95,7 @@ namespace S.UI
             for (int i = 0; i < guests.Length; i++)
             {
                 var occupant = roster.Characters[i + 1];
-                guests[i] = new Guest(root, positions[i], occupant == player.Character ? roster.Default : occupant);
+                guests[i] = new Guest(root, positions[i], occupant == player.Character ? roster.Default : occupant, player);
             }
 
             dialogue = new GameObject("Character dialogue", typeof(RectTransform));

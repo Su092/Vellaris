@@ -32,8 +32,78 @@ public static class QingciMotionCheck
         string scene = index < 0 ? "WalkTest" : index + 1 < args.Length &&
             args[index + 1].StartsWith("Map") ? args[index + 1] : "Map01";
         EditorSceneManager.OpenScene("Assets/_Game/Res/Scene/Arena/Arena_Scene_" + scene + ".unity");
+        CheckRoster(Object.FindAnyObjectByType<BattlePlayerView>());
         SessionState.SetBool(Key, true);
         EditorApplication.EnterPlaymode();
+    }
+
+    // Generic clips can change joint offsets even when an idle silhouette looks fine.
+    // Check the actual weighted mesh as well as the bind lengths on every other rig.
+    static void CheckRoster(BattlePlayerView view)
+    {
+        var roster = PlayerRoster.Load();
+        var run = Read<AnimationClip>(view, "run");
+        foreach (var character in roster.Characters)
+        {
+            if (character == roster.Default) continue;
+            var instance = Object.Instantiate(character.model);
+            var baked = new Mesh();
+            try
+            {
+                var skin = instance.GetComponentInChildren<SkinnedMeshRenderer>();
+                var bones = skin.bones;
+                var rest = character.model.GetComponentInChildren<SkinnedMeshRenderer>().bones;
+                var vertices = skin.sharedMesh.vertices;
+                var triangles = skin.sharedMesh.triangles;
+                var rig = new QingciRetarget(instance.transform, roster.Default.model);
+                var hand = rig.Source.Find("Rig/Root/Bounce/Hips/Chest/Arm.R/Hand.R");
+                var pose = new QingciElasticMotion(rig.Source, hand, null,
+                    new ElasticMotionSettings { terrainFollow = 0f });
+                var foot = instance.transform.Find("Rig/Root/Bounce/Hips/Leg.L/Foot.L");
+                float min = float.PositiveInfinity, max = float.NegativeInfinity, worst = 0f;
+                for (int i = 0; i < 90; i++)
+                {
+                    pose.Restore();
+                    var clip = i < 18 ? view.Idle : run;
+                    clip.SampleAnimation(rig.Source.gameObject, Mathf.Repeat(i / 24f, clip.length));
+                    var dir = i < 18 ? Vector3.zero : i < 54 ? Vector3.forward : Vector3.right;
+                    pose.Apply(1f / 24f, dir * PlayerDef.WalkSpeed, i < 65 || i > 76, i == 82, true,
+                        Quaternion.Euler(45f * Mathf.Sin(i * .1f), 0, 0), i < 45 ? 0f : 1f);
+                    rig.Apply();
+                    for (int j = 0; j < bones.Length; j++)
+                    {
+                        if (bones[j].name != "Bounce")
+                            Check(bones[j].localPosition == rest[j].localPosition, character.id + " joint " + bones[j].name);
+                        Check(bones[j].localScale == rest[j].localScale, character.id + " scale " + bones[j].name);
+                    }
+                    if (i >= 26 && i < 54)
+                    {
+                        float z = instance.transform.InverseTransformPoint(foot.position).z;
+                        min = Mathf.Min(min, z);
+                        max = Mathf.Max(max, z);
+                    }
+
+                    skin.BakeMesh(baked);
+                    var points = baked.vertices;
+                    for (int j = 0; j < triangles.Length; j++)
+                    {
+                        int a = triangles[j], b = triangles[j % 3 == 2 ? j - 2 : j + 1];
+                        float lengthSq = (vertices[a] - vertices[b]).sqrMagnitude;
+                        if (lengthSq < .002f * .002f) continue;
+                        float ratio = (points[a] - points[b]).sqrMagnitude / lengthSq;
+                        worst = Mathf.Max(worst, ratio);
+                    }
+                }
+                Debug.Log($"ROSTER MOTION {character.id} stride={max - min:F3} peakEdgeRatio={Mathf.Sqrt(worst):F2}");
+                Check(max - min > .05f, character.id + " lost its stride");
+                Check(worst < 3f * 3f, character.id + " excessive skin stretch");
+            }
+            finally
+            {
+                Object.DestroyImmediate(baked);
+                Object.DestroyImmediate(instance);
+            }
+        }
     }
 
     [InitializeOnLoadMethod]
