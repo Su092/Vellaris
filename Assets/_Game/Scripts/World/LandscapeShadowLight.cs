@@ -11,6 +11,9 @@ namespace S.World
         [SerializeField] MeshRenderer ground;
         [SerializeField] Transform grove;
         [SerializeField] Shader stampShader;
+        // Optional indoor geometry uses the same atlas without joining the grove's material swap.
+        [SerializeField] Transform interior;
+        [SerializeField] MeshRenderer[] interiorFloors = System.Array.Empty<MeshRenderer>();
 
         const int Resolution = 2048;
         const int TileSize = 256;
@@ -33,7 +36,7 @@ namespace S.World
         Light sun;
         // World-space rotation authored for the day, night and walk-test scenes.
         static readonly Quaternion SunRotation = Quaternion.LookRotation(new Vector3(.55f, -.82f, .4f));
-        Matrix4x4 groveMatrix;
+        Matrix4x4 groveMatrix, interiorMatrix;
         Vector4 mappedRect;
         Vector2 previousRadii;
         bool needsRefresh = true;
@@ -78,7 +81,8 @@ namespace S.World
             }
 
             bool redraw = needsRefresh || !atlas || !atlas.IsCreated()
-                || groveMatrix != grove.localToWorldMatrix;
+                || groveMatrix != grove.localToWorldMatrix
+                || (interior && interiorMatrix != interior.localToWorldMatrix);
             if (redraw)
             {
                 Vector2 slope = new Vector2(direction.x, direction.z) / -direction.y;
@@ -88,6 +92,7 @@ namespace S.World
                     return;
                 }
                 groveMatrix = grove.localToWorldMatrix;
+                if (interior) interiorMatrix = interior.localToWorldMatrix;
                 needsRefresh = false;
             }
 
@@ -96,15 +101,22 @@ namespace S.World
             Vector2 radii = new Vector2(palette.GetFloat("_NearRadius"),palette.GetFloat("_FarRadius"));
             if (installed && !redraw && radii == previousRadii) return;
             receiver ??= new MaterialPropertyBlock();
-            ground.GetPropertyBlock(receiver);
+            BindShadow(ground, direction, radii);
+            foreach (var floor in interiorFloors)
+                if (floor) BindShadow(floor, direction, radii);
+            previousRadii = radii;
+            installed = true;
+        }
+
+        void BindShadow(MeshRenderer surface, Vector3 direction, Vector2 radii)
+        {
+            surface.GetPropertyBlock(receiver);
             receiver.SetTexture(Map,atlas);
             receiver.SetVector(ProjectionRect,mappedRect);
             receiver.SetVector(Ray,new Vector4(direction.x / -direction.y,direction.z / -direction.y,0,0));
             receiver.SetVector(Radii,new Vector4(radii.x,radii.y,0,0));
             receiver.SetFloat(Active,1);
-            ground.SetPropertyBlock(receiver);
-            previousRadii = radii;
-            installed = true;
+            surface.SetPropertyBlock(receiver);
         }
 
         struct CasterMesh
@@ -116,16 +128,21 @@ namespace S.World
 
         bool RenderCasters(Vector2 slope)
         {
-            MeshRenderer[] renderers = grove.GetComponentsInChildren<MeshRenderer>();
+            var renderers = new List<MeshRenderer>();
+            grove.GetComponentsInChildren(renderers);
+            int groveCount = renderers.Count;
+            if (interior) renderers.AddRange(interior.GetComponentsInChildren<MeshRenderer>());
             Vector2 low = Vector2.one * float.PositiveInfinity;
             Vector2 high = Vector2.one * float.NegativeInfinity;
             float bottom = float.PositiveInfinity, top = float.NegativeInfinity;
-            var casters = new List<CasterMesh>(renderers.Length);
+            var casters = new List<CasterMesh>(renderers.Count);
             paletteSource = null;
-            foreach (MeshRenderer caster in renderers)
+            for (int i = 0; i < renderers.Count; ++i)
             {
+                var caster = renderers[i];
+                if (i >= groveCount && System.Array.IndexOf(interiorFloors, caster) >= 0) continue;
                 if (!caster.enabled || !caster.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh) continue;
-                paletteSource = caster;
+                if (i < groveCount) paletteSource = caster;
                 Bounds b = caster.bounds;
                 Vector2 center = new Vector2(b.center.x,b.center.z) + b.center.y * slope;
                 Vector2 extent = new Vector2(b.extents.x,b.extents.z)
@@ -211,14 +228,19 @@ namespace S.World
 
         void ClearReceiver()
         {
-            if (installed && ground)
-            {
-                ground.GetPropertyBlock(receiver);
-                receiver.SetFloat(Active,0);
-                receiver.SetTexture(Map,Texture2D.blackTexture);
-                ground.SetPropertyBlock(receiver);
-            }
+            if (!installed) return;
+            if (ground) ClearShadow(ground);
+            foreach (var floor in interiorFloors)
+                if (floor) ClearShadow(floor);
             installed = false;
+        }
+
+        void ClearShadow(MeshRenderer surface)
+        {
+            surface.GetPropertyBlock(receiver);
+            receiver.SetFloat(Active,0);
+            receiver.SetTexture(Map,Texture2D.blackTexture);
+            surface.SetPropertyBlock(receiver);
         }
 
         void OnDisable()

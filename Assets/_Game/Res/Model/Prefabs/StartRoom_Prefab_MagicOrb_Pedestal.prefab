@@ -280,7 +280,6 @@ GameObject:
   m_Component:
   - component: {fileID: 1527403524605563855}
   - component: {fileID: 962495724783463109}
-  - component: {fileID: 3306155584451794728}
   m_Layer: 0
   m_Name: StartRoom_Prefab_MagicOrb_Pedestal
   m_TagString: Untagged
@@ -330,32 +329,6 @@ Animation:
   m_AnimatePhysics: 0
   m_UpdateMode: 0
   m_CullingType: 0
---- !u!114 &3306155584451794728
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2874920411313282742}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4c1d74e662a84b00b7f4cb446b7126ef, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::S.World.StartRoomCrystalOrb
-  inner:
-    pivot: {fileID: 3518137024724478686}
-    dockAngles: {x: 20, y: 0, z: 0}
-  outer:
-    pivot: {fileID: 3471050229327590858}
-    dockAngles: {x: 0, y: 0, z: -35}
-  localCenter: {x: 0, y: 0.6829999, z: 0}
-  interactionRadius: 1.4
-  dockDuration: 1.8
-  dockedLift: 0.014
-  dockedPeriod: 3
-  pageCard: {fileID: 21300000, guid: 261edd44062966743b0e89961bfcbb18, type: 3}
-  pageAccent: {fileID: 21300000, guid: 71c02abce58b059449fc8ff1c89aab71, type: 3}
-  pageFont: {fileID: 12800000, guid: 054b97d26a64499cb8405bf96621207c, type: 3}
 --- !u!1 &4126131300906640611
 GameObject:
   m_ObjectHideFlags: 0

@@ -76,100 +76,6 @@ public static class StartMenuFlowCheck
         }
     }
 
-    static IEnumerator ExerciseOrb(CharacterController walker, int pass)
-    {
-        var orb = Object.FindFirstObjectByType<StartRoomCrystalOrb>();
-        Check(orb && !orb.TryInteract(), "Orb activated at the entrance");
-        var inner = orb.transform.Find("InnerOrbit");
-        var outer = orb.transform.Find("OuterOrbit");
-        var start = inner.localRotation;
-        var target = inner.position + Vector3.back * .95f;
-        while (Vector2.Distance(new Vector2(walker.transform.position.x, walker.transform.position.z),
-                                new Vector2(target.x, target.z)) > .12f)
-        {
-            var step = target - walker.transform.position;
-            step.y = 0;
-            walker.Move(Vector3.ClampMagnitude(step, 3f * Time.deltaTime));
-            yield return null;
-        }
-        float interactAt = Time.time + (pass == 0 ? .2f : 2.6f);
-        while (Time.time < interactAt) yield return null;
-        Check(Quaternion.Angle(inner.localRotation, start) > 5f, "Orb idle did not play");
-        var innerBefore = inner.localRotation;
-        var outerBefore = outer.localRotation;
-        var positionBefore = outer.localPosition;
-        var roomCamera = Camera.main;
-        var eyePosition = roomCamera.transform.localPosition;
-        var eyeRotation = roomCamera.transform.localRotation;
-        var walkInput = walker.GetComponent<S.Player.LandscapeWalkTest>();
-        Check(orb.TryInteract() && !orb.TryInteract(), "Orb interaction gate");
-        Check(Quaternion.Angle(innerBefore, inner.localRotation) < .1f &&
-              Quaternion.Angle(outerBefore, outer.localRotation) < .1f &&
-              Vector3.Distance(positionBefore, outer.localPosition) < .0001f, "Orb jumped on interact");
-        while (!orb.IsDocked) yield return null;
-        var config = new SerializedObject(orb);
-        foreach (var field in new[]{"inner", "outer"})
-        {
-            var ring = config.FindProperty(field);
-            var pivot = (Transform)ring.FindPropertyRelative("pivot").objectReferenceValue;
-            var angles = ring.FindPropertyRelative("dockAngles").vector3Value;
-            Check(Quaternion.Angle(pivot.localRotation, Quaternion.Euler(angles)) < .1f &&
-                  Vector3.Distance(pivot.localPosition, config.FindProperty("localCenter").vector3Value) < .0001f,
-                  "Orb missed its docking pose");
-        }
-        var center = config.FindProperty("localCenter").vector3Value;
-        var lift = config.FindProperty("dockedLift").floatValue;
-        float period = config.FindProperty("dockedPeriod").floatValue;
-        foreach (var ring in new[]{inner, outer})
-        {
-            var orientation = ring.localRotation;
-            float maxLift = 0f;
-            bool descended = false;
-            float until = Time.time + period * 1.3f;
-            while (Time.time < until)
-            {
-                var offset = ring.localPosition - center;
-                Check(Mathf.Abs(offset.x) + Mathf.Abs(offset.z) < .0001f &&
-                      offset.y >= -.0001f && offset.y <= lift + .0001f &&
-                      Quaternion.Angle(ring.localRotation, orientation) < .1f, "Docked orbit left its bounds");
-                maxLift = Mathf.Max(offset.y, maxLift);
-                descended |= maxLift - offset.y > .4f * lift;
-                yield return null;
-            }
-            Check(lift > 0f && descended, "Room orb must visibly hover after docking");
-        }
-        Check(orb.IsDocked && !orb.TryInteract(), "Docked orb accepted a second interaction");
-        var page = Object.FindFirstObjectByType<OrbGrowthPage>();
-        Check(page && !walkInput.enabled && Cursor.visible, "Growth page input");
-        Button Option(string key) => page.GetComponentsInChildren<Button>().Single(b => b.name == key);
-        Check(Option("Purse").interactable && !Option("Bell").interactable, "Magic item defaults");
-        Option("配件屏蔽").onClick.Invoke();
-        var part = Option("Part 0");
-        part.onClick.Invoke();
-        Check(part.GetComponentInChildren<Text>().text.Contains("已屏蔽"), "Block part");
-        part.onClick.Invoke();
-        Option("下一页").onClick.Invoke();
-        Check(Option("Part 0").GetComponentInChildren<Text>().text == Parts.Name(Parts.Available[16]), "Part page");
-        Option("魔法物品").onClick.Invoke();
-        var orbPosition = roomCamera.WorldToViewportPoint(orb.transform.TransformPoint(center));
-        Check(orbPosition.z > 0 && orbPosition.x > .1f && orbPosition.x < .4f, "Orb framing");
-        Option("返回  Esc").onClick.Invoke();
-        Check(!walkInput.enabled && !page.GetComponent<CanvasGroup>().interactable, "Returning camera owns input");
-        while (!walkInput.enabled) yield return null;
-        Check(!page.gameObject.activeSelf && walkInput.enabled &&
-              Vector3.Distance(eyePosition, roomCamera.transform.localPosition) < .001f &&
-              Quaternion.Angle(eyeRotation, roomCamera.transform.localRotation) < .1f, "Return to room");
-        Check(orb.TryInteract() && page.gameObject.activeSelf, "Reopen growth page");
-        orb.ClosePage();
-        while (!walkInput.enabled) yield return null;
-        // Return to the clear central aisle before continuing toward the portal.
-        while (walker.transform.position.x < -.1f)
-        {
-            walker.Move(Vector3.right * (3f * Time.deltaTime));
-            yield return null;
-        }
-    }
-
     static IEnumerator VerifyTrial(TrialLoadout preset, BattleSession battle, Shot shot)
     {
         Check(battle.Director.WaveSize == battle.waves.endCount && battle.Director.Cap == battle.waves.endCap &&
@@ -551,9 +457,12 @@ public static class StartMenuFlowCheck
             var walker = Camera.main.GetComponentInParent<CharacterController>();
             Check(walker && !GameObject.Find("Portal caption") && !GameObject.Find("Enter arena"), "Room interaction");
             Check(!portal.TryInteract(), "Portal activated from the entrance");
-            waitingFor = "crystal orb idle and docking";
-            var orbCheck = ExerciseOrb(walker, pass);
-            while (orbCheck.MoveNext()) yield return null;
+            var tavern = GameObject.Find("Tavern_Prefab_Interior");
+            Check(tavern && !GameObject.Find("StartRoom_Interior") && !GameObject.Find("SM_Hero_MagicOrb_Pedestal"),
+                "Expected the tavern without the old interior");
+            var furniture = tavern.GetComponentsInChildren<MeshRenderer>();
+            Check(furniture.Length > 0 && furniture.All(r => r.sharedMaterials.All(m => m && m.shader.name == "S/Arena/Tavern")),
+                "Tavern renderers must use the arena palette");
             var core = GameObject.Find("SM_Portal_EnergyCore").GetComponent<Renderer>();
             Check(core.sharedMaterial.shader.name == "S/StartRoom/Portal", "Vortex material");
             var outer = GameObject.Find("SM_Portal_Ring_OuterRose").transform.parent;

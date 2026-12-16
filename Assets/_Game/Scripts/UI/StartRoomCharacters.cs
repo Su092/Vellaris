@@ -26,7 +26,7 @@ namespace S.UI
                 slot = new GameObject("Guest").transform;
                 slot.SetParent(parent, false);
                 slot.position = position;
-                home = Quaternion.LookRotation(new Vector3(0, 0, position.z < 0 ? -3.56f : -.5f) - position);
+                home = Quaternion.LookRotation(Vector3.ProjectOnPlane(player.transform.position - position, Vector3.up));
                 slot.rotation = home;
                 var collider = slot.gameObject.AddComponent<CapsuleCollider>();
                 collider.center = Vector3.up * .55f;

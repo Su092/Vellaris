@@ -1,5 +1,4 @@
 using S.Player;
-using S.World;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -18,7 +17,6 @@ namespace S.UI
         PlayerRoster.Character current;
         float confirmedUntil;
         LandscapeWalkTest walker;
-        StartRoomCrystalOrb orb;
         StartRoomPortal portal;
         Canvas canvas;
         CanvasGroup appearance;
@@ -26,7 +24,6 @@ namespace S.UI
         void Start()
         {
             walker = GetComponent<LandscapeWalkTest>();
-            orb = FindAnyObjectByType<StartRoomCrystalOrb>();
             portal = FindAnyObjectByType<StartRoomPortal>();
             characters = new StartRoomCharacters(walker, guestPositions, font, dialogueCard);
 
@@ -94,9 +91,8 @@ namespace S.UI
             bool talking = characters.Talking;
             var guest = characters.Update();
             if (talking) return;
-            bool nearOrb = walker.isActiveAndEnabled && orb && orb.isActiveAndEnabled && orb.CanInteract(out _);
             bool nearPortal = walker.isActiveAndEnabled && portal && portal.isActiveAndEnabled && portal.CanInteract();
-            bool available = guest != null || nearOrb || nearPortal;
+            bool available = guest != null || nearPortal;
             talkHint.text = guest?.Hint ?? "";
             if (current != characters.Current)
             {
@@ -118,9 +114,8 @@ namespace S.UI
                 characters.Open(guest);
                 return;
             }
-            bool used = nearOrb ? orb.TryInteract() : portal.TryInteract();
-            if (used) canvas.enabled = false;
-            else if (nearPortal && !string.IsNullOrEmpty(portal.LoadError))
+            if (portal.TryInteract()) canvas.enabled = false;
+            else if (!string.IsNullOrEmpty(portal.LoadError))
             {
                 var notice = appearance.GetComponentInChildren<Text>();
                 notice.text = portal.LoadError;
