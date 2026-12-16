@@ -118,7 +118,8 @@ public static class MapProgressionCheck
         var portal = Object.FindAnyObjectByType<StartRoomPortal>();
         var controller = Camera.main.GetComponentInParent<CharacterController>();
         controller.enabled = false;
-        controller.transform.position += GameObject.Find("SM_Portal_EnergyCore").transform.position - Camera.main.transform.position;
+        var portalCenter = GameObject.Find("SM_Portal_EnergyCore").transform.position;
+        controller.transform.position = new Vector3(portalCenter.x, controller.transform.position.y, portalCenter.z - .9f);
         controller.enabled = true;
         S.AppServices.RunContext.TestSeed = Enumerable.Range(0, 10000).First(seed =>
             ExchangeContract.Roll(seed, 2)?.Any(c => c.Kind == ContractKind.Pursuit) == true &&

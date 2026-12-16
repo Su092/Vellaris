@@ -24,6 +24,8 @@ namespace S.Battle
         [SerializeField, Tooltip("Optional vertical field of view for the hands. Zero uses the scene camera.")]
         float handsFieldOfView;
         [SerializeField] Vector3 firstPersonWeaponOffset = new Vector3(0f, -.09f, 0f);
+        [SerializeField] float thirdPersonWeaponDrop = .04f;
+        [SerializeField] bool startInThirdPerson;
         [SerializeField] Vector3 shoulderOffset = new Vector3(.78f, .22f, -3.1f);
         [SerializeField, Min(.05f)] float switchDuration = .36f;
 
@@ -84,8 +86,21 @@ namespace S.Battle
             controller = GetComponent<CharacterController>();
             movement = GetComponent<LandscapeWalkTest>();
 
+            thirdPerson = startInThirdPerson;
+            if (thirdPerson)
+            {
+                transition = 1f;
+                boomDistance = shoulderOffset.magnitude;
+            }
             Roster = PlayerRoster.Load();
             BuildBody(Roster.Selected);
+        }
+
+        void Start()
+        {
+            if (!startInThirdPerson) return;
+            cameraAngles = new Vector2(movement.LookPitch, transform.eulerAngles.y);
+            UpdateCamera(0f);
         }
 
         internal void SwitchRoomCharacter(PlayerRoster.Character next)
@@ -126,7 +141,7 @@ namespace S.Battle
                 WeaponPrefab = defaultWeapon;
                 weapon = Instantiate(defaultWeapon, weaponMount, false);
             }
-            SetBodyVisible(false);
+            SetBodyVisible(thirdPerson && boomDistance >= BodyRevealDistance);
             if (!motion.TryGetComponent<Animator>(out var animator)) animator = motion.gameObject.AddComponent<Animator>();
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
@@ -142,7 +157,7 @@ namespace S.Battle
             output.SetSourcePlayable(mixer);
             graph.Play();
             graph.Evaluate(0f);
-            retarget?.Apply(0f, true);
+            retarget?.Apply(0f, skin.sharedMesh != fullBody);
             if (battle)
             {
                 elasticPose = new QingciElasticMotion(motion, rightHand, movement.Terrain, elasticMotion);
@@ -199,11 +214,14 @@ namespace S.Battle
             if (battle && !battle.Playing) return;
             if (!battle)
             {
+                // Keep the avatar in the paused scene. Dialogue hides it for the close-up.
+                if (Time.timeScale == 0f) return;
                 skin.enabled = movement.isActiveAndEnabled;
                 if (!skin.enabled) return;
             }
             var input = BattleInputSnapshot.Sample();
-            if (battle && input.SwitchViewDown) thirdPerson = !thirdPerson;
+            bool useShoulderCamera = battle || startInThirdPerson;
+            if (useShoulderCamera && input.SwitchViewDown) thirdPerson = !thirdPerson;
             float dt = Time.deltaTime;
             // The first frame after resuming can still have zero scaled time.
             if (dt <= 0f) return;
@@ -213,7 +231,7 @@ namespace S.Battle
             runWeight = Mathf.MoveTowards(runWeight, Mathf.InverseLerp(.08f, 1.8f, speed), dt * 7f);
             roll?.Restore();
             elasticPose?.Restore();
-            if (battle) UpdateCamera(dt);
+            if (useShoulderCamera) UpdateCamera(dt);
             else bodyRoot.localPosition = handsOffset - Vector3.up * (RunHandsDrop * runWeight);
             mixer.SetInputWeight(0, 1f - runWeight);
             mixer.SetInputWeight(1, runWeight);
@@ -222,7 +240,7 @@ namespace S.Battle
             graph.Evaluate(dt);
             if (!weapon)
             {
-                retarget?.Apply(dt, true);
+                retarget?.Apply(dt, skin.sharedMesh != fullBody);
                 return;
             }
             SampleGameplayGrip();
@@ -268,6 +286,8 @@ namespace S.Battle
                 grip = rightHand.TransformPoint(rightHandGrip);
             if (bodyRoot.parent == lens)
                 grip += lens.TransformVector(firstPersonWeaponOffset);
+            else
+                grip -= pose * Vector3.up * thirdPersonWeaponDrop;
             weaponMount.SetPositionAndRotation(grip, pose);
         }
 

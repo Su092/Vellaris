@@ -1,4 +1,4 @@
-using S.Infrastructure.Flow;
+using S.Battle;
 using UnityEngine;
 
 namespace S.UI
@@ -8,7 +8,7 @@ namespace S.UI
         [SerializeField] Transform core;
         [SerializeField] Transform[] rings;
         [SerializeField, Min(.1f)] float interactionRadius = 1.4f;
-        Transform eyes;
+        BattlePlayerView player;
         Vector3[] restPositions;
         Quaternion[] restRotations;
         bool loading;
@@ -26,7 +26,7 @@ namespace S.UI
             }
         }
 
-        void Start() => eyes = Camera.main.transform;
+        void Start() => player = Camera.main.GetComponentInParent<BattlePlayerView>();
 
         void Update()
         {
@@ -42,8 +42,8 @@ namespace S.UI
 
         internal bool CanInteract()
         {
-            if (loading || !eyes) return false;
-            Vector3 offset = eyes.position - core.position;
+            if (loading || !player) return false;
+            Vector3 offset = player.EyePosition - core.position;
             return Mathf.Abs(offset.y) <= 2f && offset.x * offset.x + offset.z * offset.z <= interactionRadius * interactionRadius;
         }
 

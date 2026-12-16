@@ -276,6 +276,7 @@ public static class QingciMotionCheck
         var freeArm = chest.Find("Arm.L");
         var prop = Read<Transform>(view, "weaponMount");
         var authoredAnchor = Read<Vector3>(view, "rightHandGrip");
+        float weaponDrop = Read<float>(view, "thirdPersonWeaponDrop");
         var settings = Read<object>(view, "elasticMotion");
         float expectedDepth = (float)settings.GetType().GetField("palmDepth").GetValue(settings);
         var ball = view.transform.Find("Qingci roll squash/Qingci curled up").GetComponent<MeshRenderer>();
@@ -295,7 +296,8 @@ public static class QingciMotionCheck
         var rig = Read<object>(view, "elasticPose");
         var original = Read<Mesh>(view, retarget == null ? "firstPersonHands" : "generatedHands");
         var skin = model.GetComponentInChildren<SkinnedMeshRenderer>();
-        Check(game.Playing && skin.sharedMesh == original && model.parent == game.eyes.transform, "First person setup");
+        Check(game.Playing && model.parent == view.transform && skin.sharedMesh == Read<Mesh>(view, "fullBody")
+            && game.eyes.transform.localPosition.z < -1f, "Expected third person at battle start");
         // Run the real controller and late pose deterministically without OS keyboard input.
         view.enabled = walk.enabled = game.enabled = false;
         // Existing spawns keep chasing the player even while the wave driver is disabled.
@@ -306,7 +308,6 @@ public static class QingciMotionCheck
             typeof(LandscapeWalkTest).GetMethod("Walk", Private));
         var update = (Action)Delegate.CreateDelegate(typeof(Action), view, typeof(BattlePlayerView).GetMethod("LateUpdate", Private));
         var restore = (Action)Delegate.CreateDelegate(typeof(Action), rig, rig.GetType().GetMethod("Restore"));
-        Write(view, "thirdPerson", true);
         float runLow = 1f, runHigh = 1f, rebound = 1f;
         float maxLean = 0, maxHorn = 0, minScale = 1, maxScale = 1, maxHand = 0, minHit = 1;
         bool leftGround = false, landed = false;
@@ -400,12 +401,13 @@ public static class QingciMotionCheck
             {
                 Check(model.parent == view.transform && Read<bool>(rig,"applied"), "Third person pose inactive at " + i);
                 Check(float.IsFinite(foot.position.y), "Invalid foot");
+                Vector3 palmAnchor = prop.position + prop.up * weaponDrop;
                 Vector3 offset = Quaternion.Inverse(hand.rotation) *
-                    (prop.position - hand.position - prop.rotation * (inset * model.localScale.x));
+                    (palmAnchor - hand.position - prop.rotation * (inset * model.localScale.x));
                 if (i < 420 || i > 494)
                     maxGripError = Mathf.Max(maxGripError, retarget == null
                         ? Vector3.Distance(offset, authoredAnchor * (model.localScale.x * expectedDepth))
-                        : Vector3.Distance(prop.position, retarget.Palm));
+                        : Vector3.Distance(palmAnchor, retarget.Palm));
                 if (ball.enabled)
                 {
                     var scale = ball.transform.parent;

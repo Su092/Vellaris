@@ -274,6 +274,7 @@ public static class StartMenuFlowCheck
             while (!load.isDone) yield return null;
             yield return null;
             var game = Object.FindAnyObjectByType<BattleSession>();
+            Check(game.eyes.transform.localPosition.z < -1f, "Practice range did not start in third person");
             var hud = game.Hud.GetComponent<CanvasGroup>();
             Check(hud && hud.alpha == 0 && !hud.blocksRaycasts, "Immersion HUD");
             game.Pause();
@@ -448,14 +449,14 @@ public static class StartMenuFlowCheck
             var portal = Object.FindFirstObjectByType<StartRoomPortal>();
             Check(portal && !GameObject.Find("Qingci") && !Object.FindFirstObjectByType<BattleSession>(), "Room contents");
             yield return null;
-            var scenery = Object.FindFirstObjectByType<LandscapeDayNight>();
-            Check(scenery && Mathf.Abs(scenery.NightBlend - expectedNight) < .12f, "Room lost menu time of day");
-            var skyPhase = RenderSettings.skybox.GetFloat("_Night");
-            Check(Mathf.Abs(scenery.NightBlend - skyPhase) < .002f &&
-                  Mathf.Abs(Shader.GetGlobalFloat("_ArenaNightBlend") - skyPhase) < .002f,
-                  "Room lighting and exterior sky differ");
+            var roomClock = Camera.main.GetComponent<StartMenuDayNightCycle>();
+            Check(roomClock && Mathf.Abs(roomClock.NightAmount - expectedNight) < .12f, "Room lost menu time of day");
+            Check(RenderSettings.skybox && RenderSettings.skybox.shader.name == "S/StartRoom/Tavern Skybox"
+                && !Object.FindAnyObjectByType<LandscapeGrassField>() && !Object.FindAnyObjectByType<LandscapeDayNight>()
+                && !GameObject.Find("Window groves"), "Room must use the indoor skybox without outdoor scenery");
             var walker = Camera.main.GetComponentInParent<CharacterController>();
             Check(walker && !GameObject.Find("Portal caption") && !GameObject.Find("Enter arena"), "Room interaction");
+            Check(Camera.main.transform.localPosition.z < -1f, "Tavern did not start in third person");
             Check(!portal.TryInteract(), "Portal activated from the entrance");
             var tavern = GameObject.Find("Tavern_Prefab_Interior");
             Check(tavern && !GameObject.Find("StartRoom_Interior") && !GameObject.Find("SM_Hero_MagicOrb_Pedestal"),
@@ -486,6 +487,7 @@ public static class StartMenuFlowCheck
             while (SceneManager.GetActiveScene().path == Room) yield return null;
             var battle = Object.FindFirstObjectByType<BattleSession>();
             Check(battle && battle.Playing && battle.Run != null && battle.Hp > 0 && Object.FindFirstObjectByType<BattleHudView>(), "First arena failed to start");
+            Check(battle.eyes.transform.localPosition.z < -1f, "Battle did not start in third person");
             Check(!Object.FindFirstObjectByType<StartMenuPlay>() && Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Length == 1, "Menu objects survived load");
             if (pass == 0)
             {
@@ -493,6 +495,7 @@ public static class StartMenuFlowCheck
                 waitingFor = "restarted battle";
                 while (battle) yield return null;
                 Check(Object.FindFirstObjectByType<BattleSession>().Stage == 1 && Object.FindFirstObjectByType<BattleSession>().Playing, "Restart target");
+                Check(Camera.main.transform.localPosition.z < -1f, "Restart did not restore third person");
                 var back = SceneManager.LoadSceneAsync(0);
                 waitingFor = "return to menu for submit check";
                 while (!back.isDone) yield return null;
@@ -531,10 +534,12 @@ public static class StartMenuFlowCheck
             var walker = Camera.main.GetComponentInParent<CharacterController>();
             walker.enabled = false;
             var destination = GameObject.Find("SM_Portal_EnergyCore").transform.position;
-            walker.transform.position += destination - Camera.main.transform.position;
+            walker.transform.position = new Vector3(destination.x, walker.transform.position.y, destination.z - .9f);
             walker.enabled = true;
             Check(portal.TryInteract(), "Trial portal");
-            while (SceneManager.GetActiveScene().path == Room) yield return null;
+            while (SceneManager.GetActiveScene().path == Room || SceneLoadingView.IsLoading) yield return null;
+            // Let the third-person pose finish its first LateUpdate before simulating input.
+            yield return null;
             var battle = Object.FindFirstObjectByType<BattleSession>();
             var expected = new RunState(0);
             preset.Equip(expected);

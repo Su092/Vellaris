@@ -9,10 +9,12 @@ namespace S.World
         [SerializeField, Min(0.1f)] float transitionSeconds = 18f;
         [SerializeField, Min(0f)] float nightHoldSeconds = 27f;
 
+        [SerializeField] bool driveRoomLighting;
+        static readonly int RoomNight = Shader.PropertyToID("_ArenaNightBlend");
         static readonly int NightBlend = Shader.PropertyToID("_StartMenuNightBlend");
         static float? nextRoomTime;
         float elapsed;
-        float previousBlend;
+        float previousBlend, previousRoomNight;
         bool rendering;
 
         public float Duration => dayHoldSeconds + nightHoldSeconds + 2f * transitionSeconds;
@@ -49,6 +51,11 @@ namespace S.World
         {
             previousBlend = Shader.GetGlobalFloat(NightBlend);
             Shader.SetGlobalFloat(NightBlend, NightAmount);
+            if (driveRoomLighting)
+            {
+                previousRoomNight = Shader.GetGlobalFloat(RoomNight);
+                Shader.SetGlobalFloat(RoomNight, NightAmount);
+            }
             rendering = true;
         }
 
@@ -59,6 +66,7 @@ namespace S.World
         {
             if (!rendering) return;
             Shader.SetGlobalFloat(NightBlend, previousBlend);
+            if (driveRoomLighting) Shader.SetGlobalFloat(RoomNight, previousRoomNight);
             rendering = false;
         }
     }

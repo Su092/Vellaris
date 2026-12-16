@@ -48,10 +48,10 @@ float4 _ArenaShadowRect, _ArenaShadowMap_TexelSize;
 float2 _ArenaShadowRay, _ArenaShadowRadii;
 float _ArenaShadowEnabled;
 
-float3 GroundSurfaceColour(float3 world, float3 normal, float tipAccent)
+// Coverage can darken a textured surface without applying the outdoor palette.
+float GroundShadowCoverage(float3 world, out float2 casterPivot)
 {
-    float lit = LightBand(normal,.75);
-    float3 ground = GroundColour(lerp(lit,1-lit,tipAccent),world.xz);
+    casterPivot = 0;
     if (_ArenaShadowEnabled > .5)
     {
         float2 projected = world.xz + world.y * _ArenaShadowRay;
@@ -70,11 +70,23 @@ float3 GroundSurfaceColour(float3 world, float3 normal, float tipAccent)
         if (caster.a > .001 && all(uv >= 0) && all(uv <= 1))
         {
             // The atlas stores coverage-weighted pivot XZ and altitude, not a painted colour.
-            float3 source = caster.xyz / caster.a;
-            float cover = coverage * aboveGround;
-            float tint = RadialTint(source.xy,_ArenaShadowRadii);
-            ground = lerp(ground,ObstacleColour(tint,1-tipAccent),cover);
+            casterPivot = caster.xy / caster.a;
+            return coverage * aboveGround;
         }
+    }
+    return 0;
+}
+
+float3 GroundSurfaceColour(float3 world, float3 normal, float tipAccent)
+{
+    float lit = LightBand(normal,.75);
+    float3 ground = GroundColour(lerp(lit,1-lit,tipAccent),world.xz);
+    float2 casterPivot;
+    float cover = GroundShadowCoverage(world, casterPivot);
+    if (cover > 0)
+    {
+        float tint = RadialTint(casterPivot,_ArenaShadowRadii);
+        ground = lerp(ground,ObstacleColour(tint,1-tipAccent),cover);
     }
     return ground;
 }

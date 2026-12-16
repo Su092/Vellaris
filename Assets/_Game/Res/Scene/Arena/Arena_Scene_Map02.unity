@@ -3129,6 +3129,7 @@ MonoBehaviour:
   handsOffset: {x: -0.08, y: -0.806, z: 0.418}
   handsFieldOfView: 0
   firstPersonWeaponOffset: {x: -0.09486714, y: -0.07612428, z: 0.00004159}
+  startInThirdPerson: 1
   shoulderOffset: {x: 0.78, y: 0.22, z: -3.1}
   switchDuration: 0.36
 --- !u!114 &1798012406

@@ -7,12 +7,10 @@ Shader "S/Arena/Tavern"
         [NoScaleOffset] _EmissionMap ("Lamp mask", 2D) = "black" {}
         [HDR] _EmissionColor ("Lamp intensity", Color) = (0,0,0,0)
         [Toggle] _Floor ("Ground surface", Float) = 0
-        _NearRadius ("Pink radius (metres)", Float) = 8
-        _FarRadius ("Midtone radius (metres)", Float) = 36
     }
     SubShader
     {
-        Tags { "RenderType"="Opaque" "DisableBatching"="True" }
+        Tags { "RenderType"="Opaque" }
         Pass
         {
             Tags { "LightMode"="ForwardBase" }
@@ -20,12 +18,10 @@ Shader "S/Arena/Tavern"
             #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
-            // The tavern keeps independent atlas materials. Follow LandscapeDayNight's global clock.
-            #define _Night _ArenaNightBlend
             #include "Arena_Shader_Palette.cginc"
             sampler2D _MainTex, _EmissionMap;
             float4 _MainTex_ST, _Color, _EmissionColor;
-            float _NearRadius, _FarRadius, _Floor;
+            float _ArenaNightBlend, _Floor;
 
             struct Varyings
             {
@@ -33,7 +29,6 @@ Shader "S/Arena/Tavern"
                 float2 uv : TEXCOORD0;
                 float3 world : TEXCOORD1;
                 float3 normal : TEXCOORD2;
-                float tint : TEXCOORD3;
             };
 
             Varyings vert(appdata_base v)
@@ -43,7 +38,6 @@ Shader "S/Arena/Tavern"
                 o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.normal = UnityObjectToWorldNormal(v.normal);
-                o.tint = RadialTint(unity_ObjectToWorld._m03_m23, float2(_NearRadius, _FarRadius));
                 return o;
             }
 
@@ -55,20 +49,15 @@ Shader "S/Arena/Tavern"
                     paint = LinearToGammaSpace(paint);
                     lamp = LinearToGammaSpace(lamp);
                 #endif
-                // Retain the atlas patterns and contrast within the arena's two-tone palette.
-                float value = dot(paint, float3(.299,.587,.114));
-                float3 pigment;
+                // Scale brightness only, so both light bands keep the original atlas hues.
+                float lit = LightBand(i.normal, _Floor > .5 ? .75 : .24);
+                float brightness = lerp(.82, 1, lit) * lerp(1, .62, _ArenaNightBlend);
                 if (_Floor > .5)
-                    pigment = GroundSurfaceColour(i.world, i.normal, 0);
-                else
                 {
-                    float lit = LightBand(i.normal, .24);
-                    pigment = lerp(ObstacleColour(i.tint, lit), GroundColour(lit, i.world.xz),
-                                   smoothstep(.36, .90, value));
+                    float2 pivot;
+                    brightness *= 1 - .28 * GroundShadowCoverage(i.world, pivot);
                 }
-                float3 colour = pigment * (.55 + .70 * value);
-                colour += (paint - value) * lerp(.33, .16, _Night);
-                return OutputColour(saturate(colour + lamp * lerp(.35, .78, _Night)));
+                return OutputColour(saturate(paint * brightness + lamp));
             }
             ENDCG
         }

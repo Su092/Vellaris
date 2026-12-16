@@ -397,6 +397,7 @@ MonoBehaviour:
   firstPersonHands: {fileID: 4300000, guid: 91b8ad10eff4d1844885b2cd9af33539, type: 2}
   handsOffset: {x: -0.08, y: -0.806, z: 0.418}
   firstPersonWeaponOffset: {x: -0.09486714, y: -0.07612428, z: 0.00004159}
+  startInThirdPerson: 1
   shoulderOffset: {x: 0.78, y: 0.22, z: -3.1}
   switchDuration: 0.36
 --- !u!4 &1392765184

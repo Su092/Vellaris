@@ -122,17 +122,18 @@ namespace S.UI
         internal Guest Update()
         {
             var eyes = camera.transform;
+            var playerEye = player.EyePosition;
             Guest target = null;
             float best = .68f;
             for (int i = 0; i < guests.Length; i++)
             {
                 var guest = guests[i];
-                float distance = guest.LookAt(eyes.position, i);
+                float distance = guest.LookAt(Talking ? eyes.position : playerEye, i);
                 if (Talking || !walker.isActiveAndEnabled || distance > 1.85f) continue;
                 var head = guest.slot.position + Vector3.up * .72f;
-                float score = Vector3.Dot(eyes.forward, (head - eyes.position).normalized) - .04f * distance;
+                float score = Vector3.Dot(eyes.forward, (head - playerEye).normalized) - .04f * distance;
                 if (score <= best) continue;
-                if (Physics.Linecast(eyes.position, head, out var hit) && hit.transform != guest.slot) continue;
+                if (Physics.Linecast(playerEye, head, out var hit, BattleSession.MapMask, QueryTriggerInteraction.Ignore) && hit.transform != guest.slot) continue;
                 target = guest;
                 best = score;
             }
@@ -171,9 +172,11 @@ namespace S.UI
             var feet = speaker.slot.position;
             // Move around the guest towards the aisle, never back through a wall.
             float t = Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - openedAt) / .32f);
-            var offset = Vector3.ProjectOnPlane(origin - feet, Vector3.up);
+            // Pull the shoulder camera in along its clear path before orbiting the guest.
+            var pivot = Vector3.Lerp(origin, player.EyePosition, Mathf.Clamp01(t * 2f));
+            var offset = Vector3.ProjectOnPlane(pivot - feet, Vector3.up);
             float yaw = Vector3.SignedAngle(offset, speaker.ViewDirection, Vector3.up);
-            var direction = Quaternion.AngleAxis(yaw * t, Vector3.up) * offset.normalized;
+            var direction = Quaternion.AngleAxis(yaw * Mathf.Max(0f, 2f * t - 1f), Vector3.up) * offset.normalized;
             var position = feet + direction * Mathf.Lerp(offset.magnitude, 1.46f, t);
             position.y = Mathf.Lerp(origin.y, feet.y + .96f, t);
             var rotation = Quaternion.LookRotation(feet + Vector3.up * .38f - position);
