@@ -145,7 +145,7 @@ public static class MapProgressionCheck
                 var contractView = GameObject.Find("Equivalent exchange");
                 Check(!game.Playing && Time.timeScale == 0 && contractView && game.ContractOffers.Length == 3, "contract pause");
                 int index = stage == 2 ? Array.FindIndex(game.ContractOffers, c => c.Kind == ContractKind.Pursuit) : -1;
-                var choice = contractView.transform.Find(index < 0 ? "Skip contract" : "Contract " + index).GetComponent<Button>();
+                var choice = contractView.transform.Find(index < 0 ? "CloseButton" : "Contract " + index).GetComponent<Button>();
                 var pointer = new PointerEventData(EventSystem.current)
                 {
                     position = RectTransformUtility.WorldToScreenPoint(null, choice.transform.position)
@@ -219,11 +219,16 @@ public static class MapProgressionCheck
             while (Time.realtimeSinceStartup < until) yield return null;
             var view = game.Hud.transform.Find("Boss reward");
             var claim = view.GetComponentsInChildren<Button>().Single(b => b.name == "ConfirmChest");
-            var cards = view.GetComponentsInChildren<Button>().Where(b => b != claim && b.interactable).ToArray();
+            var cards = view.GetComponentsInChildren<Button>().Where(b => b.name.StartsWith("Card_") && b.interactable).ToArray();
             Check(cards.Length == 5,"card count " + cards.Length);
             cards[0].onClick.Invoke();
             cards[1].onClick.Invoke();
             Check(game.ChestPicks == 2 && claim.interactable && !cards[2].interactable,"toggle");
+            view.GetComponentsInChildren<Button>().Single(b => b.name == "CloseButton").onClick.Invoke();
+            Check(!claim.isActiveAndEnabled && game.Offers == offers && game.ChestPicks == 2, "close lost boss picks");
+            view.GetComponentsInChildren<Button>().Single(b => b.name == "继续选择首领奖励").onClick.Invoke();
+            Check(claim.isActiveAndEnabled && claim.interactable && game.Offers == offers && game.ChestPicks == 2,
+                "reopening changed boss picks");
             if (stage == 2) while (run.FreeBagSlots > 0) run.StoreReward(Parts.Available[0]);
             int free = run.FreeBagSlots;
             claim.onClick.Invoke();
@@ -235,8 +240,8 @@ public static class MapProgressionCheck
                 game.ArrangeBossBag();
                 Check(game.Screen == ScreenState.Bag, "arrange");
                 yield return null;
-                game.Resume();
-                Check(game.Offers == offers && game.ChestPicks == 2,"rerolled");
+                Object.FindAnyObjectByType<UpgradeStationView>().layout.Find("CloseButton").GetComponent<Button>().onClick.Invoke();
+                Check(game.Screen == ScreenState.Upgrade && game.Offers == offers && game.ChestPicks == 2,"rerolled");
                 game.ConfirmChest();
                 yield return null;
                 yield return null;

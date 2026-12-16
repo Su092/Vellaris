@@ -64,6 +64,7 @@ namespace S.UI
             pageNumber = Label(overlay, "", -136, -277, 150, 56, 26, TextAnchor.MiddleCenter);
             var back = MakeButton(overlay, "返回", 312, -277, 170, 62, close);
             Label(back.transform, "返回", 0, 0, 180, 56, 28, TextAnchor.MiddleCenter);
+            ProgressionPanel.CloseButton(overlay, close.Invoke);
             Close();
         }
 

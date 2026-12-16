@@ -87,6 +87,8 @@ namespace S.Battle.UI
         public bool Showing => gameObject.activeSelf;
 
         Canvas parentCanvas;
+        Button closeButton;
+        Text closeCaption;
 
         void Awake()
         {
@@ -104,6 +106,30 @@ namespace S.Battle.UI
             }
             if (skipButton)
                 skipButton.onClick.AddListener(() => BeginChoice(-1));
+
+            // A chest can be cloned from an already initialized level-up view.
+            var existing = transform.Find("CloseButton");
+            if (existing)
+            {
+                closeButton = existing.GetComponent<Button>();
+                closeButton.onClick.AddListener(CloseReward);
+                closeCaption = existing.GetComponentInChildren<Text>(true);
+            }
+            else
+            {
+                closeButton = S.UI.ProgressionPanel.CloseButton(transform, CloseReward);
+                closeCaption = new S.UI.ProgressionPanel(bagFullText.font).Label(closeButton.transform,
+                    "", -128, 0, 160, 48, 28, IvoryInk, TextAnchor.MiddleRight);
+                closeCaption.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(1, -2);
+            }
+        }
+
+        void CloseReward()
+        {
+            if (chestSession && chestSession.Reward == RewardSource.MapBoss)
+                GetComponentInParent<EliteChestView>().CollapseBossReward(chestSession);
+            else
+                BeginChoice(-1);
         }
 
         void EnsureIconMap()
@@ -360,6 +386,7 @@ namespace S.Battle.UI
         {
             var first = Array.Find(cards, card => card != null && card.button && card.root.activeSelf && card.button.interactable);
             S.UI.MenuNavigation.Open(first?.button ?? skipButton);
+            closeCaption.text = chestSession && chestSession.Reward == RewardSource.MapBoss ? "收起奖励" : "跳过奖励";
             phase = MotionPhase.Entering;
             motionTime = 0f;
             selectedIndex = -1;
@@ -379,8 +406,9 @@ namespace S.Battle.UI
                         && phase == MotionPhase.Floating && shownRoom && i < visibleCount;
                 }
             }
-            if (skipButton)
-                skipButton.interactable = phase == MotionPhase.Entering || phase == MotionPhase.Floating;
+            bool canClose = phase == MotionPhase.Entering || phase == MotionPhase.Floating;
+            if (skipButton) skipButton.interactable = canClose;
+            closeButton.interactable = canClose;
         }
 
         void Update()

@@ -96,7 +96,7 @@ namespace S.Player
             return Input.GetAxisRaw(axis);
         }
 
-        void Walk(Vector2 input, float dt, bool sprintDown, bool jumpDown)
+        internal void Walk(Vector2 input, float dt, bool sprintDown, bool jumpDown)
         {
             if (dt <= 0f) return;
             input = Vector2.ClampMagnitude(input, 1f);
@@ -115,9 +115,9 @@ namespace S.Player
                 sprintLeft = Mathf.Max(0f, sprintLeft - dt);
                 if (sprintLeft < .00001f) sprintLeft = 0f;
                 sprintCooldown = Mathf.Max(0f, sprintCooldown - dt);
-                if (capsule.isGrounded && jumpDown)
-                    verticalSpeed = Mathf.Sqrt(2 * rules.Gravity * PlayerDef.JumpHeight);
             }
+            if (capsule.isGrounded && jumpDown)
+                verticalSpeed = Mathf.Sqrt(2 * rules.Gravity * PlayerDef.JumpHeight);
             var delta = (transform.right * input.x + transform.forward * input.y) * (speed * dt);
             Vector3 position = transform.position;
             var target = new Vector2(position.x + delta.x, position.z + delta.z);

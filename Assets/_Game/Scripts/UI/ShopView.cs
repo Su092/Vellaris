@@ -77,6 +77,7 @@ namespace S.Battle.UI
             var leave = Action(storefront, "离开商店", 571f, -162f, 205f, 60f, pill, Cream);
             Label(leave.targetGraphic.transform, "离开商店", 0f, 0f, 190f, 58f, 28, Plum);
             BindPress(leave, game.Resume);
+            ProgressionPanel.CloseButton(storefront, game.Resume);
             BuildMergePanel();
             detail.transform.SetAsLastSibling();
         }
@@ -137,6 +138,11 @@ namespace S.Battle.UI
             mergeResult = Label(mergePanel, "", 370, -196, 650, 66, 28, Mint);
             LabeledButton(mergePanel, "返回商店", 217, -292, 228, () => ShowMerge(false));
             mergeButton = LabeledButton(mergePanel, "确认合成", 519, -292, 228, CommitMerge);
+            ProgressionPanel.CloseButton(mergePanel, () =>
+            {
+                pressAnimator.Reset();
+                ShowMerge(false);
+            });
             mergePanel.gameObject.SetActive(false);
         }
 

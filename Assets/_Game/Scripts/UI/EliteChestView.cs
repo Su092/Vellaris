@@ -18,6 +18,7 @@ namespace S.Battle.UI
         RectTransform layout;
         RectTransform rewardLayout;
         BattleItemChoiceView rewardChoices;
+        Button reopenReward;
         RectTransform replacementLayout;
         Part[] lastOffers;
         bool lastReplacing;
@@ -45,7 +46,25 @@ namespace S.Battle.UI
             layout.localScale = Vector3.one * Mathf.Min(area.x / layout.sizeDelta.x, area.y / layout.sizeDelta.y);
         }
 
-        void OnDisable() => lastOffers = null;
+        void OnDisable()
+        {
+            lastOffers = null;
+            if (reopenReward) reopenReward.gameObject.SetActive(false);
+        }
+
+        // Boss rewards are mandatory. Keep the current offers and picks until confirmed.
+        internal void CollapseBossReward(BattleSession game)
+        {
+            if (!reopenReward)
+                reopenReward = ActionButton(rewardLayout, "继续选择首领奖励", 0, -390, 340, () =>
+                {
+                    reopenReward.gameObject.SetActive(false);
+                    rewardChoices.ShowChest(game);
+                });
+            rewardChoices.Hide();
+            reopenReward.gameObject.SetActive(true);
+            S.UI.MenuNavigation.Open(reopenReward);
+        }
 
         internal void Show(BattleSession game, BattleHeldWeapon[] catalog)
         {
@@ -90,6 +109,7 @@ namespace S.Battle.UI
                 foreach (var gun in catalog)
                     if (game.CanSelectWeapon(gun)) WeaponCard(game, gun, 20 + 453 * index++, false);
                 ActionButton(layout, "返回宝箱", 0f, -325f, 245f, game.CancelReplacement);
+                S.UI.ProgressionPanel.CloseButton(layout, game.CancelReplacement);
             }
             LateUpdate();
         }
@@ -113,6 +133,7 @@ namespace S.Battle.UI
             var confirm = ActionButton(layout, "确认替换并领取", 380, -293, 320,
                 () => game.ConfirmBoss(selected.ToArray()), false);
             ActionButton(layout, "返回选卡", -380, -293, 280, game.CancelPartReplacement);
+            S.UI.ProgressionPanel.CloseButton(layout, game.CancelPartReplacement);
             ActionButton(layout, "整理与合成", 0, -293, 280, game.ArrangeBossBag);
             int rows = (bag.Length + 4) / 5;
             float height = 300f / rows;

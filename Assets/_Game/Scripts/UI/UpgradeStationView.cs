@@ -131,6 +131,7 @@ namespace S.Battle.UI
             discardBorder = StationProgressBorder.Create(dragIcon.rectTransform, "Discard hold progress");
             previousWeapon.onClick.AddListener(() => CycleWeapon(-1));
             nextWeapon.onClick.AddListener(() => CycleWeapon(1));
+            S.UI.ProgressionPanel.CloseButton(layout, () => session.Resume());
         }
 
         void CycleWeapon(int direction)

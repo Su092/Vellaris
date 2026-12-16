@@ -15,7 +15,7 @@ namespace S.UI
         [SerializeField] Sprite[] tabIcons;
         [SerializeField] Material settingArrow;
         [SerializeField] Sprite[] trialIcons;
-        Button play;
+        Button play, closeButton;
         TrialMenu trials;
         MenuSettingsPanel panel;
 
@@ -24,6 +24,7 @@ namespace S.UI
             S.AppServices.RunContext.Reset();
             BattleSession.StartingLoadout = null;
             play = GetComponent<Button>();
+            closeButton = ProgressionPanel.CloseButton(play.GetComponentInParent<Canvas>().rootCanvas.transform, Quit);
             trials = new TrialMenu(play, trialIcons, OpenTrials, CloseTrials, SelectTrial, EnterRange);
         }
 
@@ -102,6 +103,7 @@ namespace S.UI
         void SetMenuEnabled(bool value)
         {
             play.interactable = settingsButton.interactable = quitButton.interactable = trials.Entry.interactable = trials.RangeEntry.interactable = value;
+            closeButton.gameObject.SetActive(value);
         }
 
         static void Quit()

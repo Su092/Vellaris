@@ -49,12 +49,14 @@ namespace S.Battle.UI
 
             var back = layout.Find("Return").GetComponent<Button>();
             back.navigation = new Navigation { mode = Navigation.Mode.None };
-            back.onClick.AddListener(() =>
+            void ReturnToRoom()
             {
                 if (!back.interactable) return;
                 back.interactable = false;
                 S.UI.StartMenuPlay.LoadStartRoom();
-            });
+            }
+            back.onClick.AddListener(ReturnToRoom);
+            S.UI.ProgressionPanel.CloseButton(layout, ReturnToRoom);
             StartCoroutine(Reveal(shade, heading, won, back));
         }
 

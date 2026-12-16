@@ -37,6 +37,7 @@ namespace S.Battle.UI
             var skip = ui.ActionButton(root.transform, "Skip contract", 0, -379, 340, 82, Lilac,
                 () => game.SelectContract(-1));
             ui.Label(skip.transform, "跳过    Esc", 0, 0, 320, 76, 30, Ink);
+            CloseButton(root.transform, () => game.SelectContract(-1));
             MenuNavigation.Open(first);
             return root;
         }

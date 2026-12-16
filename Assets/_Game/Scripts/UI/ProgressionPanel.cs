@@ -59,7 +59,30 @@ namespace S.UI
         }
 
         public Button ActionButton(Transform parent, string name, float x, float y, float width, float height,
-            Color tint, Action click)
+            Color tint, Action click) => MakeButton(parent, name, x, y, width, height, tint, click, paper);
+
+        public static Button CloseButton(Transform parent, Action close, float right = 60f, float top = 60f)
+        {
+            var button = MakeButton(parent, "CloseButton", 0, 0, 64, 64, Card, close, null);
+            var rect = (RectTransform)button.transform;
+            rect.anchorMin = rect.anchorMax = Vector2.one;
+            rect.anchoredPosition = new Vector2(-right, -top);
+            var shadow = rect.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color32(54, 24, 47, 170);
+            shadow.effectDistance = new Vector2(0, -4);
+            // Draw the cross independently of the active font and text size.
+            for (int i = 0; i < 2; i++)
+            {
+                var stroke = Node(rect, "Stroke", 0, 0, 34, 6).gameObject.AddComponent<Image>();
+                stroke.rectTransform.localRotation = Quaternion.Euler(0, 0, i == 0 ? 45f : -45f);
+                stroke.color = Ink;
+                stroke.raycastTarget = false;
+            }
+            return button;
+        }
+
+        static Button MakeButton(Transform parent, string name, float x, float y, float width, float height,
+            Color tint, Action click, Sprite paper)
         {
             var rect = Node(parent, name, x, y, width, height);
             var image = rect.gameObject.AddComponent<StartMenuButtonSurface>();

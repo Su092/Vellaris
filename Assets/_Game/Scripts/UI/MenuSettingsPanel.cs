@@ -33,7 +33,7 @@ namespace S.UI
         KeyCode capturedKey;
         GameSettings settings;
         Text hint, backTitle;
-        Button keyPage;
+        Button keyPage, closeButton;
         Action refreshVsync;
         Font font;
         Sprite rounded, slicedTrack;
@@ -68,6 +68,7 @@ namespace S.UI
             gameObject.AddComponent<Image>().color = new Color32(28, 14, 28, 178);
             layout = Place(overlay, "Settings layout", 0, 0, 820, 580);
             controls = layout.gameObject.AddComponent<CanvasGroup>();
+            closeButton = ProgressionPanel.CloseButton(overlay, CloseTopPage);
 
             for (int i = 0; i < tabs.Length; i++)
             {
@@ -245,6 +246,13 @@ namespace S.UI
             }
         }
 
+        void CloseTopPage()
+        {
+            if (popup) opening = false;
+            else if (listening >= 0) CaptureKey(KeyCode.Escape);
+            else Back();
+        }
+
         void Back()
         {
             if (page != 4) { close(); return; }
@@ -402,6 +410,9 @@ namespace S.UI
                 return;
             }
             if (Time.frameCount == listenFrame || !Input.anyKeyDown) return;
+            // A click on the close control cancels listening instead of binding Mouse0.
+            if (Input.GetMouseButtonDown(0) && RectTransformUtility.RectangleContainsScreenPoint(
+                (RectTransform)closeButton.transform, Input.mousePosition)) return;
             CaptureKey(Input.GetKeyDown(KeyCode.Escape) ? KeyCode.Escape :
                 Array.Find(Keys, key => key != KeyCode.None && Input.GetKeyDown(key)));
         }
@@ -505,6 +516,7 @@ namespace S.UI
             controls.interactable = false;
             popup = Place(transform, "Resolution popup", 0, 0, 0, 0);
             Fill(popup);
+            closeButton.transform.SetAsLastSibling();
             var outside = popup.gameObject.AddComponent<Image>();
             outside.color = Color.clear;
             var dismiss = popup.gameObject.AddComponent<Button>();

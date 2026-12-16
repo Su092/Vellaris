@@ -204,7 +204,7 @@ public static class StartMenuFlowCheck
             Action("分辨率列表").onClick.Invoke();
             var popup = panel.transform.Find("Resolution popup");
             Check(popup && popup.GetComponentInChildren<ScrollRect>().content.childCount > 0, "Resolution popup");
-            popup.GetComponent<Button>().onClick.Invoke();
+            Action("CloseButton").onClick.Invoke();
             while (popup) yield return null;
             var original = GameSettings.Current;
             var track = new GameObject("Music check");
@@ -216,7 +216,7 @@ public static class StartMenuFlowCheck
             Volume().value = 31;
             Action("游戏性").onClick.Invoke();
             Action("沉浸模式").onClick.Invoke();
-            Action("返回").onClick.Invoke();
+            Action("CloseButton").onClick.Invoke();
             entry.onClick.Invoke();
             Action("音效").onClick.Invoke();
             Check(Volume().value == original.master && GameSettings.Current == original, "Cancel must discard edits");
@@ -293,8 +293,8 @@ public static class StartMenuFlowCheck
             if (!GameSettings.Current.followPlayer) Next(selectors[1]);
             Action("保存").onClick.Invoke();
             Check(!GameSettings.Current.immersive && pause.actions.interactable, "Pause settings save");
-            game.Resume();
-            yield return null;
+            pause.left.Find("CloseButton").GetComponent<Button>().onClick.Invoke();
+            while (!game.Playing) yield return null;
             Check(hud.alpha == 1 && hud.blocksRaycasts, "Visible HUD after resume");
             var player = game.transform;
             player.rotation = Quaternion.Euler(0f, 90f, 0f);
@@ -458,6 +458,37 @@ public static class StartMenuFlowCheck
             Check(walker && !GameObject.Find("Portal caption") && !GameObject.Find("Enter arena"), "Room interaction");
             Check(Camera.main.transform.localPosition.z < -1f, "Tavern did not start in third person");
             Check(!portal.TryInteract(), "Portal activated from the entrance");
+            if (pass == 0)
+            {
+                var lamps = Object.FindObjectsByType<Light>();
+                Check(lamps.Any(l => l.type == LightType.Point && l.shadows != LightShadows.None) &&
+                    !lamps.Any(l => l.type == LightType.Directional), "Tavern should use local lights");
+                foreach (var direction in new[] { Vector3.forward, Vector3.back, Vector3.left, Vector3.right })
+                    Check(Physics.Raycast(Vector3.up * 5.8f, direction, out var wall, 10.2f, BattleSession.MapMask,
+                        QueryTriggerInteraction.Ignore) && wall.distance > 8f, "Missing upper perimeter " + direction);
+                waitingFor = "room jump";
+                while (!walker.isGrounded) yield return null;
+                var movement = walker.GetComponent<S.Player.LandscapeWalkTest>();
+                var bounce = walker.GetComponentsInChildren<Transform>().First(t => t.name == "Bounce");
+                float floor = walker.transform.position.y;
+                movement.Walk(Vector2.zero, 1f / 60f, false, true);
+                Check(!walker.isGrounded && walker.velocity.y > 0, "Room jump takeoff");
+                float peak = 0, stretch = 0;
+                while (!walker.isGrounded)
+                {
+                    peak = Mathf.Max(peak, walker.transform.position.y - floor);
+                    stretch = Mathf.Max(stretch, bounce.localScale.y);
+                    yield return null;
+                }
+                Check(peak > PlayerDef.JumpHeight * .7f && stretch > 1.06f, $"Room jump height {peak} stretch {stretch}");
+                waitingFor = "room pause";
+                walker.GetComponent<StartRoomHud>().OpenPause();
+                var pause = Object.FindAnyObjectByType<BattlePauseView>();
+                while (!pause.actions.interactable) yield return null;
+                pause.left.Find("CloseButton").GetComponent<Button>().onClick.Invoke();
+                while (!movement.enabled) yield return null;
+                Check(Time.timeScale > 0 && !pause.gameObject.activeSelf, "Room pause close");
+            }
             var tavern = GameObject.Find("Tavern_Prefab_Interior");
             Check(tavern && !GameObject.Find("StartRoom_Interior") && !GameObject.Find("SM_Hero_MagicOrb_Pedestal"),
                 "Expected the tavern without the old interior");
@@ -516,7 +547,7 @@ public static class StartMenuFlowCheck
             entry.onClick.Invoke();
             var picker = canvas.transform.Find("流派选择");
             Check(picker.gameObject.activeSelf && !EventSystem.current.currentSelectedGameObject && !control.GetComponent<Button>().interactable, "Trial modal");
-            picker.Find("返回").GetComponent<Button>().onClick.Invoke();
+            picker.Find("CloseButton").GetComponent<Button>().onClick.Invoke();
             Check(!picker.gameObject.activeSelf && !EventSystem.current.currentSelectedGameObject, "Trial cancel");
             entry.onClick.Invoke();
             var card = picker.Find(preset.Name);

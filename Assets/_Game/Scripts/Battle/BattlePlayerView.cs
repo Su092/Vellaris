@@ -31,6 +31,7 @@ namespace S.Battle
 
         [SerializeField] ElasticMotionSettings elasticMotion = new ElasticMotionSettings();
         QingciElasticMotion elasticPose;
+        TavernPose tavernPose;
         QingciRetarget retarget;
         QingciRoll roll;
         float readyWeight;
@@ -127,15 +128,16 @@ namespace S.Battle
             skin = body.GetComponentInChildren<SkinnedMeshRenderer>();
             fullBody = skin.sharedMesh;
             retarget = character.model == model ? null : new QingciRetarget(bodyRoot, model);
+            if (!battle) tavernPose = new TavernPose(bodyRoot);
             var motion = retarget?.Source ?? bodyRoot;
             if (retarget != null) generatedHands = CreateHands(skin, !battle);
             shading = new MaterialPropertyBlock();
             if (handsFieldOfView > 0f)
                 shading.SetFloat(HandProjectionY, 1f / Mathf.Tan(.5f * Mathf.Deg2Rad * handsFieldOfView));
+            // Both room and battle locomotion use the reference rig before retargeting.
+            rightHand = motion.Find("Rig/Root/Bounce/Hips/Chest/Arm.R/Hand.R");
             if (battle)
             {
-                // Gameplay always samples the reference pose, independent of the visible arm.
-                rightHand = motion.Find("Rig/Root/Bounce/Hips/Chest/Arm.R/Hand.R");
                 weaponMount = new GameObject("Right hand weapon mount").transform;
                 weaponMount.SetParent(transform, false);
                 WeaponPrefab = defaultWeapon;
@@ -158,9 +160,9 @@ namespace S.Battle
             graph.Play();
             graph.Evaluate(0f);
             retarget?.Apply(0f, skin.sharedMesh != fullBody);
+            elasticPose = new QingciElasticMotion(motion, rightHand, movement.Terrain, elasticMotion);
             if (battle)
             {
-                elasticPose = new QingciElasticMotion(motion, rightHand, movement.Terrain, elasticMotion);
                 roll = new QingciRoll(controller, bodyRoot, skin, feetLocal, movement.Terrain);
                 roll.BindAccessories(weapon.gameObject);
                 SampleGameplayGrip();
@@ -216,8 +218,11 @@ namespace S.Battle
             {
                 // Keep the avatar in the paused scene. Dialogue hides it for the close-up.
                 if (Time.timeScale == 0f) return;
-                skin.enabled = movement.isActiveAndEnabled;
-                if (!skin.enabled) return;
+                if (!movement.isActiveAndEnabled)
+                {
+                    skin.enabled = false;
+                    return;
+                }
             }
             var input = BattleInputSnapshot.Sample();
             bool useShoulderCamera = battle || startInThirdPerson;
@@ -230,7 +235,7 @@ namespace S.Battle
             float speed = new Vector2(velocity.x, velocity.z).magnitude;
             runWeight = Mathf.MoveTowards(runWeight, Mathf.InverseLerp(.08f, 1.8f, speed), dt * 7f);
             roll?.Restore();
-            elasticPose?.Restore();
+            elasticPose.Restore();
             if (useShoulderCamera) UpdateCamera(dt);
             else bodyRoot.localPosition = handsOffset - Vector3.up * (RunHandsDrop * runWeight);
             mixer.SetInputWeight(0, 1f - runWeight);
@@ -238,18 +243,23 @@ namespace S.Battle
             // Advance the run cycle by distance travelled, including partial-speed movement.
             runMotion.SetSpeed(Mathf.Clamp(speed, 0f, PlayerDef.SprintSpeed) / PlayerDef.WalkSpeed);
             graph.Evaluate(dt);
-            if (!weapon)
+            if (weapon)
             {
-                retarget?.Apply(dt, skin.sharedMesh != fullBody);
-                return;
+                SampleGameplayGrip();
+                float ready = input.FireHeld && !battle.UIPointer && !battle.Clearing ? 1f : 0f;
+                readyWeight = Mathf.MoveTowards(readyWeight, ready, dt * (ready > readyWeight ? 10f : 4f));
             }
-            SampleGameplayGrip();
-            float ready = input.FireHeld && !battle.UIPointer && !battle.Clearing ? 1f : 0f;
-            readyWeight = Mathf.MoveTowards(readyWeight, ready, dt * (ready > readyWeight ? 10f : 4f));
             elasticPose.Apply(dt, transform.InverseTransformDirection(velocity), controller.isGrounded,
                 hitPending, skin.sharedMesh == fullBody, viewCamera.transform.rotation, readyWeight);
             retarget?.Apply(dt, skin.sharedMesh != fullBody, elasticPose.FloorOffsets);
             hitPending = false;
+            if (!battle)
+            {
+                // Empty hands hang below the first-person camera in the tavern.
+                skin.enabled = skin.sharedMesh == fullBody;
+                if (skin.enabled) tavernPose.PlayerStep(dt, runWeight, controller.isGrounded);
+                return;
+            }
             float remaining = elasticMotion.rollEnabled ? movement.SprintRemaining : 0f;
             roll.Show(remaining, velocity, dt, skin.sharedMesh == fullBody,
                 elasticMotion.rollSoftness, elasticMotion.rollSpin);

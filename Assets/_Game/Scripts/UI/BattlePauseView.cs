@@ -58,6 +58,7 @@ namespace S.Battle.UI
         void Awake()
         {
             buttons[0].onClick.AddListener(() => Close(resume));
+            ProgressionPanel.CloseButton(left, Escape);
             buttons[1].onClick.AddListener(() => Close(session.GiveUp));
             buttons[2].onClick.AddListener(OpenSettings);
             buttons[3].onClick.AddListener(() => Close(() => SceneFlowService.Load(SceneId.StartMenu)));

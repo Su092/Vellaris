@@ -158,6 +158,9 @@ namespace S.UI
                 notice.fontSize = Mathf.Clamp(Screen.width / 40, 18, 36);
                 notice.alignment = TextAnchor.MiddleCenter;
                 notice.text = $"未能进入 {rejected.MapId}，本局进度已保留\n\nR  重试      Esc  返回开始房间";
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                ProgressionPanel.CloseButton(transform, () => Recover(true));
                 return;
             }
             current = null;

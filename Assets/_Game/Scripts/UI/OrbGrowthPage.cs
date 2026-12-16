@@ -53,8 +53,9 @@ namespace S.UI
                 return button;
             }
 
-            magicTab = Tab(header.transform, "魔法物品", 87, 42, 210, () => ShowTab(false));
-            partTab = Tab(header.transform, "配件屏蔽", 314, 42, 210, () => ShowTab(true));
+            magicTab = Tab(header.transform, "魔法物品", 5, 42, 210, () => ShowTab(false));
+            partTab = Tab(header.transform, "配件屏蔽", 232, 42, 210, () => ShowTab(true));
+            CloseButton(header.transform, close, 56, 55);
             artifacts = Node(sheet, "Magic items", 0, 0, 920, 620);
             filter = Node(sheet, "Blocked parts", 0, 0, 920, 620);
             for (int i = 0; i < magic.Length; i++)

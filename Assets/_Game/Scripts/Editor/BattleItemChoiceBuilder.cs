@@ -570,7 +570,7 @@ public static class BattleItemChoiceBuilder
         Require(card2.anchoredPosition.y < home2.y && !card2.GetComponent<CanvasGroup>().blocksRaycasts,
             "The next reward must replay entrance from a clean pose");
         while (!card2.GetComponent<CanvasGroup>().blocksRaycasts) yield return null;
-        ExecuteEvents.Execute(skipBtn.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+        ExecuteEvents.Execute(choice.transform.Find("CloseButton").gameObject, pointer, ExecuteEvents.pointerClickHandler);
         while (!game.Playing) yield return null;
         Require(!choice.Showing && game.Run.Pending == 0, "Skipping the last reward should resume gameplay");
 

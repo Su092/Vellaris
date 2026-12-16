@@ -10,11 +10,15 @@ namespace S.World
         [SerializeField, Min(0f)] float nightHoldSeconds = 27f;
 
         [SerializeField] bool driveRoomLighting;
+        [SerializeField] Light[] roomKeyLights;
+        static readonly int RoomKeys = Shader.PropertyToID("_TavernKeyLights");
+        Matrix4x4 previousKeys;
         static readonly int RoomNight = Shader.PropertyToID("_ArenaNightBlend");
+        static readonly int TavernActive = Shader.PropertyToID("_TavernActive");
         static readonly int NightBlend = Shader.PropertyToID("_StartMenuNightBlend");
         static float? nextRoomTime;
         float elapsed;
-        float previousBlend, previousRoomNight;
+        float previousBlend, previousRoomNight, previousTavern;
         bool rendering;
 
         public float Duration => dayHoldSeconds + nightHoldSeconds + 2f * transitionSeconds;
@@ -53,6 +57,19 @@ namespace S.World
             Shader.SetGlobalFloat(NightBlend, NightAmount);
             if (driveRoomLighting)
             {
+                // Pack the three shadow-casting fixtures for a single, continuous cel key.
+                previousKeys = Shader.GetGlobalMatrix(RoomKeys);
+                var keys = Matrix4x4.zero;
+                for (int i = 0; roomKeyLights != null && i < Mathf.Min(roomKeyLights.Length, 3); i++)
+                {
+                    var lamp = roomKeyLights[i];
+                    if (!lamp || !lamp.isActiveAndEnabled) continue;
+                    var p = lamp.transform.position;
+                    keys.SetRow(i, new Vector4(p.x, p.y, p.z, lamp.intensity * lamp.range));
+                }
+                Shader.SetGlobalMatrix(RoomKeys, keys);
+                previousTavern = Shader.GetGlobalFloat(TavernActive);
+                Shader.SetGlobalFloat(TavernActive, 1f);
                 previousRoomNight = Shader.GetGlobalFloat(RoomNight);
                 Shader.SetGlobalFloat(RoomNight, NightAmount);
             }
@@ -66,7 +83,12 @@ namespace S.World
         {
             if (!rendering) return;
             Shader.SetGlobalFloat(NightBlend, previousBlend);
-            if (driveRoomLighting) Shader.SetGlobalFloat(RoomNight, previousRoomNight);
+            if (driveRoomLighting)
+            {
+                Shader.SetGlobalMatrix(RoomKeys, previousKeys);
+                Shader.SetGlobalFloat(TavernActive, previousTavern);
+                Shader.SetGlobalFloat(RoomNight, previousRoomNight);
+            }
             rendering = false;
         }
     }

@@ -4,6 +4,8 @@ Shader "S/Battle/Player Ink"
     {
         [PerRendererData] _ImpactTint ("Impact tint", Vector) = (1,1,1,1)
         _MainTex ("Body and eye atlas", 2D) = "white" {}
+        [HideInInspector] _Color ("Lamp tint", Color) = (.57,.57,.60,1)
+        [HideInInspector] _TavernFill ("Room lamp strength", Float) = .32
         _PorcelainGrey ("Porcelain grey mix", Range(0, 1)) = 0
         [PerRendererData] _WaterCrownGlaze ("Water crown glaze", Float) = 0
         [PerRendererData] _HandProjectionY ("Hand projection scale", Float) = 0
@@ -20,10 +22,12 @@ Shader "S/Battle/Player Ink"
             #pragma fragment frag
             float _GameFxFade, _SplashEffect;
             #include "../Arena/Arena_Shader_Palette.cginc"
+            #include "../Arena/Arena_Shader_TavernLighting.cginc"
 
             sampler2D _MainTex;
             float4 _MainTex_ST, _ImpactTint;
             float _HandProjectionY, _WaterCrownGlaze, _FirstPersonHands, _ArenaNightBlend, _PorcelainGrey;
+            float _TavernActive;
 
             struct Varyings
             {
@@ -63,6 +67,14 @@ Shader "S/Battle/Player Ink"
                 float luminance = dot(pigment, float3(.2126, .7152, .0722));
                 float porcelain = smoothstep(.60, .85, luminance);
                 pigment = lerp(pigment, float3(.5, .5, .5), porcelain * _PorcelainGrey);
+                if (_TavernActive > .5)
+                {
+                    float3 world = _WorldSpaceCameraPos - i.viewAndCrease.xyz;
+                    float key = TavernLightBand(world, i.normal);
+                    float3 shadow = lerp(float3(.80,.72,.80), float3(.59,.51,.70), _ArenaNightBlend);
+                    float3 cream = lerp(float3(1,.975,.94), float3(.95,.86,.90), _ArenaNightBlend);
+                    return OutputColour(pigment * lerp(shadow, cream, key));
+                }
                 pigment *= lerp(1.0, .90, porcelain * _ArenaNightBlend);
                 float lit = LightBand(i.normal, .23);
                 float3 shade = lerp(float3(.79,.72,.79), float3(.55,.51,.68), _ArenaNightBlend);
@@ -84,6 +96,7 @@ Shader "S/Battle/Player Ink"
             }
             ENDCG
         }
+        UsePass "S/Arena/Tavern/TAVERNLIGHT"
         UsePass "Legacy Shaders/VertexLit/SHADOWCASTER"
     }
 }
