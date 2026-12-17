@@ -1,0 +1,186 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using S.AppServices;
+using S.Battle;
+using S.Core;
+using S.Core.Progression;
+using S.Infrastructure.Flow;
+using S.UI;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+public static class SaveSlotPlayCheck
+{
+    const string Pending = "S.SaveSlotPlayCheck";
+    static IEnumerator steps;
+    static double deadline;
+    static string step;
+
+    public static void Run()
+    {
+        if (!Application.isBatchMode) throw new InvalidOperationException("Batch mode only");
+        EditorSceneManager.OpenScene(EditorBuildSettings.scenes[0].path);
+        SessionState.SetBool(Pending, true);
+        EditorApplication.EnterPlaymode();
+    }
+
+    [InitializeOnLoadMethod]
+    static void Register() => EditorApplication.update += Tick;
+
+    static void Tick()
+    {
+        if (!SessionState.GetBool(Pending, false) || !Application.isPlaying) return;
+        int result = 1;
+        try
+        {
+            if (steps == null)
+            {
+                SaveSlots.TestFolder = Path.Combine(Application.temporaryCachePath, "SaveCheck-" + Guid.NewGuid());
+                deadline = EditorApplication.timeSinceStartup + 120;
+                steps = Play();
+            }
+            Check(EditorApplication.timeSinceStartup < deadline, "timeout");
+            if (steps.MoveNext()) return;
+            Debug.Log("SAVE PLAY PASS");
+            result = 0;
+        }
+        catch (Exception ex) { Debug.LogException(ex); }
+        SessionState.SetBool(Pending, false);
+        SaveSlots.Reset();
+        if (Directory.Exists(SaveSlots.TestFolder)) Directory.Delete(SaveSlots.TestFolder, true);
+        SaveSlots.TestFolder = null;
+        EditorApplication.Exit(result);
+    }
+
+    static void Check(bool ok, string reason)
+    {
+        if (!ok) throw new InvalidOperationException(step + " / " + reason);
+    }
+
+    static void Click(string name)
+    {
+        var button = GameObject.Find(name)?.GetComponent<Button>();
+        Check(button && button.IsInteractable(), "button " + name);
+        button.onClick.Invoke();
+    }
+
+    static IEnumerator Play()
+    {
+        yield return null;
+        step = "create";
+        Check(!GameObject.Find("继续游戏").GetComponent<Button>().interactable, "empty continue");
+        Click("Start Game");
+        while (SceneLoadingView.IsLoading) yield return null;
+        Check(SaveSlots.Latest == 0 && Object.FindAnyObjectByType<StartRoomPortal>(), "room");
+        var setup = PreparationStore.Load();
+        setup.SetPickupRadiusBonus(1.75f);
+        PreparationStore.Save(setup);
+        RunContext.Begin();
+        while (SceneLoadingView.IsLoading) yield return null;
+        var game = Object.FindAnyObjectByType<BattleSession>();
+        step = "save boss";
+        game.waves.bossAt = 0;
+        while (!game.Boss) yield return null;
+        game.Boss.Hit(3);
+        float hp = game.Boss.Hp;
+        game.DamagePlayer(5);
+        game.Run.AwardWater(42);
+        game.Run.StoreReward(Part.Amplifier);
+        game.Run.AddXp(1);
+        game.Gun.TryFire(out _);
+        int ammo = game.Gun.Ammo;
+        string map = game.MapId;
+        float time = game.TotalElapsed, health = game.Hp;
+        var position = game.transform.position;
+        game.Pause();
+        Check(SaveSlots.Current.inBattle, "missing snapshot");
+        SceneFlowService.Load(SceneId.StartMenu);
+        while (SceneLoadingView.IsLoading) yield return null;
+        step = "resume boss";
+        Click("继续游戏");
+        while (SceneLoadingView.IsLoading) yield return null;
+        game = Object.FindAnyObjectByType<BattleSession>();
+        Check(game && game.Playing && game.MapId == map && game.TotalElapsed >= time, "map/time");
+        Check(game.Boss && game.Boss.Hp == hp && game.Hp == health, "boss/player HP");
+        Check(Vector3.Distance(game.transform.position, position) < .5f, "position");
+        Check(game.Run.WaterPoints == 42 && game.Run.Xp == 1 && game.Run.Bag[0]?.Kind == Part.Amplifier &&
+            game.Gun.Ammo == ammo, "inventory or ammo");
+        game.Boss.Hit(float.MaxValue);
+        while (game.Screen != ScreenState.Upgrade) yield return null;
+        game.Choose(1);
+        var offers = game.Offers;
+        game.SendMessage("OnApplicationQuit");
+        SceneFlowService.Load(SceneId.StartMenu);
+        while (SceneLoadingView.IsLoading) yield return null;
+        step = "resume reward";
+        Click("继续游戏");
+        while (SceneLoadingView.IsLoading) yield return null;
+        game = Object.FindAnyObjectByType<BattleSession>();
+        Check(game.Screen == ScreenState.Upgrade && game.Offers.SequenceEqual(offers) &&
+            game.ChestSelected[1] && game.Run.FusionCharges == 1, "boss reward");
+        game.Choose(2);
+        game.ConfirmChest();
+        Check(game.CanExit && game.Travel(), "exit");
+        while (SceneLoadingView.IsLoading) yield return null;
+        game = Object.FindAnyObjectByType<BattleSession>();
+        Check(game.Stage == 2 && SaveSlots.Current.battle.index == 1, "travel");
+        if (game.Screen == ScreenState.Contract) game.SelectContract(-1);
+        game.Pause();
+        game.GiveUp();
+        step = "results";
+        SceneFlowService.Load(SceneId.StartMenu);
+        while (SceneLoadingView.IsLoading) yield return null;
+        Check(!SaveSlots.At(0).inBattle && SaveSlots.At(0).result == "失败", "stale combat");
+        for (int i = 1; i < 3; i++)
+        {
+            Click("Start Game");
+            while (SceneLoadingView.IsLoading) yield return null;
+            Check(SaveSlots.Latest == i && PreparationStore.Load().PickupRadiusBonus == 0, "slot isolation");
+            SceneFlowService.Load(SceneId.StartMenu);
+            while (SceneLoadingView.IsLoading) yield return null;
+        }
+        step = "full";
+        Click("Start Game");
+        Check(SaveSlots.Full && !SceneLoadingView.IsLoading, "fourth game");
+        Click("读取存档 1");
+        while (SceneLoadingView.IsLoading) yield return null;
+        Check(PreparationStore.Load().Has(MagicItem.Bell) && PreparationStore.Load().PickupRadiusBonus == 1.75f,
+            "progress lost after defeat");
+        SceneFlowService.Load(SceneId.StartMenu);
+        while (SceneLoadingView.IsLoading) yield return null;
+        Check(SaveSlots.Latest == 0, "last played");
+        Click("选择存档");
+        Click("删除存档 1");
+        Check(SaveSlots.Full, "deleted without confirmation");
+        Click("删除存档 1");
+        Check(!SaveSlots.Full && SaveSlots.Latest == 2, "delete fallback");
+        Click("返回");
+        Click("Start Game");
+        while (SceneLoadingView.IsLoading) yield return null;
+        Check(SaveSlots.Full && SaveSlots.Latest == 0 && !PreparationStore.Load().Has(MagicItem.Bell), "reuse");
+        step = "victory";
+        RunContext.Begin();
+        while (SceneLoadingView.IsLoading) yield return null;
+        game = Object.FindAnyObjectByType<BattleSession>();
+        game.TestFinalStage();
+        game.waves.bossAt = 0;
+        while (!game.Boss) yield return null;
+        game.Boss.Hit(float.MaxValue);
+        Check(game.Screen == ScreenState.Victory, "victory screen");
+        SceneFlowService.Load(SceneId.StartMenu);
+        while (SceneLoadingView.IsLoading) yield return null;
+        Check(!SaveSlots.At(0).inBattle && SaveSlots.At(0).result == "胜利", "stale victory");
+        step = "corrupt slot";
+        string path = Path.Combine(SaveSlots.TestFolder, "slot-1.json");
+        File.WriteAllText(path, "{");
+        SaveSlots.ReadMenu();
+        Check(SaveSlots.Full && SaveSlots.At(0) == null && SaveSlots.Latest == 2, "corrupt slot protection");
+        Click("Start Game");
+        Check(File.ReadAllText(path) == "{" && !SceneLoadingView.IsLoading, "corrupt slot overwritten");
+    }
+}

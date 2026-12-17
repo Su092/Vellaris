@@ -44,6 +44,9 @@ namespace S.Core
     {
         readonly WaveTimeline timeline;
 
+        internal WaveTimeline.Snapshot Capture() => timeline.Capture();
+        internal void Restore(WaveTimeline.Snapshot state) => timeline.Restore(state);
+
         public int EliteKills => timeline.EliteKills;
         public float BossRemaining => timeline.BossRemaining;
         public void RecordElite() => timeline.RecordElite();

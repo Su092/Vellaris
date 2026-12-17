@@ -45,7 +45,7 @@ namespace S.EditorTools
                 game.roster.Count(enemy => enemy.boss && enemy.model) != 1)
                 throw new BuildFailedException(id + " 缺少地形、HUD 或唯一首领");
             var rewards = new SerializedObject(game).FindProperty("worldRewards");
-            foreach (var field in new[] { "portalPrefab", "stationPrefab", "stationGuideMaterial" })
+            foreach (var field in new[] { "portalPrefab", "chestPrefab", "stationPrefab", "stationGuideMaterial" })
                 if (!rewards.FindPropertyRelative(field).objectReferenceValue)
                     throw new BuildFailedException(id + " 缺少交互资源 " + field);
             Debug.Log("ARENA SCENE PASS " + id);

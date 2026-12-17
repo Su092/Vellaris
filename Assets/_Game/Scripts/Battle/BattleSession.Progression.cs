@@ -17,7 +17,7 @@ namespace S.Battle
 #endif
         public float TotalElapsed => (context?.Elapsed ?? 0f) + Director.Elapsed;
 
-        enum MapPhase { Fighting, Clearing, Reward, Ready, Loading, Won }
+        internal enum MapPhase { Fighting, Clearing, Reward, Ready, Loading, Won }
         MapPhase phase;
         int defeatedBosses;
         bool cleaned, bossRetired;
@@ -50,6 +50,7 @@ namespace S.Battle
             }
             phase = MapPhase.Clearing;
             cleaned = bossRetired = false;
+            saveRequested = true;
         }
 
         // Wait until the hit callback has unwound before returning projectiles to their pools.
@@ -118,6 +119,7 @@ namespace S.Battle
         internal bool Travel()
         {
             if (!CanExit) return false;
+            SaveProgress();
             phase = MapPhase.Loading;
             var racks = new Dictionary<Part, ChainItem[]>();
             foreach (var entry in weaponConfigs) racks.Add(entry.Key, entry.Value.rack);

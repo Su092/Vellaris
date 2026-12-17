@@ -137,7 +137,7 @@ namespace S.Core.Balance
         public readonly string Id;
         public readonly int MaxLevel, XpQuadA, XpLinearB, XpConstC, BagCapacity, GunLimit, MaxPartLevel;
         public readonly int NormalXp, EliteXp, BossXp, ChestOpenXp;
-        public readonly float NormalHeartChance, HeartHealRatio, NormalWaterLowProb;
+        public readonly float MagnetDropChance, NormalHeartChance, HeartHealRatio, NormalWaterLowProb;
         public readonly bool EliteGuaranteedHeart;
         public readonly int NormalWaterLow, NormalWaterHigh, EliteWater, BossWater, ChestOpenWater;
         public readonly int ChestPartOffers, ChestRarityStep, ChestMaxQuota;
@@ -149,7 +149,7 @@ namespace S.Core.Balance
 
         public EconomyWorldRow(string id, int maxLevel, int xpQuadA, int xpLinearB, int xpConstC,
             int bagCapacity, int gunLimit, int maxPartLevel, int normalXp, int eliteXp, int bossXp, int chestOpenXp,
-            float normalHeartChance, bool eliteGuaranteedHeart, float heartHealRatio,
+            float magnetDropChance, float normalHeartChance, bool eliteGuaranteedHeart, float heartHealRatio,
             int normalWaterLow, int normalWaterHigh, float normalWaterLowProb, int eliteWater, int bossWater,
             int chestOpenWater, int chestPartOffers, int chestRarityStep, int chestMaxQuota,
             float shopSpawnInterval, int shopSlots, int shopRefreshCost,
@@ -161,6 +161,7 @@ namespace S.Core.Balance
             Id = id; MaxLevel = maxLevel; XpQuadA = xpQuadA; XpLinearB = xpLinearB; XpConstC = xpConstC;
             BagCapacity = bagCapacity; GunLimit = gunLimit; MaxPartLevel = maxPartLevel;
             NormalXp = normalXp; EliteXp = eliteXp; BossXp = bossXp; ChestOpenXp = chestOpenXp;
+            MagnetDropChance = magnetDropChance;
             NormalHeartChance = normalHeartChance; EliteGuaranteedHeart = eliteGuaranteedHeart;
             HeartHealRatio = heartHealRatio; NormalWaterLow = normalWaterLow; NormalWaterHigh = normalWaterHigh;
             NormalWaterLowProb = normalWaterLowProb; EliteWater = eliteWater; BossWater = bossWater;

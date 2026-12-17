@@ -22,7 +22,7 @@ namespace S.AppServices
         public readonly Dictionary<Part, ChainItem[]> Racks;
         public readonly Part Active;
         public readonly Dictionary<Part, AttackMode> AttackModes = new();
-        public readonly int Kills;
+        public readonly int Kills, UnopenedChests;
         public readonly float Elapsed, Hp;
         public readonly double TimeUntilRegen;
         public readonly DamageLedger Ledger;
@@ -40,6 +40,41 @@ namespace S.AppServices
             Setup = PreparationStore.Load();
         }
 
+        internal readonly BattleSession.Snapshot Resume;
+
+        internal RunContext(BattleSession.Snapshot saved, TrialLoadout trial, Preparation setup)
+        {
+            Route = MapRoute.Restore(saved.maps, saved.seed);
+            Index = saved.index;
+            foreach (string id in saved.maps)
+                if (!Application.CanStreamedLevelBeLoaded(SceneFlowService.ArenaName(id)))
+                    throw new InvalidOperationException("地图不可用 " + id);
+            if ((uint)Index >= MapRoute.Length || saved.level < 1 || saved.level > RunState.MaxLevel)
+                throw new InvalidOperationException("关卡或等级无效");
+
+            Setup = setup;
+            Trial = trial;
+            Hp = saved.hp;
+            TimeUntilRegen = saved.regen;
+            Kills = saved.kills;
+            Elapsed = saved.previousElapsed;
+            Ledger = new DamageLedger();
+            foreach (var item in saved.damage) Ledger.Record(item.frame, item.total);
+            State = new RunState(Environment.TickCount, startingLevel: saved.level, setup: setup);
+            State.RestoreProgress(saved.xp, saved.pending, saved.water, saved.fusion, saved.attempts);
+            BattleSession.Item.Restore(saved.bag, State.Bag);
+            Active = saved.active;
+            Racks = new Dictionary<Part, ChainItem[]>();
+            foreach (var weapon in saved.weapons)
+            {
+                var rack = new ChainItem[State.Equipment.Length];
+                BattleSession.Item.Restore(weapon.rack, rack);
+                Racks.Add(weapon.frame, rack);
+            }
+            if (!Racks.ContainsKey(Active)) throw new InvalidOperationException("装备无效");
+            Resume = saved;
+        }
+
         internal RunContext(RunContext previous, BattleSession game, Dictionary<Part, ChainItem[]> racks,
             Part active, DamageLedger ledger)
         {
@@ -50,6 +85,7 @@ namespace S.AppServices
             Hp = game.Hp;
             TimeUntilRegen = game.TimeUntilRegen;
             Kills = game.Kills;
+            UnopenedChests = game.UnopenedChests;
             Elapsed = game.TotalElapsed;
             Racks = racks;
             foreach (var pair in racks) AttackModes.Add(pair.Key, game.ModeFor(pair.Key));

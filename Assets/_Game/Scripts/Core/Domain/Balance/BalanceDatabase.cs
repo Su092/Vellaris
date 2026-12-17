@@ -104,7 +104,7 @@ namespace S.Core.Balance
             return new EconomyWorldRow(er.GetString("id"), er.GetInt("maxLevel"), er.GetInt("xpQuadA"),
                 er.GetInt("xpLinearB"), er.GetInt("xpConstC"), er.GetInt("bagCapacity"), er.GetInt("gunLimit"),
                 er.GetInt("maxPartLevel"), er.GetInt("normalXp"), er.GetInt("eliteXp"), er.GetInt("bossXp"),
-                er.GetInt("chestOpenXp"), er.GetFloat("normalHeartChance"), er.GetBool("eliteGuaranteedHeart"),
+                er.GetInt("chestOpenXp"), er.GetFloat("magnetDropChance"), er.GetFloat("normalHeartChance"), er.GetBool("eliteGuaranteedHeart"),
                 er.GetFloat("heartHealRatio"), er.GetInt("normalWaterLow"), er.GetInt("normalWaterHigh"),
                 er.GetFloat("normalWaterLowProb"), er.GetInt("eliteWater"), er.GetInt("bossWater"),
                 er.GetInt("chestOpenWater"), er.GetInt("chestPartOffers"), er.GetInt("chestRarityStep"),

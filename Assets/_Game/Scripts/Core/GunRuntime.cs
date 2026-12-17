@@ -140,6 +140,9 @@ namespace S.Core
             state.ApplyCompiledStats(capacity, reloadSpeed, fireRate, fillAmmo);
         }
 
+        internal WeaponStateMachine.Snapshot Capture() => state.Capture();
+        internal void Restore(WeaponStateMachine.Snapshot saved) => state.Restore(saved);
+
         public void StartReload() => state.StartReload();
         public void Tick(float dt) => state.Tick(dt);
         public void EndChannel() => state.EndChannel();

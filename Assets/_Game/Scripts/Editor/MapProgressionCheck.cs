@@ -115,6 +115,9 @@ public static class MapProgressionCheck
     {
         step = "room";
         yield return null;
+        var setup = S.AppServices.PreparationStore.Load();
+        setup.SetPickupRadiusBonus(1.25f);
+        S.AppServices.PreparationStore.Save(setup);
         var portal = Object.FindAnyObjectByType<StartRoomPortal>();
         var controller = Camera.main.GetComponentInParent<CharacterController>();
         controller.enabled = false;
@@ -158,6 +161,18 @@ public static class MapProgressionCheck
             }
             Check(game.Playing && game.Stage == stage && seen.Add(game.MapId), "route or HUD");
             Debug.Log($"Map test {stage} {game.MapId}");
+            Check(Mathf.Approximately(game.pickupRadius, game.Catalog.Player.PickupRadius + 1.25f), "pickup bonus lost or stacked");
+            int expected = stage == 1 ? 0 : 2;
+            var guides = Object.FindObjectsByType<StationGuide>().Where(g => g.name == "Chest guide").ToArray();
+            Check(game.UnopenedChests == expected && guides.Length == expected, "unopened chest transfer");
+            if (stage > 1)
+                Check(Vector3.Distance(guides[0].transform.position, guides[1].transform.position) >= 3f, "stacked chests");
+            foreach (var guide in guides)
+            {
+                var beam = guide.GetComponent<LineRenderer>();
+                Check(beam.enabled && beam.startColor.g > .5f && beam.startColor.b < .25f, "gold chest beacon");
+                Check(Vector3.Distance(game.transform.position, beam.transform.position) > 2.5f, "chest at entry");
+            }
             if (stage == 1)
             {
                 game.Gun.CycleMode();
@@ -189,12 +204,16 @@ public static class MapProgressionCheck
                 game.waves.EliteTarget = 1;
                 var elite = game.roster.First(e => e.elite && !e.boss);
                 game.SpawnAt(elite,false,game.transform.position + Vector3.forward * 10).Hit(float.MaxValue);
+                game.SpawnAt(elite,false,game.transform.position - Vector3.forward * 10).Hit(float.MaxValue);
             }
             else game.waves.bossAt = 0f;
             while (!game.Boss) yield return null;
             var boss = game.Boss;
+            var bossBeam = boss.transform.Find("Boss guide").GetComponent<LineRenderer>();
+            Check(bossBeam.enabled && bossBeam.startColor.r > .9f && bossBeam.startColor.g < .3f, "red boss beacon");
             int before = game.Kills;
             boss.Hit(float.MaxValue, Vector3.zero, active);
+            Check(!bossBeam.gameObject.activeSelf && game.UnopenedChests == 2, "death beacon or chest count");
             Check(run.FusionCharges == stage, "boss fusion grant");
             var saved = S.AppServices.PreparationStore.Load();
             Check(saved.Has(MagicItem.Bell) && saved.Has(MagicItem.Prism) && saved.Equipped == MagicItem.Purse,
@@ -251,6 +270,8 @@ public static class MapProgressionCheck
             }
             Check(game.CanExit && game.ExitPortal && run.FreeBagSlots == Math.Max(0,free-2),"exit locked");
             step = "travel " + stage;
+            yield return null;
+            Check(game.Hud.transform.Find("Exit direction/Distance").GetComponent<Text>().text.Contains("传送门"), "exit hint");
             game.DamagePlayer(1000);
             Check(game.Playing,"unsafe after victory");
             hp = game.Hp; water = run.WaterPoints; kills = game.Kills;

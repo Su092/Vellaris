@@ -97,9 +97,19 @@ namespace S.Battle
             BuildBody(Roster.Selected);
         }
 
+        internal bool ThirdPerson => thirdPerson;
+
+        internal void RestoreView(bool shoulder)
+        {
+            thirdPerson = shoulder;
+            transition = shoulder ? 1f : 0f;
+            boomDistance = shoulder ? shoulderOffset.magnitude : 0f;
+            cameraAngles = new Vector2(movement.LookPitch, transform.eulerAngles.y);
+        }
+
         void Start()
         {
-            if (!startInThirdPerson) return;
+            if (!thirdPerson) return;
             cameraAngles = new Vector2(movement.LookPitch, transform.eulerAngles.y);
             UpdateCamera(0f);
         }

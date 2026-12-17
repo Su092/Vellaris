@@ -28,6 +28,32 @@ namespace S.Player
 
         public void BindBattle(BattleSession session) => battle = session;
 
+        [System.Serializable]
+        internal struct Snapshot
+        {
+            public Vector3 position;
+            public float yaw, pitch, vertical, sprint, cooldown;
+        }
+
+        internal Snapshot Capture() => new Snapshot
+        {
+            position = transform.position, yaw = transform.eulerAngles.y, pitch = pitch,
+            vertical = verticalSpeed, sprint = sprintLeft, cooldown = sprintCooldown
+        };
+
+        internal void Restore(Snapshot state)
+        {
+            var controller = GetComponent<CharacterController>();
+            controller.enabled = false;
+            transform.SetPositionAndRotation(state.position, Quaternion.Euler(0, state.yaw, 0));
+            controller.enabled = true;
+            pitch = state.pitch;
+            eyes.localRotation = Quaternion.Euler(pitch, 0, 0);
+            verticalSpeed = state.vertical;
+            sprintLeft = SprintRemaining = state.sprint;
+            sprintCooldown = state.cooldown;
+        }
+
         void Awake()
         {
             capsule = GetComponent<CharacterController>();

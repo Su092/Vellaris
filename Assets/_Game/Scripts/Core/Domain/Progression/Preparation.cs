@@ -44,6 +44,13 @@ namespace S.Core.Progression
         public bool IsBlocked(Part part) => blocked.Contains(part);
         public MagicItem Unlocked { get; private set; } = MagicItem.Purse;
         public MagicItem Equipped { get; private set; } = MagicItem.Purse;
+        // Flat bonus in metres, supplied by out-of-run progression.
+        public float PickupRadiusBonus { get; private set; }
+        public void SetPickupRadiusBonus(float metres)
+        {
+            PickupRadiusBonus = metres > 0f && !float.IsInfinity(metres) ? metres : 0f;
+        }
+
         public bool Carries(MagicItem item) => (Equipped & item) != 0;
         public bool Has(MagicItem item) => (Unlocked & item) != 0;
         public bool Full => ((int)Equipped & ((int)Equipped - 1)) != 0;

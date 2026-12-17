@@ -5,6 +5,7 @@ namespace S.Battle
     public sealed class BattlePickup : FloatingBattlePickup
     {
         int xp;
+        internal int Amount => xp;
 
         public static void Drop(BattleSession owner, Vector3 position, int amount)
         {

@@ -48,6 +48,14 @@ namespace S.Core.Progression
             return choices;
         }
 
+        internal float Seconds => seconds;
+
+        internal void Restore(int progress, float elapsed)
+        {
+            Progress = progress;
+            seconds = elapsed;
+        }
+
         public bool Restricts(ContractKind kind) => !Completed && Kind == kind;
 
         public bool Tick(float dt)

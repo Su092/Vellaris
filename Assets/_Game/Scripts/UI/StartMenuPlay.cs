@@ -1,4 +1,5 @@
 using S.Battle;
+using S.AppServices;
 using S.Core;
 using S.Infrastructure.Flow;
 using UnityEngine;
@@ -15,7 +16,8 @@ namespace S.UI
         [SerializeField] Sprite[] tabIcons;
         [SerializeField] Material settingArrow;
         [SerializeField] Sprite[] trialIcons;
-        Button play, closeButton;
+        Button play, closeButton, resume, select;
+        SaveMenu saves;
         TrialMenu trials;
         MenuSettingsPanel panel;
 
@@ -23,9 +25,62 @@ namespace S.UI
         {
             S.AppServices.RunContext.Reset();
             BattleSession.StartingLoadout = null;
+            SaveSlots.ReadMenu();
             play = GetComponent<Button>();
+            play.GetComponentInChildren<Text>().text = "新游戏";
+            resume = AddEntry("继续游戏", () => LoadSlot(SaveSlots.Latest));
+            select = AddEntry("选择存档", () => OpenSaves());
+            saves = new SaveMenu(play, LoadSlot, CloseSaves);
+            var entries = new[] { resume, select, play, settingsButton, quitButton };
+            for (int i = 0; i < entries.Length; i++)
+            {
+                var rect = (RectTransform)entries[i].transform;
+                rect.anchoredPosition = new Vector2(248f, -269f - 104f * i);
+            }
+            resume.interactable = SaveSlots.Latest >= 0;
             closeButton = ProgressionPanel.CloseButton(play.GetComponentInParent<Canvas>().rootCanvas.transform, Quit);
             trials = new TrialMenu(play, trialIcons, OpenTrials, CloseTrials, SelectTrial, EnterRange);
+        }
+
+        Button AddEntry(string caption, UnityEngine.Events.UnityAction click)
+        {
+            var button = Instantiate(settingsButton, transform.parent, false);
+            button.name = caption;
+            button.GetComponentInChildren<Text>().text = caption;
+            button.onClick.AddListener(click);
+            return button;
+        }
+
+        void OpenSaves(string notice = null)
+        {
+            if (SceneLoadingView.IsLoading) return;
+            SetMenuEnabled(false);
+            saves.Open(notice);
+        }
+
+        void CloseSaves()
+        {
+            SetMenuEnabled(true);
+            MenuNavigation.Open(select);
+        }
+
+        void LoadSlot(int index)
+        {
+            if (index < 0 || SceneLoadingView.IsLoading) return;
+            SetMenuEnabled(false);
+            try
+            {
+                SaveSlots.Select(index);
+                saves.Hide();
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning(ex);
+                BattleSession.StartingLoadout = null;
+                RunContext.Reset();
+                SaveSlots.ReadMenu();
+                OpenSaves("存档加载失败，原存档已保留");
+            }
         }
 
         void EnterRange()
@@ -56,11 +111,12 @@ namespace S.UI
             BeginRun(preset);
         }
 
-        void Start() => MenuNavigation.Open(play);
+        void Start() => MenuNavigation.Open(resume.interactable ? resume : play);
 
         void LateUpdate()
         {
-            if (trials.IsOpen && Input.GetKeyDown(KeyCode.Escape))
+            if (saves.IsOpen && Input.GetKeyDown(KeyCode.Escape)) saves.Back();
+            else if (trials.IsOpen && Input.GetKeyDown(KeyCode.Escape))
                 CloseTrials();
         }
 
@@ -103,6 +159,8 @@ namespace S.UI
         void SetMenuEnabled(bool value)
         {
             play.interactable = settingsButton.interactable = quitButton.interactable = trials.Entry.interactable = trials.RangeEntry.interactable = value;
+            resume.interactable = value && SaveSlots.Latest >= 0;
+            select.interactable = value;
             closeButton.gameObject.SetActive(value);
         }
 
@@ -128,20 +186,24 @@ namespace S.UI
 
         void BeginRun(TrialLoadout preset)
         {
+            if (SceneLoadingView.IsLoading) return;
+            if (SaveSlots.Full) { OpenSaves(); return; }
             BattleSession.StartingLoadout = preset;
             SetMenuEnabled(false);
             try
             {
+                if (SaveSlots.Enabled) SaveSlots.Create(preset);
                 var camera = Camera.main;
                 if (camera && camera.TryGetComponent<S.World.StartMenuDayNightCycle>(out var cycle))
                     cycle.ContinueInStartRoom();
                 LoadStartRoom();
             }
-            catch
+            catch (System.Exception ex)
             {
+                Debug.LogWarning(ex);
                 BattleSession.StartingLoadout = null;
-                SetMenuEnabled(true);
-                throw;
+                SaveSlots.ReadMenu();
+                OpenSaves("新游戏启动失败，请检查存档和磁盘空间");
             }
         }
     }

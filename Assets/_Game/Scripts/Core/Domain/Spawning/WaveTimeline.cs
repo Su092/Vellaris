@@ -14,6 +14,31 @@ namespace S.Core.Spawning
         float repeatAt;
         public int EliteKills { get; private set; }
         public float BossRemaining => bossIssued ? 0f : Math.Max(0f, (repeat ? repeatAt : rules.bossAt) - Elapsed);
+        [Serializable]
+        internal struct Snapshot
+        {
+            public float elapsed, waveLeft, nextElite, repeatAt;
+            public int eliteKills;
+            public bool bossIssued, repeat;
+        }
+
+        internal Snapshot Capture() => new Snapshot
+        {
+            elapsed = Elapsed, waveLeft = waveLeft, nextElite = nextElite, repeatAt = repeatAt,
+            eliteKills = EliteKills, bossIssued = bossIssued, repeat = repeat
+        };
+
+        internal void Restore(Snapshot state)
+        {
+            Elapsed = state.elapsed;
+            waveLeft = state.waveLeft;
+            nextElite = state.nextElite;
+            repeatAt = state.repeatAt;
+            EliteKills = state.eliteKills;
+            bossIssued = state.bossIssued;
+            repeat = state.repeat;
+        }
+
         public void RecordElite()
         {
             if (!bossIssued && !repeat) EliteKills++;

@@ -23,7 +23,8 @@ namespace S.Core.Balance
             ref readonly var ec = ref db.Economy;
             Require(ec.MaxLevel >= 1 && ec.BagCapacity >= 2 && ec.GunLimit >= 1 && ec.MaxPartLevel == 3,
                 "EconomyAndWorld.tsv 等级或背包上限配置非法。");
-            Require(ec.NormalHeartChance >= 0f && ec.NormalHeartChance <= 1f &&
+            Require(ec.MagnetDropChance >= 0f && ec.MagnetDropChance <= 1f &&
+                    ec.NormalHeartChance >= 0f && ec.NormalHeartChance <= 1f &&
                     ec.HeartHealRatio > 0f && ec.HeartHealRatio <= 1f &&
                     ec.NormalWaterLowProb >= 0f && ec.NormalWaterLowProb <= 1f,
                 "EconomyAndWorld.tsv 概率比例必须位于 [0, 1]。");

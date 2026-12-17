@@ -20,6 +20,64 @@ namespace S.AppServices.Enemies
         float pullUntil;
         Vector3 pullVelocity;
 
+        [System.Serializable]
+        internal struct Snapshot
+        {
+            public float burn, burnNext, burnDamage, plague, plagueNext, plagueRatio, frost, frozen, slow;
+            public Part burnSource;
+            public int frostLayers;
+            public Part[] sources;
+            public int[] layers;
+        }
+
+        // Time.time restarts in a new process. Store remaining durations, not deadlines.
+        internal Snapshot Capture()
+        {
+            float now = Time.time;
+            var saved = new Snapshot
+            {
+                burn = BurnEnd - now, burnNext = burnNext - now, burnDamage = burnDamage, burnSource = burnSource,
+                plague = plagueEnd - now, plagueNext = plagueNext - now, plagueRatio = plagueRatio,
+                frost = frostEnd - now, frostLayers = frostLayers, frozen = FrozenUntil - now, slow = SlowUntil - now
+            };
+            if (saved.plague > 0 && PlagueSources != null)
+            {
+                saved.sources = new Part[PlagueSources.Count];
+                saved.layers = new int[PlagueSources.Count];
+                PlagueSources.Keys.CopyTo(saved.sources, 0);
+                PlagueSources.Values.CopyTo(saved.layers, 0);
+            }
+            return saved;
+        }
+
+        internal void Restore(Snapshot saved)
+        {
+            float now = Time.time;
+            if (saved.burn > 0)
+            {
+                BurnEnd = now + saved.burn;
+                burnNext = now + saved.burnNext;
+                burnDamage = saved.burnDamage;
+                burnSource = saved.burnSource;
+            }
+            if (saved.plague > 0)
+            {
+                plagueEnd = now + saved.plague;
+                plagueNext = now + saved.plagueNext;
+                plagueRatio = saved.plagueRatio;
+                PlagueSources ??= new Dictionary<Part, int>();
+                for (int i = 0; i < saved.sources.Length; i++)
+                {
+                    PlagueSources[saved.sources[i]] = saved.layers[i];
+                    PlagueLayers += saved.layers[i];
+                }
+            }
+            frostEnd = now + saved.frost;
+            frostLayers = saved.frostLayers;
+            FrozenUntil = now + saved.frozen;
+            SlowUntil = now + saved.slow;
+        }
+
         public bool IsFrozen => Time.time < FrozenUntil;
         public bool IsSlowed => Time.time < SlowUntil;
 

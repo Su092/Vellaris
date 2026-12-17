@@ -46,6 +46,10 @@ namespace S.Battle
         const float RegenDelay = 4f, RegenInterval = .5f, RegenRatio = .03f;
 
         [SerializeField] bool practiceRange;
+        [SerializeField, Tooltip("普通体型地面怪遇到静态障碍时使用共享流场绕行")]
+        bool useEnemyFlowField = true;
+        EnemyFlowField enemyFlow;
+        internal EnemyFlowField EnemyFlow => useEnemyFlowField ? enemyFlow : null;
         [SerializeField] Material practicePigment;
         internal PracticeRange Range { get; private set; }
         [SerializeField] string mapId = SpawnRules.DefaultMapId;
@@ -53,7 +57,7 @@ namespace S.Battle
         internal IGameDataCatalog Catalog { get; private set; }
         internal SpawnRuleRow MapRule { get; private set; }
         public SpawnRules waves = new SpawnRules();
-        [Min(.1f)] public float pickupRadius = 1.65f;
+        [Min(.1f)] public float pickupRadius = 3f;
         public EnemySpec[] roster;
         public MeshCollider ground;
         public Camera eyes;
@@ -102,6 +106,8 @@ namespace S.Battle
         RewardFlow rewards;
         public Part[] Offers => rewards?.Offers;
         internal string InteractionPrompt => worldRewards.Prompt;
+        internal Material GuideMaterial => worldRewards.GuideMaterial;
+        internal int UnopenedChests => worldRewards.UnopenedChests;
         internal RewardSource Reward => rewards.Source;
         public int Kills { get; private set; }
 
@@ -141,9 +147,9 @@ namespace S.Battle
             Catalog = catalog;
             MapRule = catalog.GetSpawnRule(mapId);
             waves.MapId = MapRule.MapId;
+            pickupRadius = catalog.Player.PickupRadius;
             if (practiceRange) return;
             waves.Apply(MapRule);
-            pickupRadius = catalog.Player.PickupRadius;
             normalHeartDropChance = catalog.Economy.NormalHeartChance;
         }
 
@@ -179,6 +185,7 @@ namespace S.Battle
 
             if (!practiceRange) context = RunContext.Receive(mapId);
             else if (RunContext.Unclaimed != null) throw new InvalidOperationException("练习场不能接收战斗关卡");
+            if (context != null) pickupRadius += context.Setup.PickupRadiusBonus;
             var preset = context?.Trial;
             Director = new RunDirector(waves, trial: preset != null);
             if (practiceRange)
@@ -200,8 +207,14 @@ namespace S.Battle
             }
 
             InitializeWorld();
+            if (context?.Resume != null) RestoreBattle(context.Resume);
             context?.Accept();
-            if (!practiceRange && RunContext.Unclaimed == null) BeginMapBonuses();
+            if (!practiceRange && RunContext.Unclaimed == null)
+            {
+                if (context.Resume == null) BeginMapBonuses();
+                saving = SaveSlots.Current != null;
+                SaveProgress();
+            }
         }
 
         void InitializeLoadout(TrialLoadout preset)
@@ -239,7 +252,7 @@ namespace S.Battle
             menus = Hud.GetComponent<BattleMenus>();
             menus.Bind(this);
             Hud.Bind(this);
-            worldRewards.Bind(this, area);
+            worldRewards.Bind(this, area, context?.UnopenedChests ?? 0);
             Hud.PauseRequested += ToggleHudPause;
             if (!EventSystem.current)
                 new GameObject("Battle EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
@@ -324,6 +337,12 @@ namespace S.Battle
             if (input.ReloadDown) Gun.StartReload();
 
             if (practiceRange || Safe) return;
+            if (useEnemyFlowField && area)
+            {
+                enemyFlow ??= new EnemyFlowField(ground, area.Centre, area.Radius);
+                enemyFlow.Tick(transform.position, Time.time);
+            }
+            enemyRegistry.TickRelocation(dt);
             if (Contract?.Tick(dt) == true) CompleteContract();
             Director.Tick(dt, enemyRegistry.RegularAlive + pendingRegular, out int wave, out int elites, out bool boss);
             pendingElites += elites;
@@ -341,6 +360,7 @@ namespace S.Battle
 
         void LateUpdate()
         {
+            if (saving && (saveRequested || Playing && Time.unscaledTime >= nextSave)) SaveProgress();
             if (!Playing || UIPointer || Clearing)
             {
                 Gun.CancelCharge();
@@ -593,16 +613,29 @@ namespace S.Battle
             return (spec.elite && eco.EliteGuaranteedHeart) || normalHeartDropChance >= 1f || Random.value < normalHeartDropChance;
         }
 
-        internal void DropLoot(BattleEnemy actor, EnemySpec spec, bool dropHeart)
+        internal int MagnetPulse { get; private set; }
+
+        internal void ActivateMagnet()
+        {
+            MagnetPulse++;
+            Hud.NotifyProgress("磁铁  ·  吸取全图掉落物");
+        }
+
+        internal bool RollMagnetDrop()
+        {
+            float chance = Catalog.Economy.MagnetDropChance;
+            return !practiceRange && (chance >= 1f || Random.value < chance);
+        }
+
+        internal void DropLoot(BattleEnemy actor, EnemySpec spec, bool dropHeart, bool dropMagnet)
         {
             Vector3 at = GroundBelow(actor.transform.position);
-            if (dropHeart)
+            if (dropHeart || dropMagnet)
             {
-                Vector3 side = eyes.transform.right;
-                side.y = 0f;
+                Vector3 side = Vector3.ProjectOnPlane(eyes.transform.right, Vector3.up).normalized;
                 float spacing = spec.elite && !actor.IsBoss ? 1.15f : .4f;
-                var besideOrb = GroundBelow(at + side.normalized * spacing);
-                BattleHeartPickup.Drop(this, besideOrb + Vector3.up * .25f);
+                if (dropHeart) BattleHeartPickup.Drop(this, GroundBelow(at + side * spacing) + Vector3.up * .25f);
+                if (dropMagnet) BattleMagnetPickup.Drop(this, GroundBelow(at - side * Mathf.Max(.8f, spacing)) + Vector3.up * .55f);
             }
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             if (BattleFrameTrace.Mode == "noXP") return;
@@ -876,7 +909,14 @@ namespace S.Battle
             Show(Offers != null ? ScreenState.Upgrade : ScreenState.Playing);
         }
 
-        void Show(ScreenState state) => stateMachine.TransitionTo(state, this, Hud, menus, UIPointer);
+        void Show(ScreenState state)
+        {
+            stateMachine.TransitionTo(state, this, Hud, menus, UIPointer);
+            if (!saving) return;
+            if (state == ScreenState.Defeat || state == ScreenState.Victory || state == ScreenState.Pause)
+                SaveProgress();
+            else saveRequested = true;
+        }
 
         public void Restart()
         {

@@ -26,6 +26,12 @@ namespace S.Core.Progression
             Level = Math.Clamp(startingLevel, 1, MaxLevel);
         }
 
+        internal void Restore(int xp, int pending)
+        {
+            Xp = xp;
+            PendingRewards = pending;
+        }
+
         public void AddXp(int amount)
         {
             int max = MaxLevel;

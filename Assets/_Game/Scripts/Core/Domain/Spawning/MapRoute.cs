@@ -10,6 +10,14 @@ namespace S.Core.Spawning
         public int Seed { get; }
         public string this[int index] => maps[index];
 
+        internal static MapRoute Restore(string[] order, int seed)
+        {
+            if (order == null || order.Length != Length) throw new ArgumentException(nameof(order));
+            var route = new MapRoute(order, seed);
+            Array.Copy(order, route.maps, Length);
+            return route;
+        }
+
         public MapRoute(IReadOnlyList<string> pool, int seed, string first = null)
         {
             if (pool.Count < Length)

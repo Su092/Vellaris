@@ -100,16 +100,45 @@ public static class DewOrbPlayCheck
         Check(orb.transform.position == frozen, "Hover moved while paused");
         game.Resume();
         int xp=game.Run.Xp;
+        float baseRadius = game.pickupRadius;
+        Check(baseRadius > 2.5f && baseRadius == game.Catalog.Player.PickupRadius, "Base pickup radius");
         game.pickupRadius=1000f;
-        while(orb.gameObject.activeSelf) yield return null;
+        while(orb.gameObject.activeSelf || Object.FindAnyObjectByType<BattleMagnetPickup>()) yield return null;
         Check(game.Run.Xp==xp+8 && Drops().Length==0, "Incorrect pickup settlement");
-        game.pickupRadius=1.65f;
+        game.pickupRadius=baseRadius;
         BattlePickup.Drop(game,p,48);
         Check(Drops().Single()==orb, "Pooled pickup was not reused");
         first=Time.frameCount;
         while(Time.frameCount-first<10) yield return null;
         Check(Vector3.Distance(orb.transform.position,p)<.05f, "Reused pickup kept attraction");
 
+        // Replace the high-value orb to keep the level-up modal out of this check.
+        game.Crystals.Release(orb);
+        var target = game.transform.position + Vector3.up * .55f;
+        var far = target + Vector3.right * 100f;
+        BattlePickup.Drop(game, far, 1);
+        BattleHeartPickup.Drop(game, far);
+        BattleMagnetPickup.Drop(game, far);
+        int pulse = game.MagnetPulse;
+        BattleMagnetPickup.Drop(game, target + Vector3.forward * 2.5f);
+        while (game.MagnetPulse == pulse) yield return null;
+        BattlePickup.Drop(game, far, 1);
+        game.Pause();
+        var frozenMagnet = orb.transform.position;
+        first = Time.frameCount;
+        while (Time.frameCount - first < 5) yield return null;
+        Check(orb.transform.position == frozenMagnet, "Magnet moved during pause");
+        game.Resume();
+        first = Time.frameCount;
+        while (Time.frameCount - first < 60) yield return null;
+        Check(game.MagnetPulse == pulse + 1 && !Object.FindAnyObjectByType<BattleMagnetPickup>(), "Magnet chain");
+        Check(!orb.gameObject.activeSelf && Drops().Length == 1 && game.Run.Xp == xp + 9, "Snapshot or XP settlement");
+        var candy = Object.FindAnyObjectByType<BattleHeartPickup>();
+        Check(candy && Vector3.Distance(candy.transform.position, target) < 1f, "Full HP candy was lost");
+        game.DamagePlayer(5f);
+        while (candy.gameObject.activeSelf) yield return null;
+        Check(game.Hp == S.Core.PlayerDef.MaxHp, "Magnet broke healing");
+        Debug.Log("MAGNET PICKUP PLAY PASS");
         game.TestFinalStage();
         game.waves.bossAt=0f;
         game.enabled=true;
@@ -119,6 +148,6 @@ public static class DewOrbPlayCheck
         Check(game.Screen==ScreenState.Victory && Drops().Length==1, "Victory or Boss drop timing changed");
         timing = CheckBurstTail(boss, 1, true);
         while (timing.MoveNext()) yield return null;
-        Check(Drops().Length==2 && game.Run.Xp==xp+8, "Boss drop did not finish on the paused victory screen");
+        Check(Drops().Length==2 && game.Run.Xp==xp+9, "Boss drop did not finish on the paused victory screen");
     }
 }

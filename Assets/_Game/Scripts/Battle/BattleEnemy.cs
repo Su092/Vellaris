@@ -29,6 +29,7 @@ namespace S.Battle
 
         Vector3 desiredVelocity, facing, knockbackVelocity;
         float floorOffset, supportedY, flightPhase;
+        bool useGroundFlow;
         Vector2 supportXZ;
         GameObject visual;
         AnimationClip clip;
@@ -39,7 +40,8 @@ namespace S.Battle
         Vector3 inkSize, obstacleNormal;
         float nextPose, probeLeft;
         float interruptedClipAge, nextHitTime;
-        bool dropHeart;
+        GameObject bossGuide;
+        bool dropHeart, dropMagnet;
         bool attacking, resolved, dead, splashPending, lootPending;
         Vector3 strafe;
 
@@ -86,6 +88,8 @@ namespace S.Battle
         public float MaxHp { get; private set; }
         internal SkinnedMeshRenderer BodyRenderer => body;
         internal float BodyRadius => radius;
+        internal bool CanRelocate => isActiveAndEnabled && !dead && !PracticeTarget && !attacking &&
+            !status.IsFrozen && status.ActivePullVelocity == Vector3.zero && knockbackVelocity == Vector3.zero;
         public Vector3 Aim => transform.TransformPoint(box.center);
 
         internal void ClearDesiredVelocity() => desiredVelocity = Vector3.zero;
@@ -124,6 +128,8 @@ namespace S.Battle
             session = owner;
             spec = definition;
             IsBoss = asBoss;
+            if (asBoss && !bossGuide) bossGuide = StationGuide.Attach(owner, transform, StationGuide.Kind.Boss);
+            if (bossGuide) bossGuide.SetActive(asBoss);
             if (!motor) BuildModel();
 
             ResetSpawnState();
@@ -150,6 +156,42 @@ namespace S.Battle
             Play(spec.walk);
         }
 
+        [System.Serializable]
+        internal struct Snapshot
+        {
+            public int rosterIndex, focus;
+            public EnemyStatusController.Snapshot status;
+            public Vector3 position, strafe;
+            public Quaternion rotation;
+            public bool boss, attacking, resolved;
+            public float hp, maxHp, damage, cooldown, attackAge, strafeLeft;
+        }
+
+        internal Snapshot Capture(int index) => new Snapshot
+        {
+            rosterIndex = index, boss = IsBoss, position = motor.position, rotation = motor.rotation,
+            status = status.Capture(),
+            hp = Hp, maxHp = MaxHp, damage = damage, cooldown = cooldown, focus = focusHits,
+            attacking = attacking, resolved = resolved, attackAge = clip == spec.hit ? interruptedClipAge : clipAge,
+            strafeLeft = strafeLeft, strafe = strafe
+        };
+
+        internal void Restore(Snapshot saved)
+        {
+            Hp = saved.hp;
+            MaxHp = saved.maxHp;
+            damage = saved.damage;
+            cooldown = saved.cooldown;
+            focusHits = saved.focus;
+            status.Restore(saved.status);
+            attacking = saved.attacking;
+            resolved = saved.resolved;
+            strafeLeft = saved.strafeLeft;
+            strafe = saved.strafe;
+            motor.rotation = saved.rotation;
+            if (attacking) Play(spec.attack, saved.attackAge);
+        }
+
         void ResetSpawnState()
         {
             visual.transform.localScale = Vector3.one * (spec.size * spec.BodyScale(IsBoss));
@@ -157,29 +199,41 @@ namespace S.Battle
             box.size = rest.size * BoxScale;
             box.center = rest.center;
             radius = Mathf.Max(.2f, Mathf.Min(box.size.x, box.size.z) * .5f);
+            // The box keeps facing the player even while the body is moving sideways.
+            var extents = box.size * .5f;
+            var offset = box.center;
+            var corner = new Vector2(Mathf.Abs(offset.x) + extents.x, Mathf.Abs(offset.z) + extents.z);
+            useGroundFlow = !IsBoss && spec.hoverHeight <= 0f && corner.magnitude <= EnemyFlowField.Clearance;
             floorOffset = spec.hoverHeight - rest.min.y + .015f;
             if (spec.elite && !IsBoss) session.Contours.Track(body);
             if (flashRemaining > 0f) SetHitFlash(0f);
 
             nextRecoilTime = 0f;
-            desiredVelocity = facing = knockbackVelocity = Vector3.zero;
             motor.isKinematic = false;
-            motor.linearVelocity = motor.angularVelocity = Vector3.zero;
-            var spawn = SnapToTerrain(transform.position);
-            supportXZ = new Vector2(spawn.x, spawn.z);
-            supportedY = spawn.y;
-            flightPhase = (spawn.x + spawn.z) * 1.7f;
-            transform.position = spawn;
-            motor.position = spawn;
-            motor.rotation = transform.rotation;
+            Place(SnapToTerrain(transform.position), transform.rotation);
             box.enabled = true;
             session.Crowd.Add(crowdAgent);
 
             attacking = resolved = dead = splashPending = lootPending = false;
-            cooldown = strafeLeft = 0f;
+            cooldown = 0f;
             nextHitTime = 0f;
-            obstacleNormal = Vector3.zero;
+        }
+
+        internal void Relocate(Vector3 groundPoint, Quaternion rotation) =>
+            Place(groundPoint + Vector3.up * floorOffset, rotation);
+
+        void Place(Vector3 position, Quaternion rotation)
+        {
+            desiredVelocity = facing = knockbackVelocity = obstacleNormal = strafe = Vector3.zero;
+            strafeLeft = 0f;
             probeLeft = Random.value * .12f;
+            supportXZ = new Vector2(position.x, position.z);
+            supportedY = position.y;
+            flightPhase = (position.x + position.z) * 1.7f;
+            motor.linearVelocity = motor.angularVelocity = Vector3.zero;
+            transform.SetPositionAndRotation(position, rotation);
+            motor.position = position;
+            motor.rotation = rotation;
         }
 
         void BuildModel()
@@ -368,7 +422,11 @@ namespace S.Battle
             }
             else
             {
-                Move(forward, dt);
+                var flow = session.EnemyFlow;
+                var direction = flow != null && useGroundFlow
+                    ? flow.Steer(p, session.transform.position, forward)
+                    : forward;
+                Move(direction, dt);
                 Face(forward);
             }
         }
@@ -526,12 +584,14 @@ namespace S.Battle
             using var trace = new BattleFrameTrace.Span(FrameTask.Death);
 #endif
             dead = true;
+            if (bossGuide) bossGuide.SetActive(false);
             Hp = 0f;
             box.enabled = false;
             session.Crowd.Remove(crowdAgent);
             motor.linearVelocity = Vector3.zero;
             motor.isKinematic = true;
             dropHeart = playerKill && session.RollHeartDrop(spec);
+            dropMagnet = playerKill && !IsBoss && session.RollMagnetDrop();
             session.EnemyDied(this, spec, playerKill);
             bool playBurst = spec.death;
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
@@ -539,13 +599,27 @@ namespace S.Battle
 #endif
             if (!playBurst)
             {
-                session.DropLoot(this, spec, dropHeart);
+                session.DropLoot(this, spec, dropHeart, dropMagnet);
                 session.Retire(this, spec);
                 return;
             }
             lootPending = true;
             splashPending = true;
             Play(spec.death);
+        }
+
+        internal void CapturePendingLoot(System.Collections.Generic.List<FloatingBattlePickup.Snapshot> drops)
+        {
+            if (!lootPending) return;
+            var at = session.GroundBelow(transform.position);
+            ref readonly var economy = ref session.Catalog.Economy;
+            drops.Add(new FloatingBattlePickup.Snapshot
+            {
+                position = at + Vector3.up * .24f,
+                xp = IsBoss ? economy.BossXp : spec.elite ? economy.EliteXp : economy.NormalXp
+            });
+            if (dropHeart) drops.Add(new FloatingBattlePickup.Snapshot { position = at + Vector3.up * .25f });
+            if (dropMagnet) drops.Add(new FloatingBattlePickup.Snapshot { position = at + Vector3.up * .55f, magnet = true });
         }
 
         void UpdateDeath()
@@ -563,7 +637,7 @@ namespace S.Battle
             if (lootPending && clipAge >= clip.length * LootDropPhase)
             {
                 lootPending = false;
-                session.DropLoot(this, spec, dropHeart);
+                session.DropLoot(this, spec, dropHeart, dropMagnet);
             }
             if (clipAge >= clip.length) session.Retire(this, spec);
         }

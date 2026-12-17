@@ -42,6 +42,15 @@ namespace S.Battle
             else Array.Clear(Selected, 0, Selected.Length);
         }
 
+        public void Restore(RewardSource source, Part[] offers, bool[] selected)
+        {
+            Source = source;
+            Offers = offers;
+            Selected = selected;
+            Picks = source == RewardSource.Level ? 0 : Array.FindAll(selected, x => x).Length;
+            resolved = false;
+        }
+
         public bool CanSelect(int index)
         {
             if (resolved || Source == RewardSource.Level || Offers == null || (uint)index >= Selected.Length) return false;

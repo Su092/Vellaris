@@ -61,7 +61,11 @@ namespace S.Battle.UI
             ProgressionPanel.CloseButton(left, Escape);
             buttons[1].onClick.AddListener(() => Close(session.GiveUp));
             buttons[2].onClick.AddListener(OpenSettings);
-            buttons[3].onClick.AddListener(() => Close(() => SceneFlowService.Load(SceneId.StartMenu)));
+            buttons[3].onClick.AddListener(() =>
+            {
+                if (session && !session.SaveProgress()) return;
+                Close(() => SceneFlowService.Load(SceneId.StartMenu));
+            });
         }
 
         internal void Open(BattleSession game, IPartVisualProvider library)

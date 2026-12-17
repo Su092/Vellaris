@@ -46,6 +46,16 @@ namespace S.Core
             experience = new ExperienceTracker(startingLevel);
         }
 
+        internal int MergeAttempts => shopMergeAttempts;
+
+        internal void RestoreProgress(int xp, int pending, int water, int fusion, int attempts)
+        {
+            experience.Restore(xp, pending);
+            WaterPoints = water;
+            FusionCharges = fusion;
+            shopMergeAttempts = attempts;
+        }
+
         public bool Allows(Part kind) => roller.Allows(kind);
         public Part StartingBullet(Part preferred) => roller.StartingBullet(preferred);
 
@@ -121,6 +131,22 @@ namespace S.Core
                 int slotCount = Math.Max(1, GameDataCatalog.Current.Economy.ShopSlots);
                 sold = new bool[slotCount];
                 parts = run.Roll(slotCount);
+            }
+
+            [Serializable]
+            internal struct Snapshot
+            {
+                public Part[] parts;
+                public bool[] sold;
+            }
+
+            internal Snapshot Capture() => new Snapshot { parts = parts, sold = sold };
+
+            internal ShopStock(RunState owner, Snapshot saved)
+            {
+                run = owner;
+                parts = saved.parts;
+                sold = saved.sold;
             }
 
             public int Count => parts.Length;

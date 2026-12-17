@@ -1,4 +1,5 @@
 using System;
+using S.AppServices;
 using UnityEngine;
 
 namespace S.Player
@@ -27,7 +28,8 @@ namespace S.Player
         {
             get
             {
-                var id = Application.isBatchMode ? testSelection : PlayerPrefs.GetString(Preference);
+                var id = SaveSlots.Current?.character ??
+                    (Application.isBatchMode ? testSelection : PlayerPrefs.GetString(Preference));
                 foreach (var character in characters)
                     if (character.id == id && character.model) return character;
                 return Default;
@@ -36,6 +38,12 @@ namespace S.Player
 
         internal void Select(Character character)
         {
+            if (SaveSlots.Current != null)
+            {
+                SaveSlots.Current.character = character.id;
+                SaveSlots.Save();
+                return;
+            }
             if (Application.isBatchMode) { testSelection = character.id; return; }
             PlayerPrefs.SetString(Preference, character.id);
             PlayerPrefs.Save();

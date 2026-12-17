@@ -454,6 +454,73 @@ namespace S.Battle.UI
         public void ConfirmHit(bool lethal = false) => hitMarker.Show(lethal);
         public void SetMapPlayer(Transform target) => player = target;
 
+        Text exitLabel;
+        RectTransform exitPointer;
+        int shownExitDistance = -1;
+        static readonly Color32 ExitColor = new Color32(96, 255, 207, 255);
+
+        void CreateExitLabel()
+        {
+            var plate = MakeLine(transform, "Exit direction", new Color32(15, 40, 53, 222)).rectTransform;
+            plate.sizeDelta = new Vector2(186f, 46f);
+            exitLabel = new GameObject("Distance", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+            var rect = exitLabel.rectTransform;
+            rect.SetParent(plate, false);
+            rect.sizeDelta = plate.sizeDelta;
+            exitLabel.font = interactionPromptLabel.font;
+            exitLabel.fontSize = 24;
+            exitLabel.alignment = TextAnchor.MiddleCenter;
+            exitLabel.color = ExitColor;
+            exitLabel.raycastTarget = false;
+
+            exitPointer = new GameObject("Pointer", typeof(RectTransform)).GetComponent<RectTransform>();
+            exitPointer.SetParent(plate, false);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var wing = MakeLine(exitPointer, "Chevron", ExitColor).rectTransform;
+                wing.sizeDelta = new Vector2(18, 6);
+                wing.anchoredPosition = new Vector2(side * 6, 0);
+                wing.localRotation = Quaternion.Euler(0, 0, side * 38);
+                var shadow = wing.gameObject.AddComponent<Shadow>();
+                shadow.effectDistance = Vector2.down * 2;
+            }
+        }
+
+        void UpdateExitLabel()
+        {
+            var portal = game.ExitPortal;
+            float distance = portal ? Vector3.Distance(portal.position, player.position) : 0f;
+            bool visible = game.Playing && distance > 3f;
+            if (!visible && !exitLabel) return;
+            if (!exitLabel) CreateExitLabel();
+            var plate = (RectTransform)exitLabel.transform.parent;
+            if (plate.gameObject.activeSelf != visible) plate.gameObject.SetActive(visible);
+            if (!visible) return;
+
+            int metres = Mathf.RoundToInt(distance);
+            if (metres != shownExitDistance)
+            {
+                exitLabel.text = $"传送门  {metres} m";
+                shownExitDistance = metres;
+            }
+            var view = game.eyes.WorldToViewportPoint(portal.position + Vector3.up * 3.35f);
+            Vector2 size = ((RectTransform)transform).rect.size;
+            var offset = new Vector2((view.x - .5f) * size.x, (view.y - .5f) * size.y);
+            if (view.z > 0f) offset.y += 78f;
+            else
+            {
+                // Behind the camera the projection is mirrored. Point back towards the nearest turn.
+                var local = game.eyes.transform.InverseTransformPoint(portal.position);
+                offset = new Vector2(local.x, -Mathf.Max(1f, -local.z)).normalized * size.magnitude;
+            }
+            var limit = Vector2.Max(Vector2.one, size * .5f - new Vector2(150f, 115f));
+            float scale = Mathf.Max(Mathf.Abs(offset.x) / limit.x, Mathf.Abs(offset.y) / limit.y);
+            var direction = scale > 1f ? offset.normalized : Vector2.down;
+            plate.anchoredPosition = offset / Mathf.Max(1f, scale);
+            exitPointer.anchoredPosition = direction * (1f / Mathf.Max(Mathf.Abs(direction.x) / 108f, Mathf.Abs(direction.y) / 37f));
+            exitPointer.localRotation = Quaternion.Euler(0, 0, Vector2.SignedAngle(Vector2.down, direction));
+        }
+
         public void AddMarker(Transform target, Marker kind)
         {
             if (!target) return;
@@ -464,7 +531,7 @@ namespace S.Battle.UI
             if (kind == Marker.Shop) icon.sprite = shopMarker;
             if (kind == Marker.Exit)
             {
-                icon.color = new Color32(96, 255, 207, 255);
+                icon.color = ExitColor;
                 icon.rectTransform.sizeDelta *= 1.4f;
             }
             icon.enabled = false;
@@ -492,7 +559,11 @@ namespace S.Battle.UI
 
         void LateUpdate()
         {
-            if (game) SyncValues();
+            if (game)
+            {
+                SyncValues();
+                UpdateExitLabel();
+            }
             rangeHud?.Refresh();
             if (game && game.Playing) damage?.Tick(game.eyes);
             if (bossAppearance && boss.gameObject.activeSelf && bossEntrance < 1f)
@@ -502,6 +573,7 @@ namespace S.Battle.UI
             }
             healthFeedback?.Tick(Time.unscaledTimeAsDouble);
             if (player) playerArrow.rectTransform.localRotation = GameSettings.Current.followPlayer ? Quaternion.identity : Quaternion.Euler(0f, 0f, -player.eulerAngles.y);
+            var exit = game ? game.ExitPortal : null;
             foreach (var pair in markers)
             {
                 if (!pair.Key) { expired.Add(pair.Key); continue; }
@@ -509,7 +581,8 @@ namespace S.Battle.UI
                 if (visible)
                 {
                     var position = MapOffset(pair.Key.position);
-                    visible = position.sqrMagnitude <= 1f;
+                    if (pair.Key == exit) position = Vector2.ClampMagnitude(position, 1f);
+                    else visible = position.sqrMagnitude <= 1f;
                     float limit = (Mathf.Min(map.rect.width, map.rect.height) - pair.Value.rectTransform.rect.width) * .5f;
                     if (visible) pair.Value.rectTransform.anchoredPosition = position * limit;
                 }

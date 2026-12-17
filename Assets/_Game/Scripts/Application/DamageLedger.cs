@@ -7,6 +7,18 @@ namespace S.AppServices
     {
         readonly Dictionary<Part, double> byWeapon = new Dictionary<Part, double>();
 
+        [System.Serializable]
+        internal struct Entry { public Part frame; public double total; }
+
+        internal Entry[] Capture()
+        {
+            var result = new Entry[byWeapon.Count];
+            int i = 0;
+            foreach (var pair in byWeapon)
+                result[i++] = new Entry { frame = pair.Key, total = pair.Value };
+            return result;
+        }
+
         public double GetDamage(Part frame) =>
             byWeapon.TryGetValue(frame, out double value) ? value : 0d;
 

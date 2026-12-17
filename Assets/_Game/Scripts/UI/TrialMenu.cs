@@ -5,10 +5,50 @@ using UnityEngine.UI;
 
 namespace S.UI
 {
-    internal sealed class TrialMenu
+    internal abstract class MenuCards
     {
         readonly Font font;
         readonly Sprite rounded;
+
+        protected MenuCards(Button source)
+        {
+            font = source.GetComponentInChildren<Text>().font;
+            rounded = source.GetComponent<Image>().sprite;
+        }
+
+        protected Button MakeButton(Transform parent, string name, int x, int y, int w, int h, UnityAction click)
+        {
+            var rect = MenuSettingsPanel.Place(parent, name, x, y, w, h);
+            var surface = rect.gameObject.AddComponent<StartMenuButtonSurface>();
+            surface.sprite = rounded;
+            surface.type = Image.Type.Sliced;
+            var button = rect.gameObject.AddComponent<WaveButton>();
+            button.targetGraphic = surface;
+            var colors = button.colors;
+            colors.normalColor = new Color32(84, 43, 69, 255);
+            colors.highlightedColor = colors.selectedColor = new Color32(140, 69, 101, 255);
+            colors.pressedColor = new Color32(103, 51, 80, 255);
+            button.colors = colors;
+            button.onClick.AddListener(click);
+            return button;
+        }
+
+        protected Text Label(Transform parent, string caption, int x, int y, int w, int h, int size,
+            TextAnchor align = TextAnchor.MiddleLeft)
+        {
+            var text = MenuSettingsPanel.Place(parent, "Label", x, y, w, h).gameObject.AddComponent<Text>();
+            text.font = font;
+            text.fontSize = size;
+            text.color = new Color32(255, 244, 219, 255);
+            text.text = caption;
+            text.alignment = align;
+            text.raycastTarget = false;
+            return text;
+        }
+    }
+
+    internal sealed class TrialMenu : MenuCards
+    {
         readonly RectTransform overlay;
         const int PageSize = 3;
         readonly Button[] cards = new Button[TrialLoadout.All.Count];
@@ -19,11 +59,9 @@ namespace S.UI
         public bool IsOpen => overlay.gameObject.activeSelf;
 
         public TrialMenu(Button source, Sprite[] icons, UnityAction open, UnityAction close,
-            System.Action<TrialLoadout> choose, UnityAction enterRange)
+            System.Action<TrialLoadout> choose, UnityAction enterRange) : base(source)
         {
             var parent = source.GetComponentInParent<Canvas>().rootCanvas.transform;
-            font = source.GetComponentInChildren<Text>().font;
-            rounded = source.GetComponent<Image>().sprite;
             Entry = MakeButton(parent, "流派体验", 0, 0, 224, 72, open);
             var corner = (RectTransform)Entry.transform;
             corner.anchorMin = corner.anchorMax = corner.pivot = new Vector2(1, 0);
@@ -89,34 +127,5 @@ namespace S.UI
 
         public void Close() => overlay.gameObject.SetActive(false);
 
-        Button MakeButton(Transform parent, string name, int x, int y, int w, int h, UnityAction click)
-        {
-            var rect = MenuSettingsPanel.Place(parent, name, x, y, w, h);
-            var surface = rect.gameObject.AddComponent<StartMenuButtonSurface>();
-            surface.sprite = rounded;
-            surface.type = Image.Type.Sliced;
-            var button = rect.gameObject.AddComponent<WaveButton>();
-            button.targetGraphic = surface;
-            var colors = button.colors;
-            colors.normalColor = new Color32(84, 43, 69, 255);
-            colors.highlightedColor = colors.selectedColor = new Color32(140, 69, 101, 255);
-            colors.pressedColor = new Color32(103, 51, 80, 255);
-            button.colors = colors;
-            button.onClick.AddListener(click);
-            return button;
-        }
-
-        Text Label(Transform parent, string caption, int x, int y, int w, int h, int size,
-            TextAnchor align = TextAnchor.MiddleLeft)
-        {
-            var text = MenuSettingsPanel.Place(parent, "Label", x, y, w, h).gameObject.AddComponent<Text>();
-            text.font = font;
-            text.fontSize = size;
-            text.color = new Color32(255, 244, 219, 255);
-            text.text = caption;
-            text.alignment = align;
-            text.raycastTarget = false;
-            return text;
-        }
     }
 }

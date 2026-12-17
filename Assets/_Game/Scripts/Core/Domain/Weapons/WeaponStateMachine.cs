@@ -109,6 +109,35 @@ namespace S.Core.Weapons
             GameDataCatalog.Current.TryGetSpecialAmmo(Part.ChargeLaser, level, out var sp) && sp.Duration > 0f
                 ? sp.Duration : 2f;
 
+        [Serializable]
+        internal struct Snapshot
+        {
+            public AttackMode mode;
+            public int ammo, cursor, last;
+            public float cooldown, reloadDuration, reloadLeft;
+            public bool[] alternate;
+        }
+
+        internal Snapshot Capture() => new Snapshot
+        {
+            mode = Mode, ammo = Ammo, cursor = cursor, last = LastFiredSlot, cooldown = cooldown,
+            reloadDuration = ReloadDuration, reloadLeft = ReloadLeft,
+            alternate = Array.ConvertAll(rounds, r => r != null && r.UseSecond)
+        };
+
+        internal void Restore(Snapshot saved)
+        {
+            SelectMode(saved.mode);
+            Ammo = Math.Clamp(saved.ammo, 0, Capacity);
+            cursor = saved.cursor;
+            LastFiredSlot = saved.last;
+            cooldown = saved.cooldown;
+            ReloadDuration = saved.reloadDuration;
+            ReloadLeft = saved.reloadLeft;
+            for (int i = 0; i < rounds.Length && i < saved.alternate.Length; i++)
+                if (rounds[i] != null) rounds[i].UseSecond = saved.alternate[i];
+        }
+
         public void CancelCharge() { charging = -1; heldTime = 0f; paidTicks = pending = 0; }
         public void EndChannel() => Channeling = false;
 

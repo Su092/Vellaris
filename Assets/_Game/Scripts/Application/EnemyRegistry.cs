@@ -14,6 +14,9 @@ namespace S.AppServices
     internal sealed class EnemyRegistry : IDisposable
     {
         const int MaxIdleModels = 20;
+        const float RelocationInterval = .05f;
+        const float RelocationRadiusScale = 2f;
+        const float ForwardHalfAngle = 60f;
 
         readonly BattleSession session;
         readonly LandscapePlayArea area;
@@ -24,6 +27,10 @@ namespace S.AppServices
         readonly HashSet<BattleEnemy> nightEnemies = new HashSet<BattleEnemy>();
         readonly Collider[] spawnContacts = new Collider[16];
         readonly Dictionary<BattleEnemy, EnemySpec> living = new();
+        float relocationDelay;
+        int relocationCursor;
+        Vector2? lastPlayerPosition;
+        Vector2 travelDirection;
         int bossFailures;
         EnemySpec bossSpec;
         int idleCount;
@@ -64,7 +71,7 @@ namespace S.AppServices
                 var p = area.Centre + new Vector2(Mathf.Cos(i * .392699f), Mathf.Sin(i * .392699f)) * area.Radius * .5f;
                 var ray = new Ray(new Vector3(p.x, session.ground.bounds.max.y + 2, p.y), Vector3.down);
                 if ((p - new Vector2(session.transform.position.x, session.transform.position.z)).magnitude < 20 ||
-                    !session.ground.Raycast(ray, out var hit, 120) || SpawnBlocked(bossSpec, true, hit.point)) continue;
+                    !session.ground.Raycast(ray, out var hit, 120) || SpawnBlocked(bossSpec, true, hit.point, Quaternion.identity)) continue;
                 var actor = SpawnAt(bossSpec, true, hit.point);
                 nightEnemies.Add(actor);
                 if (palette) palette.SetNight(true);
@@ -78,26 +85,80 @@ namespace S.AppServices
 
         static EnemySpec Pick(List<EnemySpec> pool) => pool[Random.Range(0, pool.Count)];
 
+        float NearRadius => Mathf.Max(SpawnRules.MinimumSpawnRadius, session.waves.nearRadius);
+        float FarRadius => Mathf.Max(NearRadius, session.waves.farRadius);
+        static Vector2 Planar(Vector3 p) => new Vector2(p.x, p.z);
+
+        internal void TickRelocation(float dt)
+        {
+            relocationDelay -= dt;
+            if (dt <= 0f || relocationDelay > 0f) return;
+            relocationDelay = RelocationInterval;
+
+            var player = session.transform.position;
+            var centre = Planar(player);
+            var movement = centre - (lastPlayerPosition ?? centre);
+            lastPlayerPosition = centre;
+            if (movement.sqrMagnitude > .0001f) travelDirection = movement.normalized;
+            var forward = travelDirection == Vector2.zero ? Planar(session.transform.forward).normalized : travelDirection;
+
+            // Try one enemy per tick. Advance even on failure so a blocked large body can't stall the wave.
+            float limit = FarRadius * RelocationRadiusScale;
+            int index = 0;
+            foreach (var pair in living)
+            {
+                if (index++ < relocationCursor) continue;
+                var actor = pair.Key;
+                if (!actor || (Planar(actor.transform.position) - centre).sqrMagnitude <= limit * limit ||
+                    !actor.CanRelocate) continue;
+
+                relocationCursor = index;
+                float heading = Mathf.Atan2(forward.y, forward.x);
+                for (int attempt = 0; attempt < 10; attempt++)
+                {
+                    float angle = heading + Random.Range(-ForwardHalfAngle, ForwardHalfAngle) * Mathf.Deg2Rad;
+                    if (!TrySpawnGround(player, angle, forward, out var point)) continue;
+                    var rotation = Quaternion.LookRotation(new Vector3(player.x - point.x, 0f, player.z - point.z));
+                    if (SpawnBlocked(pair.Value, actor.IsBoss, point, rotation)) continue;
+                    actor.Relocate(point, rotation);
+                    break;
+                }
+                return;
+            }
+            relocationCursor = 0;
+        }
+
+        bool TrySpawnGround(Vector3 player, float angle, Vector2 forward, out Vector3 point)
+        {
+            point = default;
+            Vector2 centre = Planar(player);
+            float near = NearRadius;
+            float r = Random.Range(near, FarRadius);
+            Vector2 p = area.ClampPosition(centre + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * r, 1.5f);
+            Vector2 offset = p - centre;
+            if (offset.sqrMagnitude < near * near) return false;
+            // Clamping near the map edge can turn a forward sample sideways or behind the player.
+            if (forward != Vector2.zero && Vector2.Dot(offset.normalized, forward) < Mathf.Cos(ForwardHalfAngle * Mathf.Deg2Rad))
+                return false;
+            var ray = new Ray(new Vector3(p.x, player.y + 40f, p.y), Vector3.down);
+            if (!session.ground.Raycast(ray, out var hit, 100f)) return false;
+            point = hit.point;
+            return true;
+        }
+
         public bool TrySpawn(EnemySpec spec, bool asBoss = false)
         {
             if (spec == null) return false;
-            float near = Mathf.Max(SpawnRules.MinimumSpawnRadius, session.waves.nearRadius);
-            float far = Mathf.Max(near, session.waves.farRadius);
-            Vector2 centre = new Vector2(session.transform.position.x, session.transform.position.z);
-
+            var player = session.transform.position;
             for (int attempt = 0; attempt < 10; attempt++)
             {
                 float angle = Random.value * 2f * Mathf.PI;
-                float r = Random.Range(near, far);
-                Vector2 p = area.ClampPosition(centre + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * r, 1.5f);
-                if ((p - centre).sqrMagnitude < near * near) continue;
-                if (!session.ground.Raycast(new Ray(new Vector3(p.x, session.transform.position.y + 40f, p.y), Vector3.down), out var hit, 100f))
-                    continue;
+                if (!TrySpawnGround(player, angle, Vector2.zero, out var point)) continue;
 
                 bool measured = spec.restBounds.size != Vector3.zero;
-                if (measured && SpawnBlocked(spec, asBoss, hit.point)) continue;
-                var actor = SpawnAt(spec, asBoss, hit.point);
-                if (!measured && SpawnBlocked(spec, asBoss, hit.point, actor))
+                if (measured && SpawnBlocked(spec, asBoss, point, Quaternion.identity)) continue;
+                var actor = SpawnAt(spec, asBoss, point);
+                if (!measured && SpawnBlocked(spec, asBoss, point, Quaternion.identity, actor))
                 {
                     if (asBoss) Boss = null;
                     else if (!spec.elite) RegularAlive--;
@@ -114,13 +175,13 @@ namespace S.AppServices
             return false;
         }
 
-        bool SpawnBlocked(EnemySpec spec, bool asBoss, Vector3 point, BattleEnemy ignore = null)
+        bool SpawnBlocked(EnemySpec spec, bool asBoss, Vector3 point, Quaternion rotation, BattleEnemy ignore = null)
         {
             var rest = spec.BodyBounds(asBoss);
-            Vector3 centre = point + rest.center + Vector3.up * (spec.hoverHeight - rest.min.y + .015f);
+            Vector3 centre = point + rotation * rest.center + Vector3.up * (spec.hoverHeight - rest.min.y + .015f);
             int mask = BattleSession.MapMask | (1 << BattleSession.EnemyLayer) | (1 << BattleSession.PlayerLayer);
             int count = Physics.OverlapBoxNonAlloc(centre, rest.extents * BattleEnemy.BoxScale, spawnContacts,
-                Quaternion.identity, mask, QueryTriggerInteraction.Ignore);
+                rotation, mask, QueryTriggerInteraction.Ignore);
             if (count == spawnContacts.Length) return true;
             for (int i = 0; i < count; ++i)
             {
@@ -198,6 +259,27 @@ namespace S.AppServices
                 best = distanceSq;
             }
             if (nearest) nearest.InheritFocusHits(hits);
+        }
+
+        internal BattleEnemy.Snapshot[] Capture()
+        {
+            var enemies = new BattleEnemy.Snapshot[living.Count];
+            int i = 0;
+            foreach (var pair in living)
+                enemies[i++] = pair.Key.Capture(Array.IndexOf(session.roster, pair.Value));
+            return enemies;
+        }
+
+        internal void Restore(BattleEnemy.Snapshot[] saved)
+        {
+            foreach (var state in saved)
+            {
+                var spec = session.roster[state.rosterIndex];
+                var actor = SpawnAt(spec, state.boss, state.position);
+                actor.Restore(state);
+                if (state.boss || spec.elite) nightEnemies.Add(actor);
+            }
+            if (palette && nightEnemies.Count > 0) palette.SetNight(true);
         }
 
         public void ClearSurvivors()

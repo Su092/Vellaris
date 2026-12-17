@@ -21,6 +21,7 @@ namespace S.Battle
         readonly List<Animator> shops = new List<Animator>();
         readonly Dictionary<Animator, RunState.ShopStock> stocks = new Dictionary<Animator, RunState.ShopStock>();
         [SerializeField] Material stationGuideMaterial;
+        internal Material GuideMaterial => stationGuideMaterial;
         [SerializeField, Min(1)] int chestExperience = 120;
         [SerializeField, Tooltip("Optional base pool for chest rolls before the one-tier rarity increase.")]
         Part[] eliteChestPool = Array.Empty<Part>();
@@ -37,6 +38,8 @@ namespace S.Battle
 
         internal Transform Exit { get; private set; }
         internal bool Opening => opening;
+        internal int UnopenedChests => chests.Count + unplacedChests;
+        int unplacedChests;
         bool nearExit;
         Vector3 entry;
 
@@ -53,7 +56,52 @@ namespace S.Battle
             }
         }
 
-        internal void Bind(BattleSession owner, LandscapePlayArea arena)
+        [Serializable]
+        internal struct Snapshot
+        {
+            public float shopElapsed, elapsed, nextCheck;
+            public int unplaced;
+            public bool first, exit;
+            public Vector3 portal;
+            public Vector3[] stations, chests, shops;
+            public RunState.ShopStock.Snapshot[] stock;
+            public int activeShop;
+        }
+
+        internal Snapshot Capture()
+        {
+            // An opening chest has not awarded anything yet. Put it back if interrupted.
+            var boxes = chests.ConvertAll(x => x.transform.position);
+            if (opening) boxes.Add(opening.transform.position);
+            return new Snapshot
+            {
+                shopElapsed = shopElapsed, elapsed = elapsed, nextCheck = nextCheck,
+                unplaced = unplacedChests, first = firstStationPending,
+                exit = Exit, portal = Exit ? Exit.position : default,
+                stations = stations.ConvertAll(x => x.transform.position).ToArray(),
+                chests = boxes.ToArray(),
+                shops = shops.ConvertAll(x => x.transform.position).ToArray(),
+                stock = shops.ConvertAll(x => stocks[x].Capture()).ToArray(),
+                activeShop = shops.FindIndex(x => stocks[x] == game.ActiveShop)
+            };
+        }
+
+        internal RunState.ShopStock Restore(Snapshot state)
+        {
+            shopElapsed = state.shopElapsed;
+            elapsed = state.elapsed;
+            nextCheck = state.nextCheck;
+            unplacedChests = state.unplaced;
+            firstStationPending = state.first;
+            if (state.exit) PlacePortal(state.portal);
+            foreach (var position in state.stations) RegisterStation(Place(stationPrefab, position));
+            foreach (var position in state.chests) DropChest(position);
+            for (int i = 0; i < state.shops.Length; i++)
+                PlaceShop(state.shops[i], new RunState.ShopStock(game.Run, state.stock[i]));
+            return state.activeShop < 0 ? null : stocks[shops[state.activeShop]];
+        }
+
+        internal void Bind(BattleSession owner, LandscapePlayArea arena, int carriedChests)
         {
             game = owner;
             entry = owner.transform.position;
@@ -66,8 +114,31 @@ namespace S.Battle
             {
                 shopInterval = ec.ShopSpawnInterval;
                 chestExperience = ec.ChestOpenXp;
+                unplacedChests = carriedChests;
+                PlaceCarriedChests();
             }
             nextCheck = Random.Range(ec.FirstStationMin, ec.FirstStationMax);
+        }
+
+        // Retry after a chest is opened if the spawn clearing was completely full.
+        void PlaceCarriedChests()
+        {
+            if (unplacedChests == 0 || !chestPrefab) return;
+            var origin = new Vector2(entry.x, entry.z);
+            const float spacing = 3.6f;
+            float reach = area.Radius + Vector2.Distance(origin, area.Centre);
+            for (int ring = 1; ring * spacing <= reach && unplacedChests > 0; ring++)
+            {
+                int slots = 6 * ring;
+                for (int i = 0; i < slots && unplacedChests > 0; i++)
+                {
+                    float angle = i * 2f * Mathf.PI / slots;
+                    var offset = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle)) * (spacing * ring);
+                    if (!TryGround(origin + offset, out var point)) continue;
+                    DropChest(point);
+                    unplacedChests--;
+                }
+            }
         }
 
         internal static float SpawnChance(float seconds)
@@ -95,6 +166,7 @@ namespace S.Battle
                 {
                     UnityEngine.Object.Destroy(opening.gameObject);
                     opening = null;
+                    PlaceCarriedChests();
                     game.OpenChestReward(chestExperience, eliteChestPool);
                 }
                 return;
@@ -126,6 +198,8 @@ namespace S.Battle
             if (nearbyKind == Site.Chest)
             {
                 chests.Remove(item);
+                var guide = item.GetComponentInChildren<StationGuide>();
+                if (guide) guide.gameObject.SetActive(false);
                 opening = item;
                 opening.SetTrigger(Open);
             }
@@ -202,15 +276,7 @@ namespace S.Battle
                 var p = origin + new Vector2(Mathf.Sin(angle), Mathf.Cos(angle)) * (5 + i % 8);
                 if (TryGround(p, out var spot)) { location = spot; break; }
             }
-            Exit = UnityEngine.Object.Instantiate(portalPrefab, location + Vector3.up * .024f, Quaternion.identity).transform;
-            Exit.name = "Map exit";
-            game.Hud.AddMarker(Exit, BattleHudView.Marker.Exit);
-            if (stationGuideMaterial)
-            {
-                var guide = new GameObject("Exit guide");
-                guide.transform.SetParent(Exit, false);
-                guide.AddComponent<StationGuide>().Bind(game, stationGuideMaterial);
-            }
+            PlacePortal(location + Vector3.up * .024f);
             if (!stationPrefab) return;
             for (int i = 0; i < 16; i++)
             {
@@ -218,6 +284,14 @@ namespace S.Battle
                 if (PlaceAt(p, false)) return;
             }
             TryPlaceSite(false);
+        }
+
+        void PlacePortal(Vector3 position)
+        {
+            Exit = UnityEngine.Object.Instantiate(portalPrefab, position, Quaternion.identity).transform;
+            Exit.name = "Map exit";
+            game.Hud.AddMarker(Exit, BattleHudView.Marker.Exit);
+            StationGuide.Attach(game, Exit, StationGuide.Kind.Exit);
         }
 
         bool TryGround(Vector2 p, out Vector3 point)
@@ -250,15 +324,17 @@ namespace S.Battle
         bool PlaceAt(Vector2 p, bool shop)
         {
             if (!TryGround(p, out var point)) return false;
-            if (shop)
-            {
-                var item = Place(shopPrefab, point);
-                shops.Add(item);
-                stocks.Add(item, new RunState.ShopStock(game.Run));
-                game.Hud.AddMarker(item.transform, BattleHudView.Marker.Shop);
-            }
+            if (shop) PlaceShop(point, new RunState.ShopStock(game.Run));
             else RegisterStation(Place(stationPrefab, point));
             return true;
+        }
+
+        void PlaceShop(Vector3 point, RunState.ShopStock stock)
+        {
+            var item = Place(shopPrefab, point);
+            shops.Add(item);
+            stocks.Add(item, stock);
+            game.Hud.AddMarker(item.transform, BattleHudView.Marker.Shop);
         }
 
         internal void RemoveShop(RunState.ShopStock stock)
@@ -276,12 +352,7 @@ namespace S.Battle
         {
             game.Hud.AddMarker(item.transform, BattleHudView.Marker.Upgrade);
             stations.Add(item);
-            if (stationGuideMaterial)
-            {
-                var guide = new GameObject("Station guide");
-                guide.transform.SetParent(item.transform, false);
-                guide.AddComponent<StationGuide>().Bind(game, stationGuideMaterial);
-            }
+            StationGuide.Attach(game, item.transform, StationGuide.Kind.Station);
         }
 
         static Animator Place(Animator prefab, Vector3 ground)
@@ -295,6 +366,7 @@ namespace S.Battle
         internal void RegisterChest(Animator item)
         {
             chests.Add(item);
+            StationGuide.Attach(game, item.transform, StationGuide.Kind.Chest);
             game.Hud.AddMarker(item.transform, BattleHudView.Marker.Chest);
         }
 

@@ -25,6 +25,7 @@ namespace S.Infrastructure.Pooling
         public ObjectPool<BattleImpactSplash> ImpactSplashes { get; }
         public ObjectPool<BattleHeartPickup> Hearts { get; }
         public ObjectPool<BattlePickup> Crystals { get; }
+        public ObjectPool<BattleMagnetPickup> Magnets { get; } = BattleMagnetPickup.CreatePool();
 
         readonly Transform ownerRoot;
         readonly Stack<FocusBeam> idleBeamPulses = new Stack<FocusBeam>(8);

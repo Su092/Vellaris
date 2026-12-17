@@ -1,0 +1,123 @@
+using System;
+using System.Collections;
+using S.Battle;
+using S.Player;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+public static class EnemyRelocationCheck
+{
+    const string Pending = "Arena.EnemyRelocation";
+    static IEnumerator steps;
+    static double deadline;
+
+    public static void Run()
+    {
+        if (!Application.isBatchMode) throw new InvalidOperationException("Batch mode only");
+        EditorSceneManager.OpenScene("Assets/_Game/Res/Scene/Arena/Arena_Scene_Map01.unity");
+        SessionState.SetBool(Pending, true);
+        EditorApplication.EnterPlaymode();
+    }
+
+    [InitializeOnLoadMethod]
+    static void Register() => EditorApplication.update += Tick;
+
+    static void Tick()
+    {
+        if (!SessionState.GetBool(Pending, false) || !Application.isPlaying) return;
+        try
+        {
+            if (steps == null)
+            {
+                deadline = EditorApplication.timeSinceStartup + 60;
+                steps = Exercise();
+            }
+            Require(EditorApplication.timeSinceStartup < deadline, "Play check timeout");
+            if (steps.MoveNext()) return;
+            Debug.Log("ENEMY RELOCATION PASS");
+            SessionState.SetBool(Pending, false);
+            EditorApplication.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            Debug.LogException(ex);
+            SessionState.SetBool(Pending, false);
+            EditorApplication.Exit(1);
+        }
+    }
+
+    static void Require(bool ok, string reason)
+    {
+        if (!ok) throw new InvalidOperationException(reason);
+    }
+
+    static IEnumerator Exercise()
+    {
+        var game = Object.FindAnyObjectByType<BattleSession>();
+        game.waves.startCount = game.waves.endCount = 0;
+        Time.captureDeltaTime = 1f / 60f;
+        var walk = game.GetComponent<LandscapeWalkTest>();
+        walk.enabled = false;
+        var player = game.transform;
+        Vector3 Offset(BattleEnemy e) => Vector3.ProjectOnPlane(e.transform.position - player.position, Vector3.up);
+        float until = Time.time + .15f;
+        while (Time.time < until) yield return null;
+
+        var normal = Array.Find(game.roster, e => !e.elite && !e.boss && e.role == EnemyRole.Melee);
+        var nearby = game.SpawnAt(normal, false, player.position - player.forward * 38f);
+        var far = game.SpawnAt(normal, false, player.position - player.right * 55f);
+        far.Hit(3f);
+        far.SlowFor(5f);
+        int version = far.SpawnVersion, kills = game.Kills;
+        float hp = far.Hp;
+        var wall = new GameObject("Block the forward sector").AddComponent<BoxCollider>();
+        wall.transform.SetPositionAndRotation(player.position + player.right * 17f, player.rotation);
+        wall.size = new Vector3(24f, 80f, 60f);
+        Physics.SyncTransforms();
+        walk.Walk(Vector2.right, .1f, false, false);
+        until = Time.time + .25f;
+        while (Time.time < until) yield return null;
+        Require(Offset(far).magnitude > 42f, "Relocated through obstacle or outside travel sector");
+        wall.enabled = false;
+        until = Time.time + 1f;
+        while (Offset(far).magnitude > 30f && Time.time < until) yield return null;
+        CheckLanding(far, player.right);
+        Require(far.Hp == hp && far.SpawnVersion == version && far.Capture(0).status.slow > 0f,
+            "Health, identity or slow reset");
+        Require(Offset(nearby).magnitude > 30f && game.Kills == kills, "Nearby enemy moved or kill counted");
+
+        walk.Walk(Vector2.down, .1f, false, false);
+        until = Time.time + .15f;
+        while (Time.time < until) yield return null;
+        var elite = game.SpawnAt(Array.Find(game.roster, e => e.elite && !e.boss), false, player.position + player.forward * 55f);
+        var boss = game.SpawnAt(Array.Find(game.roster, e => e.boss), true, player.position + player.forward * 62f);
+        var wave = new System.Collections.Generic.List<BattleEnemy> { elite, boss };
+        for (int i = 0; i < 8; i++)
+            wave.Add(game.SpawnAt(normal, false, player.position + player.forward * 50f + player.right * (i * 3 - 10)));
+
+        until = Time.time + 2f;
+        while (wave.Count > 0)
+        {
+            Require(Time.time < until, "Distant wave stalled");
+            yield return null;
+            for (int i = wave.Count - 1; i >= 0; i--)
+            {
+                if (Offset(wave[i]).magnitude > 30f) continue;
+                CheckLanding(wave[i], -player.forward);
+                wave.RemoveAt(i);
+            }
+        }
+        Require(game.Boss == boss && game.Kills == kills, "Boss identity or kills changed");
+
+        void CheckLanding(BattleEnemy actor, Vector3 direction)
+        {
+            var offset = Offset(actor);
+            Debug.Log($"Relocated {actor.name} offset {offset}, travel {direction}");
+            Require(offset.magnitude >= game.waves.nearRadius - .5f && offset.magnitude <= game.waves.farRadius + .01f,
+                "Outside spawn band");
+            Require(Vector3.Dot(offset.normalized, direction) >= .49f, "Outside travel sector");
+        }
+    }
+}
