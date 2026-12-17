@@ -10,7 +10,7 @@ namespace S.Battle
         BattleHudView hud;
         LineRenderer column;
         Color tint;
-        float minAlpha, width;
+        float minAlpha, width, baseHeight, topHeight;
 
         internal static GameObject Attach(BattleSession game, Transform target, Kind kind)
         {
@@ -37,16 +37,20 @@ namespace S.Battle
             column.sharedMaterial = game.GuideMaterial;
             column.shadowCastingMode = ShadowCastingMode.Off;
             column.receiveShadows = false;
-            column.useWorldSpace = false;
+            column.useWorldSpace = true;
             column.positionCount = 2;
-            column.SetPosition(0, Vector3.up * (kind == Kind.Boss ? 1.4f : .2f));
-            column.SetPosition(1, Vector3.up * (game.eyes.farClipPlane * 1.5f));
+            baseHeight = kind == Kind.Boss ? 1.4f : .2f;
+            topHeight = game.eyes.farClipPlane * 1.5f;
             LateUpdate();
         }
 
         void LateUpdate()
         {
-            float distance = hud.MapOffset(transform.position).magnitude;
+            // Follow the target's position without inheriting its model-axis rotation or scale.
+            var origin = transform.position;
+            column.SetPosition(0, origin + Vector3.up * baseHeight);
+            column.SetPosition(1, origin + Vector3.up * topHeight);
+            float distance = hud.MapOffset(origin).magnitude;
             tint.a = Mathf.SmoothStep(minAlpha, 1f, Mathf.InverseLerp(.2f, 1f, distance));
             // Narrow nearby beacons to avoid obscuring the target in first person.
             column.startWidth = column.endWidth = width * Mathf.Lerp(.22f, 1f, distance * 2.5f);

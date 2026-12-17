@@ -66,6 +66,10 @@ public static class EnemyRelocationCheck
         while (Time.time < until) yield return null;
 
         var normal = Array.Find(game.roster, e => !e.elite && !e.boss && e.role == EnemyRole.Melee);
+        var climb = CheckUphill(game, Array.Find(game.roster,
+            e => !e.elite && !e.boss && e.role == EnemyRole.Melee && e.hoverHeight <= 0f));
+        while (climb.MoveNext()) yield return climb.Current;
+
         var nearby = game.SpawnAt(normal, false, player.position - player.forward * 38f);
         var far = game.SpawnAt(normal, false, player.position - player.right * 55f);
         far.Hit(3f);
@@ -119,5 +123,38 @@ public static class EnemyRelocationCheck
                 "Outside spawn band");
             Require(Vector3.Dot(offset.normalized, direction) >= .49f, "Outside travel sector");
         }
+    }
+
+    static IEnumerator CheckUphill(BattleSession game, EnemySpec spec)
+    {
+        // Keep the test lane above the arena so only the ramp and wall can touch the enemy.
+        var terrain = game.ground;
+        var ramp = GameObject.CreatePrimitive(PrimitiveType.Plane).GetComponent<MeshCollider>();
+        var start = game.transform.position + Vector3.back * 8f;
+        start.y = terrain.bounds.max.y + 30f;
+        ramp.transform.SetPositionAndRotation(start, Quaternion.Euler(-30f, 0f, 0f));
+        ramp.transform.localScale = Vector3.one * 3f;
+        var wall = new GameObject("Ramp wall").AddComponent<BoxCollider>();
+        wall.transform.position = start + Vector3.forward * 4f + Vector3.up * 2f;
+        wall.size = new Vector3(16f, 8f, .3f);
+        Physics.SyncTransforms();
+        game.ground = ramp;
+        var enemy = game.SpawnAt(spec, false, start);
+        var body = enemy.GetComponent<Rigidbody>();
+        var origin = body.position;
+        float until = Time.time + 3f;
+        while (Time.time < until && body.position.z < origin.z + 2f) yield return null;
+        var delta = body.position - origin;
+        Require(delta.z >= 2f && Mathf.Abs(delta.x) < .2f, $"Uphill pursuit stalled or turned sideways: {delta}");
+        Require(Mathf.Abs(delta.y - delta.z * Mathf.Tan(30f * Mathf.Deg2Rad)) < .1f, $"Lost ground contact: {delta}");
+        enemy.PushOutward(Vector3.forward, 4f);
+        until = Time.time + .6f;
+        while (Time.time < until) yield return null;
+        Require(body.position.z < wall.bounds.min.z, "Passed through wall on ramp");
+        Debug.Log($"ENEMY UPHILL PASS displacement={delta}, wall stop={body.position.z - start.z:F2}");
+        game.Retire(enemy, spec);
+        game.ground = terrain;
+        Object.Destroy(ramp.gameObject);
+        Object.Destroy(wall.gameObject);
     }
 }

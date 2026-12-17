@@ -1,6 +1,7 @@
 using S.AppServices.Enemies;
 using S.Core;
 using S.Core.Balance;
+using S.Infrastructure.PhysicsQuery;
 using S.World;
 using UnityEngine;
 
@@ -212,6 +213,9 @@ namespace S.Battle
             motor.isKinematic = false;
             Place(SnapToTerrain(transform.position), transform.rotation);
             box.enabled = true;
+            // SnapToTerrain owns height. With Y locked, a ramp contact pushes the box downhill.
+            // Reapply after enabling the collider on every pooled spawn.
+            Physics.IgnoreCollision(box, session.ground);
             session.Crowd.Add(crowdAgent);
 
             attacking = resolved = dead = splashPending = lootPending = false;
@@ -480,8 +484,17 @@ namespace S.Battle
             if (probeLeft <= 0f)
             {
                 probeLeft = .12f;
-                obstacleNormal = Physics.SphereCast(Aim, radius * .7f, dir, out var block, radius + .75f, BattleSession.MapMask)
-                    ? block.normal : Vector3.zero;
+                // Casts still see the terrain. Keep looking for a wall beyond the slope.
+                obstacleNormal = Vector3.zero;
+                using var hits = PhysicsQueryService.SphereCastSorted(Aim, radius * .7f, dir,
+                    radius + .75f, BattleSession.MapMask);
+                for (int i = 0; i < hits.Count; i++)
+                {
+                    var hit = hits.Buffer[i];
+                    if (hit.collider == session.ground) continue;
+                    obstacleNormal = hit.normal;
+                    break;
+                }
             }
             if (obstacleNormal.sqrMagnitude > 0f && Vector3.Dot(dir, obstacleNormal) < 0f)
             {
