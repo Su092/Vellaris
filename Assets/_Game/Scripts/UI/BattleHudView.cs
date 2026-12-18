@@ -89,6 +89,63 @@ namespace S.Battle.UI
         CanvasGroup visibility;
         DamageNumbers damage;
 
+        const float EnemyHealthDuration = .8f;
+        readonly Dictionary<BattleEnemy, (int spawn, float until)> recentHits = new();
+        readonly List<BattleEnemy> expiredHits = new();
+        readonly List<(RectTransform track, RectTransform fill)> enemyBars = new();
+        int visibleBars;
+
+        internal void ShowEnemyHealth(BattleEnemy enemy)
+        {
+            if (!GameSettings.Current.immersive)
+                recentHits[enemy] = (enemy.SpawnVersion, Time.time + EnemyHealthDuration);
+        }
+
+        void CreateEnemyBar()
+        {
+            var track = MakeLine(transform, "Enemy health", new Color32(55, 23, 48, 230)).rectTransform;
+            track.SetSiblingIndex(1);
+            track.sizeDelta = new Vector2(76f, 10f);
+            var fill = MakeLine(track, "Fill", new Color32(255, 102, 94, 255)).rectTransform;
+            fill.anchorMin = fill.anchorMax = fill.pivot = new Vector2(0f, .5f);
+            fill.anchoredPosition = new Vector2(2f, 0f);
+            fill.sizeDelta = track.sizeDelta - Vector2.one * 4f;
+            enemyBars.Add((track, fill));
+        }
+
+        void UpdateEnemyBars()
+        {
+            int count = 0;
+            foreach (var pair in recentHits)
+            {
+                var enemy = pair.Key;
+                if (!enemy || !enemy.isActiveAndEnabled || enemy.IsDead ||
+                    enemy.SpawnVersion != pair.Value.spawn || Time.time >= pair.Value.until)
+                {
+                    expiredHits.Add(enemy);
+                    continue;
+                }
+
+                var view = game.eyes.WorldToViewportPoint(enemy.HeadPosition);
+                if (view.z <= 0f || view.x < 0f || view.x > 1f || view.y < 0f || view.y > 1f) continue;
+                if (count == enemyBars.Count) CreateEnemyBar();
+                var (track, fill) = enemyBars[count++];
+                track.anchorMin = track.anchorMax = (Vector2)view;
+                track.anchoredPosition = Vector2.up * 14f;
+                fill.localScale = new Vector3(Fraction(enemy.Hp, enemy.MaxHp), 1f, 1f);
+                if (!track.gameObject.activeSelf) track.gameObject.SetActive(true);
+            }
+            foreach (var enemy in expiredHits) recentHits.Remove(enemy);
+            expiredHits.Clear();
+            HideUnusedBars(count);
+        }
+
+        void HideUnusedBars(int count)
+        {
+            for (int i = count; i < visibleBars; i++) enemyBars[i].track.gameObject.SetActive(false);
+            visibleBars = count;
+        }
+
         internal void ShowDamage(Vector3 point, float amount)
         {
             var settings = GameSettings.Current;
@@ -214,7 +271,12 @@ namespace S.Battle.UI
                 visibility.interactable = !hidden;
             }
             if (waterIconRect) waterIconRect.parent.GetComponent<Canvas>().enabled = !hidden;
-            if (!value) damage?.Clear();
+            if (!value)
+            {
+                damage?.Clear();
+                recentHits.Clear();
+                HideUnusedBars(0);
+            }
             rangeHud?.SetVisible(value);
             pauseButton.interactable = value;
             reticle.enabled = value;
@@ -565,7 +627,11 @@ namespace S.Battle.UI
                 UpdateExitLabel();
             }
             rangeHud?.Refresh();
-            if (game && game.Playing) damage?.Tick(game.eyes);
+            if (game && game.Playing)
+            {
+                damage?.Tick(game.eyes);
+                if (recentHits.Count > 0) UpdateEnemyBars();
+            }
             if (bossAppearance && boss.gameObject.activeSelf && bossEntrance < 1f)
             {
                 bossEntrance = Mathf.MoveTowards(bossEntrance, 1f, Time.unscaledDeltaTime / .2f);

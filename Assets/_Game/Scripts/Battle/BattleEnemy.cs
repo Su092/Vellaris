@@ -92,6 +92,7 @@ namespace S.Battle
         internal bool CanRelocate => isActiveAndEnabled && !dead && !PracticeTarget && !attacking &&
             !status.IsFrozen && status.ActivePullVelocity == Vector3.zero && knockbackVelocity == Vector3.zero;
         public Vector3 Aim => transform.TransformPoint(box.center);
+        internal Vector3 HeadPosition => Aim + Vector3.up * spec.BodyBounds(IsBoss).extents.y;
 
         internal void ClearDesiredVelocity() => desiredVelocity = Vector3.zero;
 
@@ -563,6 +564,8 @@ namespace S.Battle
             Hp = Mathf.Max(0f, Hp - amount);
             double lost = before - Hp;
             session.Hud?.ShowDamage(Aim, (float)lost);
+            if (lost > 0 && Hp > 0f && !IsBoss && !spec.elite)
+                session.Hud?.ShowEnemyHealth(this);
             if (plagueTick)
                 session.RecordPlagueDamage(status.PlagueSources, status.PlagueLayers, lost);
             else

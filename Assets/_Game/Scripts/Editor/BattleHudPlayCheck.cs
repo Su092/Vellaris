@@ -74,6 +74,9 @@ public static class BattleHudPlayCheck
         var healthBar = health.GetComponentInParent<BattleHudBar>();
         var fill = healthBar.transform.Find("Fill Mask/Fill").GetComponent<Image>();
         var edge = hud.GetComponentInChildren<BattleDamageVignette>();
+        // Let the initial scene render finish before measuring the short damage animation.
+        int firstFrame = Time.frameCount;
+        while (Time.frameCount == firstFrame) yield return null;
         foreach (var step in CheckHealth(game, health, healthBar, fill, edge)) yield return step;
 
         game.DamagePlayer(5);
@@ -184,6 +187,7 @@ public static class BattleHudPlayCheck
         Require(newHud, "Restart did not create a HUD");
         var newEdge = newHud.GetComponentInChildren<BattleDamageVignette>();
         Require(newEdge && !newEdge.enabled, "Restart showed stale damage feedback");
+        foreach (var step in CheckEnemyHealth(game, newHud)) yield return step;
         var newBar = newHud.transform.Find("Battle_Prefab_HPBar");
         game.DamagePlayer(100f);
         Require(game.Screen == ScreenState.Defeat && newEdge.enabled &&
@@ -390,6 +394,42 @@ public static class BattleHudPlayCheck
         Require(bar.Value == 1f, "Healing did not refill quickly");
         while (Time.unscaledTimeAsDouble - healedAt < .36) yield return null;
         Require(fill.color == idle && !edge.enabled && !trail.enabled, "Health feedback did not settle to idle");
+    }
+
+    static IEnumerable CheckEnemyHealth(BattleSession game, BattleHudView hud)
+    {
+        game.enabled = false;
+        Time.captureDeltaTime = 1f / 60f;
+        var normal = Array.Find(game.roster, spec => !spec.elite && !spec.boss && spec.role == EnemyRole.Melee);
+        var point = game.transform.position + game.transform.forward * 12f;
+        var enemy = game.SpawnAt(normal, false, point);
+        game.eyes.transform.LookAt(enemy.Aim);
+        Require(!hud.transform.Find("Enemy health"), "Unhurt enemy showed a bar");
+        enemy.Hit(enemy.MaxHp * .25f);
+        float first = Time.time;
+        while (Time.time - first < .4f) yield return null;
+        var bar = hud.transform.Find("Enemy health");
+        Require(bar && bar.gameObject.activeInHierarchy && Mathf.Approximately(bar.Find("Fill").localScale.x, .75f),
+                "A normal hit should show the remaining health above the target");
+
+        enemy.Hit(enemy.MaxHp * .25f);
+        float last = Time.time;
+        while (Time.time - last < .77f) yield return null;
+        Require(bar.gameObject.activeInHierarchy && Mathf.Approximately(bar.Find("Fill").localScale.x, .5f),
+                "Another hit should refresh the same bar for 0.8 seconds");
+        while (Time.time - last < .84f) yield return null;
+        Require(!bar.gameObject.activeSelf, "Enemy health did not expire after the last hit");
+
+        enemy.Hit(1f);
+        int frame = Time.frameCount;
+        while (Time.frameCount == frame) yield return null;
+        Require(bar.gameObject.activeSelf, "A new hit did not reuse the hidden bar");
+        enemy.Hit(enemy.MaxHp);
+        frame = Time.frameCount;
+        while (Time.frameCount == frame) yield return null;
+        Require(!bar.gameObject.activeSelf, "Dead enemy retained its bar");
+        Time.captureDeltaTime = 0f;
+        game.enabled = true;
     }
 
     static int ActiveEnemyMarkers(Transform map)
