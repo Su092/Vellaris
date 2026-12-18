@@ -52,7 +52,7 @@ namespace S.Core
             for (int i = 0; i < parts.Length; i++)
                 if (run.Allows(parts[i])) rack[i] = new ChainItem(parts[i]) { Level = partLevel };
             if (!Array.Exists(rack, item => item != null && Parts.IsBullet(item.Kind)))
-                rack[Array.IndexOf(rack, null)] = new ChainItem(run.StartingBullet(Frame)) { Level = partLevel };
+                rack[Array.IndexOf(rack, null)] = new ChainItem(run.StartingBullet(GameDataCatalog.Current.GetWeapon(Frame).DefaultAmmo)) { Level = partLevel };
             run.EquipRack(rack, Frame);
         }
     }

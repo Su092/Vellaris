@@ -122,8 +122,8 @@ namespace S.Battle.UI
             owner = anchor;
             gameObject.SetActive(true);
             revealAt = Time.unscaledTime;
-            title.text = BattlePauseView.WeaponName(weapon.Round.pattern);
-            var frame = weapon.Round.CorePart;
+            title.text = BattlePauseView.WeaponName(weapon.Frame);
+            var frame = weapon.Frame;
             tier.text = "";
             tag.text = "武器";
             description.text = GunDescription(frame);

@@ -49,7 +49,7 @@ namespace S.Battle.UI
             CancelDrag();
             available = Array.FindAll(weaponChoices, game.CanSelectWeapon);
             previousWeapon.interactable = nextWeapon.interactable = available.Length > 1;
-            weaponIndex = Array.FindIndex(available, choice => choice.Round.CorePart == weapon.Round.CorePart);
+            weaponIndex = Array.FindIndex(available, choice => choice.Frame == weapon.Frame);
             gameObject.SetActive(true);
             InventorySlotGrid.FitBagSlots(ref bag, game.Run.Bag.Length, game.IsPractice);
             if (game.IsPractice && !tiers) BuildPracticeControls();

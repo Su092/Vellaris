@@ -125,7 +125,7 @@ namespace S.Battle
             foreach (var entry in weaponConfigs) racks.Add(entry.Key, entry.Value.rack);
             try
             {
-                new RunContext(context, this, racks, playerView.Round.CorePart, damageLedger).Load();
+                new RunContext(context, this, racks, playerView.WeaponPrefab.Frame, damageLedger).Load();
                 Show(ScreenState.Loading);
                 return true;
             }
@@ -151,7 +151,7 @@ namespace S.Battle
                 if (context.AttackModes.TryGetValue(pair.Key, out var mode)) gun.SelectMode(mode);
                 weaponConfigs.Add(pair.Key, (pair.Value, gun));
             }
-            var weapon = Array.Find(choices, w => w.Round.CorePart == context.Active);
+            var weapon = Array.Find(choices, w => w.Frame == context.Active);
             if (!weapon) throw new InvalidOperationException("缺少已装备武器 " + context.Active);
             if (weapon != playerView.WeaponPrefab) playerView.EquipWeapon(weapon);
             var equipped = weaponConfigs[context.Active];

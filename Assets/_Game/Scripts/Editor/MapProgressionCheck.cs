@@ -184,7 +184,7 @@ public static class MapProgressionCheck
                 game.Choose(0);
                 game.Choose(game.Offers.Length);
                 game.ConfirmChest();
-                active = game.GetComponent<BattlePlayerView>().WeaponPrefab.Round.CorePart;
+                active = game.GetComponent<BattlePlayerView>().WeaponPrefab.Frame;
                 Check(active != Part.DewCore, "second weapon");
                 game.Gun.CycleMode();
                 secondMode = game.Gun.Mode;
@@ -195,7 +195,7 @@ public static class MapProgressionCheck
                 Check(run == game.Run && run.WaterPoints == water && hp == game.Hp && kills == game.Kills, "state lost");
                 Check(game.TotalElapsed >= elapsed && game.Director.Elapsed < 4 && game.DamageFor(active) == damage,"time or damage lost");
                 Check(game.Menus.WeaponChoices.Count(game.OwnsWeapon) == 2 &&
-                    game.GetComponent<BattlePlayerView>().WeaponPrefab.Round.CorePart == active, "dual loadout lost");
+                    game.GetComponent<BattlePlayerView>().WeaponPrefab.Frame == active, "dual loadout lost");
             }
             Check(!game.Travel(), "exit too early");
             step = "trigger " + stage;

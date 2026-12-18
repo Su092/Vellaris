@@ -114,9 +114,16 @@ public static class UpgradeStationBuilder
             station.preview.picture.raycastTarget=false;
             station.previousWeapon=WeaponArrow(layout,"Previous weapon",643,true);
             station.nextWeapon=WeaponArrow(layout,"Next weapon",1219,false);
-            string[] weapons={"ThreeHoleFlute","SeedPistol","TuningFork","FlowerHorn","SeedPod"};
-            station.weaponChoices=System.Array.ConvertAll(weapons,name=>
-                Asset<GameObject>("Assets/_Game/Res/Model/Prefabs/Battle_Prefab_"+name+".prefab").GetComponent<BattleHeldWeapon>());
+            var weapons = S.Core.Balance.GameDataCatalog.Current;
+            station.weaponChoices = new BattleHeldWeapon[weapons.EnabledFrames.Count];
+            for (var i = 0; i < station.weaponChoices.Length; ++i)
+            {
+                var id = weapons.EnabledFrames[i];
+                var key = weapons.GetWeapon(id).WeaponAssetKey;
+                var held = Asset<GameObject>("Assets/_Game/Res/Model/Prefabs/"+key+".prefab").GetComponent<BattleHeldWeapon>();
+                if (!held || held.Frame != id) throw new System.InvalidOperationException(key);
+                station.weaponChoices[i] = held;
+            }
             var sprite=Art("UpgradeStation/UpgradeStation_board_ResonanceTray");
             station.bagSurface=Node(layout,"Resonance tray",250,628,1420,1420*sprite.rect.height/sprite.rect.width);
             Paint(station.bagSurface,sprite,Color.white).raycastTarget=true;

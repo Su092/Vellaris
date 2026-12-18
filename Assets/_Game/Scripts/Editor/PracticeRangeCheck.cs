@@ -135,7 +135,7 @@ public static class PracticeRangeCheck
             Check(game.MovePart(start + i, 1) && run.At(1).Kind == Parts.Available[i], "Replace " + i);
         Check(!game.MovePart(start, start + 1), "Modified catalogue");
         var gun = game.Gun;
-        Check(station.weaponChoices.Length == 5, "Weapon count");
+        Check(station.weaponChoices.Select(w => w.Frame).SequenceEqual(S.Core.Balance.GameDataCatalog.Current.EnabledFrames), "Weapon count");
         foreach (var weapon in station.weaponChoices)
         {
             station.nextWeapon.onClick.Invoke();
@@ -152,8 +152,8 @@ public static class PracticeRangeCheck
         {
             game.CyclePracticeWeapon();
             yield return null;
-            var frame = station.weaponChoices[i].Round.CorePart;
-            Check(game.Run.At(0).Kind == frame, "Quick swap " + frame);
+            var frame = station.weaponChoices[i].Frame;
+            Check(game.Run.At(0).Kind == S.Core.Balance.GameDataCatalog.Current.GetWeapon(frame).DefaultAmmo, "Quick swap " + frame);
             game.Range.Reset();
             game.TryFireWeapon(frame == Part.GrenadeCore ? dummy.transform.position : dummy.Aim);
             end = Time.timeAsDouble + 3;

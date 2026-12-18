@@ -31,6 +31,7 @@ namespace S.Battle
 
         [SerializeField] ElasticMotionSettings elasticMotion = new ElasticMotionSettings();
         QingciElasticMotion elasticPose;
+        SupportHand supportHand;
         TavernPose tavernPose;
         QingciRetarget retarget;
         QingciRoll roll;
@@ -48,8 +49,8 @@ namespace S.Battle
         const float ShoulderTurnTime = .06f;
         const float MaxShoulderLagDegrees = 7f;
         // The run pose lifts the shoulder seam. Lower the hands with the same blend as the animation.
-        const float RunHandsDrop = .084f;
-        static readonly Quaternion HandsRotation = Quaternion.Euler(-30f, 0f, 0f);
+        internal const float RunHandsDrop = .084f;
+        internal static readonly Quaternion HandsRotation = Quaternion.Euler(-30f, 0f, 0f);
         static readonly int HandsProperty = Shader.PropertyToID("_FirstPersonHands");
         static readonly int HandProjectionY = Shader.PropertyToID("_HandProjectionY");
         MaterialPropertyBlock shading;
@@ -76,8 +77,23 @@ namespace S.Battle
         // Keep the original interaction point independent of squash, sway and prop scaling.
         internal Vector3 MuzzlePosition => gameplayGrip.position +
             gameplayGrip.rotation * weaponMount.InverseTransformPoint(weapon.MuzzlePosition);
-        internal void PlayShot() => weapon.Fire();
-        internal void UpdateCharge() => weapon.UpdateCharge(battle.Gun.ChargeActive, Time.deltaTime);
+        // The session can sample a new weapon clip after the player's LateUpdate.
+        internal void PlayShot(bool sustained)
+        {
+            weapon.Fire(sustained, battle.Gun.Mode == AttackMode.FullAuto || battle.Gun.Mode == AttackMode.Burst3);
+            FollowSupport();
+        }
+
+        internal void UpdateCharge()
+        {
+            weapon.UpdateCharge(battle.Gun.ChargeActive, Time.deltaTime);
+            FollowSupport();
+        }
+
+        void FollowSupport()
+        {
+            if (weapon.Grip.support && !roll.Altered && !roll.Concealed) supportHand.Apply(weapon);
+        }
 
         void Awake()
         {
@@ -148,6 +164,7 @@ namespace S.Battle
             rightHand = motion.Find("Rig/Root/Bounce/Hips/Chest/Arm.R/Hand.R");
             if (battle)
             {
+                supportHand = new SupportHand(bodyRoot, retarget != null);
                 weaponMount = new GameObject("Right hand weapon mount").transform;
                 weaponMount.SetParent(transform, false);
                 WeaponPrefab = defaultWeapon;
@@ -212,6 +229,7 @@ namespace S.Battle
 
         internal void EquipWeapon(BattleHeldWeapon prefab)
         {
+            supportHand.Restore();
             var next = Instantiate(prefab,weaponMount,false);
             next.SetView(skin.sharedMesh == fullBody,shading);
             weapon.gameObject.SetActive(false);
@@ -244,6 +262,7 @@ namespace S.Battle
             var velocity = controller.velocity;
             float speed = new Vector2(velocity.x, velocity.z).magnitude;
             runWeight = Mathf.MoveTowards(runWeight, Mathf.InverseLerp(.08f, 1.8f, speed), dt * 7f);
+            supportHand?.Restore();
             roll?.Restore();
             elasticPose.Restore();
             if (useShoulderCamera) UpdateCamera(dt);
@@ -275,10 +294,11 @@ namespace S.Battle
                 elasticMotion.rollSoftness, elasticMotion.rollSpin);
             weaponMount.localScale = Vector3.one * roll.AccessoryScale;
             UpdateWeaponMount();
-            weapon.Tick(battle.Gun, dt);
+            weapon.Tick(battle.Gun, dt, battle.FocusActive);
             // The new rigs have shorter palms. Apply the visual correction only
             // after sampling the grip. UpdateCamera resets the offset next frame.
             if (bodyRoot.parent == viewCamera.transform) bodyRoot.localPosition += Character.handViewOffset;
+            FollowSupport();
         }
 
         void SampleGameplayGrip()
@@ -291,24 +311,32 @@ namespace S.Battle
 
         void UpdateWeaponMount()
         {
-            var lens = viewCamera.transform;
+            var mount = ResolveMount(rightHand, bodyRoot, viewCamera.transform, bodyRoot.parent == transform,
+                elasticPose, retarget, rightHandGrip, firstPersonWeaponOffset, thirdPersonWeaponDrop, elasticMotion);
+            weaponMount.SetPositionAndRotation(mount.position, mount.rotation);
+        }
+
+        internal static Pose ResolveMount(Transform rightHand, Transform bodyRoot, Transform lens,
+            bool fullBody, QingciElasticMotion elasticPose, QingciRetarget retarget, Vector3 rightHandGrip,
+            Vector3 firstPersonWeaponOffset, float thirdPersonWeaponDrop, ElasticMotionSettings elasticMotion)
+        {
             // The other rigs have a centred palm. Qingci's inset is specific
             // to the off-axis hand on its original skin.
-            bool fullPose = bodyRoot.parent == transform && elasticPose.PosingArms;
+            bool fullPose = fullBody && elasticPose.PosingArms;
             Quaternion pose = fullPose ? elasticPose.CarryRotation : lens.rotation;
             Vector3 grip;
-            if (retarget != null && bodyRoot.parent == transform)
+            if (retarget != null && fullBody)
                 grip = retarget.Palm;
             else if (fullPose)
                 grip = rightHand.position + bodyRoot.localScale.x *
                     (rightHand.rotation * (rightHandGrip * elasticMotion.palmDepth) + pose * elasticMotion.palmInset);
             else
                 grip = rightHand.TransformPoint(rightHandGrip);
-            if (bodyRoot.parent == lens)
+            if (!fullBody)
                 grip += lens.TransformVector(firstPersonWeaponOffset);
             else
                 grip -= pose * Vector3.up * thirdPersonWeaponDrop;
-            weaponMount.SetPositionAndRotation(grip, pose);
+            return new Pose(grip, pose);
         }
 
         void UpdateCamera(float dt)

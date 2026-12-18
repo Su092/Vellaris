@@ -81,6 +81,7 @@ namespace S.Battle
         BattlePlayerView playerView;
         SpecialAmmo specialAmmo;
         FocusBeam beam;
+        internal bool FocusActive => beam && beam.gameObject.activeSelf;
         Shot beamShot;
         InstrumentRound beamRound;
         LandscapePlayArea area;
@@ -222,11 +223,11 @@ namespace S.Battle
             if (preset != null)
             {
                 var choices = hudPrefab.GetComponent<BattleMenus>().WeaponChoices;
-                var weapon = Array.Find(choices, choice => choice.Round.CorePart == preset.Frame);
+                var weapon = Array.Find(choices, choice => choice.Frame == preset.Frame);
                 if (weapon != playerView.WeaponPrefab) playerView.EquipWeapon(weapon);
                 preset.Equip(Run);
             }
-            var frame = playerView.Round.CorePart;
+            var frame = playerView.WeaponPrefab.Frame;
             Run.UseSlots(GunStats.For(frame).Slots);
             Gun = new GunRuntime(Run.Equipment, frame);
             weaponConfigs.Add(frame, (Run.Equipment, Gun));
@@ -319,7 +320,7 @@ namespace S.Battle
             else if (practiceRange && input.QuickSwapWeaponDown) CyclePracticeWeapon();
             else if (!practiceRange && weaponConfigs.Count == Catalog.Economy.GunLimit && input.QuickSwapWeaponDown)
             {
-                var next = Array.Find(menus.WeaponChoices, w => CanSelectWeapon(w) && w.Round.CorePart != playerView.Round.CorePart);
+                var next = Array.Find(menus.WeaponChoices, w => CanSelectWeapon(w) && w.Frame != playerView.WeaponPrefab.Frame);
                 if (next) EquipConfigured(next);
             }
             if (input.AttackModeDown) CycleAttackMode(input.FireHeld);
@@ -401,7 +402,10 @@ namespace S.Battle
 
         void FireGroup(Shot shot, Vector3? target)
         {
-            playerView.PlayShot();
+            var primary = RoundFor(shot.Kind);
+            bool focused = !target.HasValue && Gun.Mode == AttackMode.FullAuto &&
+                primary && primary.pattern == InstrumentPattern.Focus;
+            playerView.PlayShot(shot.Kind == Part.ChargeLaser || focused);
             var origin = MuzzlePosition;
             var dir = target.HasValue ? (target.Value - origin).normalized : Aim(origin, shot.Range);
             StopBeamUnlessFocus(shot);
@@ -724,7 +728,7 @@ namespace S.Battle
         internal void OpenStationLoadout() { if (Playing) Show(ScreenState.Bag); }
 
         internal bool CanSelectWeapon(BattleHeldWeapon weapon) => practiceRange || OwnsWeapon(weapon);
-        internal bool OwnsWeapon(BattleHeldWeapon weapon) => weaponConfigs.ContainsKey(weapon.Round.CorePart);
+        internal bool OwnsWeapon(BattleHeldWeapon weapon) => weaponConfigs.ContainsKey(weapon.Frame);
         internal BattleHeldWeapon ChestGun { get; private set; }
         internal bool ReplacingGun { get; private set; }
         internal int ChestPicks => rewards.Picks;
@@ -735,8 +739,8 @@ namespace S.Battle
         internal void RecordPlagueDamage(Dictionary<Part, int> sources, int totalLayers, double lost) =>
             damageLedger.RecordPlagueTick(sources, totalLayers, lost);
 
-        internal GunRuntime GunFor(BattleHeldWeapon weapon) => weaponConfigs[weapon.Round.CorePart].gun;
-        internal ChainItem[] RackFor(BattleHeldWeapon weapon) => weaponConfigs[weapon.Round.CorePart].rack;
+        internal GunRuntime GunFor(BattleHeldWeapon weapon) => weaponConfigs[weapon.Frame].gun;
+        internal ChainItem[] RackFor(BattleHeldWeapon weapon) => weaponConfigs[weapon.Frame].rack;
 
         internal int SelectedParts => rewards.SelectedParts;
 
@@ -747,7 +751,7 @@ namespace S.Battle
             int maxGuns = Catalog.Economy.GunLimit;
             if (weaponConfigs.Count < maxGuns) return true;
             foreach (var config in weaponConfigs.Values)
-                if (RunState.Overflow(config.rack, ChestGun.Round.CorePart) <= free) return true;
+                if (RunState.Overflow(config.rack, ChestGun.Frame) <= free) return true;
             return false;
         }
 
@@ -758,19 +762,19 @@ namespace S.Battle
 
         internal void ReplaceGun(BattleHeldWeapon old)
         {
-            if (Screen != ScreenState.Upgrade || !ReplacingGun || !weaponConfigs.ContainsKey(old.Round.CorePart)) return;
-            var frame = ChestGun.Round.CorePart;
+            if (Screen != ScreenState.Upgrade || !ReplacingGun || !weaponConfigs.ContainsKey(old.Frame)) return;
+            var frame = ChestGun.Frame;
             if (RunState.Overflow(RackFor(old), frame) + SelectedParts > Run.FreeBagSlots) return;
             var rack = Run.TransferRack(RackFor(old), frame);
             if (rack == null) return;
-            weaponConfigs.Remove(old.Round.CorePart);
+            weaponConfigs.Remove(old.Frame);
             ReceiveGun(rack);
             CommitChestParts();
         }
 
         void ReceiveGun(ChainItem[] rack)
         {
-            var frame = ChestGun.Round.CorePart;
+            var frame = ChestGun.Frame;
             weaponConfigs.Add(frame, (rack, new GunRuntime(rack, frame)));
             EquipConfigured(ChestGun);
             ReplacingGun = false;
@@ -797,11 +801,11 @@ namespace S.Battle
 
         void EquipAvailable(BattleHeldWeapon prefab)
         {
-            var frame = prefab.Round.CorePart;
+            var frame = prefab.Frame;
             if (!weaponConfigs.TryGetValue(frame, out var config))
             {
                 var rack = new ChainItem[Run.Equipment.Length];
-                rack[0] = new ChainItem(frame);
+                rack[0] = new ChainItem(Run.StartingBullet(Catalog.GetWeapon(frame).DefaultAmmo));
                 config = (rack, new GunRuntime(rack, frame));
                 weaponConfigs.Add(frame, config);
             }
@@ -810,7 +814,7 @@ namespace S.Battle
 
         void EquipConfigured(BattleHeldWeapon prefab)
         {
-            var frame = prefab.Round.CorePart;
+            var frame = prefab.Frame;
             var config = weaponConfigs[frame];
             Gun.CancelCharge();
             if (Gun.Channeling) specialAmmo.CancelChannel();
@@ -832,7 +836,7 @@ namespace S.Battle
             rewards.Begin(source, preferred);
             if (source == RewardSource.EliteChest)
             {
-                var pool = Array.FindAll(menus.WeaponChoices, w => !weaponConfigs.ContainsKey(w.Round.CorePart));
+                var pool = Array.FindAll(menus.WeaponChoices, w => !weaponConfigs.ContainsKey(w.Frame));
                 ChestGun = pool[Random.Range(0, pool.Length)];
                 ReplacingGun = false;
             }
@@ -858,7 +862,7 @@ namespace S.Battle
                     return;
                 }
                 var rack = new ChainItem[Run.Equipment.Length];
-                rack[0] = new ChainItem(Run.StartingBullet(ChestGun.Round.CorePart));
+                rack[0] = new ChainItem(Run.StartingBullet(Catalog.GetWeapon(ChestGun.Frame).DefaultAmmo));
                 ReceiveGun(rack);
             }
             CommitChestParts();
@@ -886,7 +890,7 @@ namespace S.Battle
             }
         }
 
-        internal InstrumentPattern EquippedPattern => playerView.Round.pattern;
+        internal Part EquippedFrame => playerView.WeaponPrefab.Frame;
 
         internal void GiveUp()
         {

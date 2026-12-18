@@ -110,10 +110,10 @@ namespace S.Battle.UI
 
             var weapons = new List<BattleHeldWeapon> { equipped };
             foreach (var weapon in choices)
-                if (weapon != equipped && (game.OwnsWeapon(weapon) || game.DamageFor(weapon.Round.CorePart) > 0d))
+                if (weapon != equipped && (game.OwnsWeapon(weapon) || game.DamageFor(weapon.Frame) > 0d))
                     weapons.Add(weapon);
             double total = 0d;
-            foreach (var weapon in weapons) total += game.DamageFor(weapon.Round.CorePart);
+            foreach (var weapon in weapons) total += game.DamageFor(weapon.Frame);
 
             var nameTemplate = (RectTransform)summary.Find("种子手枪");
             var trackTemplate = (RectTransform)summary.Find("种子手枪 Track");
@@ -131,9 +131,9 @@ namespace S.Battle.UI
                     return rect;
                 }
                 var weapon = weapons[i];
-                var amount = game.DamageFor(weapon.Round.CorePart);
+                var amount = game.DamageFor(weapon.Frame);
                 var name = Place(nameTemplate, "Name", 158f, 214f).GetComponent<Text>();
-                name.text = BattlePauseView.WeaponName(weapon.Round.pattern);
+                name.text = BattlePauseView.WeaponName(weapon.Frame);
                 name.resizeTextForBestFit = true;
                 const float left = 278f, width = 250f;
                 Place(trackTemplate, "Track", left + width / 2f, width);
@@ -151,11 +151,11 @@ namespace S.Battle.UI
         void BindWeapon(Transform row, BattleHeldWeapon weapon, BattleSession game,
             IPartVisualProvider parts, PartDetailView detailPrefab)
         {
-            SetText(row, "Name", BattlePauseView.WeaponName(weapon.Round.pattern));
+            SetText(row, "Name", BattlePauseView.WeaponName(weapon.Frame));
             var rack = game.RackFor(weapon);
             var detail = Instantiate(detailPrefab, layout, false);
             detail.gameObject.SetActive(false);
-            int count = GunStats.For(weapon.Round.CorePart).Slots;
+            int count = GunStats.For(weapon.Frame).Slots;
             var slots = new BattlePauseView.Slot[count];
             var template = (RectTransform)row.Find("Slot 1");
             var last = (RectTransform)row.Find("Slot 8");

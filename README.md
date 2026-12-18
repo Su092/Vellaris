@@ -2,7 +2,7 @@
 
 开发维护请先看 [实施记录与 TSV 改表流程](IMPLEMENTATION_REPORT.md) 和 [通用功能入口登记表](COMMON_FUNCTION_REGISTRY.md)。编辑模式下使用 `Tools/Validation/Project Regression (Edit Mode)` 检查数据、业务入口、HUD 与资源。
 
-用 Unity 打开本仓库根目录。制作源文件、参考素材、预览、验证工具和构建产物集中在 `workspace/`。
+用 Unity 打开本仓库根目录。参考素材、预览、验证工具和构建产物集中在 `workspace/`。
 
 ## 靶场
 
@@ -11,7 +11,7 @@
 | 输入 | 功能 |
 |---|---|
 | B | 打开或收起装配。选择取用等级后，点击下方道具可反复取用，点击已装备道具可卸下。拖动可指定槽位或替换，至少保留一枚弹芯。 |
-| Q | 循环切换五把可用枪械。装配页左右箭头也能切换，每把枪单独保留装配。 |
+| Q | 循环切换十二把可用武器。装配页左右箭头也能切换，每把枪单独保留装配。 |
 | T | 清零所有靶的统计和已有异常状态。在途弹体、召唤物和持续场仍会造成新的命中。 |
 
 每只稻草人上方显示最近 1 秒的伤害。右上角统计三靶同一时间窗内的总秒伤、最高总秒伤和累计伤害。暂停与装配时不计时。换枪不清零，可先等持续效果结束再按 T 比较不同组合。稻草人固定不死，记录完整命中伤害。达到普通近战怪的生命阈值时模拟击杀接力，无击杀奖励。
@@ -121,7 +121,7 @@ Boss 用红色光柱标记，未开启的宝箱用金色光柱标记。精英或
 
 6 种普通模型以 1.3 倍尺寸随机抽取，4 种精英以 1.8 倍尺寸为基础，作为精英出场时体积再增加 40%，沿整只精英的屏幕剪影内缘绘制细线，与眼睛共用随昼夜变化的珊瑚红；重叠肢体之间没有红线，墙体可遮住描边。两个池中，每个远程模型的抽取权重都是同池其他模型的一半。普通轮形怪 FinwheelSoft 和精英轮形怪 FinwheelFins 各发一枚黑色单体弹，攻击收势后随机向侧面移动 0.7–1.35 秒。BoulderSoft 接近玩家后蓄势自爆，命中距离 3.2 米。其余模型用基础近战；地图 Boss 单独使用 BoulderPlated 和基础攻击。基础生命值为普通近战和远程怪 84、自爆怪 64、精英 145、Boss 1250。新刷出的敌人生命值随威胁最高升至基础值的 1.8 倍。普通怪掉 8 经验，精英掉 48 经验，玩家击杀普通怪时，每只独立有 0.5% 概率掉落心形软糖，精英必掉。软糖与经验球在爆裂动作播放到 80% 时分别出现。受伤时靠近可吸取软糖，恢复最大生命值的 50%，上限为满血。满血时软糖留在原地。敌人死亡时立即退出碰撞，在爆裂动作最后约 0.2 秒时掉落经验球。身体收缩后爆散，墨滴按体型在地面铺开，落定后约 2.86–3.86 秒内淡出。Boss 的死亡动作可在胜利界面继续播放。
 
-青瓷开局持三孔笛枪，装有一级露珠芯与 50 发弹药。子弹与辅助配件共用枪槽，五把枪各有 8–12 格。战斗 HUD 的三格预览随最近开火的槽位翻页，升级台显示全部可用槽。
+青瓷开局持三孔笛，装有一级露珠芯与 50 发弹药。子弹与辅助配件共用枪槽，十二把武器暂时统一为 12 格。战斗 HUD 的三格预览随最近开火的槽位翻页，升级台显示全部可用槽。
 
 击发按槽序读取子弹，枪提供基础伤害、射速、弹匣和换弹时间，子弹提供伤害系数、轨迹、作用时间与基础耗弹。升级奖励与宝箱提供子弹及辅助配件，升级台用于装配，同级同种物品可融合至三级。余弹不足以支付整次击发时进入换弹。[枪械属性](workspace/refs/Weapons/Weapons_GunAmmoBalance.md) · [九种子弹等级及耗弹](workspace/refs/Weapons/Parts_AmmoDesign.md) · [配件条目](workspace/refs/Weapons/Parts_Catalog.csv)
 
@@ -149,7 +149,7 @@ Boss 用红色光柱标记，未开启的宝箱用金色光柱标记。精英或
 
 活动区以地块中心为圆心，默认半径 104 米。选中 Ground，在 LandscapePlayArea 中调整 Radius，行走边界、地面灰线和草丛分布会一起更新。草丛按固定种子铺满圆内各方向，局部疏密随位置变化。灰线外默认再种植 16 米，最外侧 8 米逐渐变疏。可在 Ground 的 LandscapeGrassField 中调整 Outer Extension。每簇由四条零厚度圆头草片组成，根部贴地，朝向当前摄像机；草尖按世界坐标错开风摆相位。草根按所在坐标使用地表的受光色、背光色和树石投影色，并随地表一起过渡昼夜。草尖在同一对色阶内轻微变化。
 
-四个树石模型含 UV 和材质槽，可编辑 Blender 源位于 `workspace/root/场景/Arena_Source_ObstacleKit.blend`。树干使用胶囊碰撞，岩石使用静态网格碰撞。三个场景共用 `Assets/_Game/Res/Model/Prefabs/Arena_Prefab_ObstacleGrove.prefab`。地形和障碍物布局由 `OutdoorLandscapeBuilder` 烘焙。
+四个树石模型含 UV 和材质槽。树干使用胶囊碰撞，岩石使用静态网格碰撞。三个场景共用 `Assets/_Game/Res/Model/Prefabs/Arena_Prefab_ObstacleGrove.prefab`。地形和障碍物布局由 `OutdoorLandscapeBuilder` 烘焙。
 
 从其他已保存的场景运行编辑器菜单 `S/Environment/Bake Ground and Sky Previews` 可重建两景、网格和材质，并将日景与夜景 PNG 输出到 `workspace/refs/Landscape/`。
 
@@ -159,22 +159,38 @@ Boss 用红色光柱标记，未开启的宝箱用金色光柱标记。精英或
 
 ## 青瓷玩家资产
 
-青瓷的可编辑网格、蒙皮和动作保存在 [Creature_Rigs.blend](workspace/root/角色/Creature_Rigs.blend)。Unity 使用 Generic 骨架，模型导入比例为 1，1 个 Unity 单位对应 1 米。象牙白身体和青绿色眼部使用[青瓷材质](Assets/_Game/Res/Material/Player/Battle_Material_Qingci.mat)与[颜色贴图](Assets/_Game/Res/Texture/Player/Battle_Texture_Qingci.png)。
+青瓷在 Unity 中使用 Generic 骨架，模型导入比例为 1，1 个 Unity 单位对应 1 米。象牙白身体和青绿色眼部使用[青瓷材质](Assets/_Game/Res/Material/Player/Battle_Material_Qingci.mat)与[颜色贴图](Assets/_Game/Res/Texture/Player/Battle_Texture_Qingci.png)。
 
-| Blender 源 | Unity 资源 | 用途 |
-|---|---|---|
-| Qingci_Mesh、Qingci_Rig | [Battle_Model_Qingci.fbx](Assets/_Game/Res/Model/Player/Battle_Model_Qingci.fbx) | 玩家网格、骨架和掌端修形 |
-| 青瓷双臂蒙皮与掌端修形 | [Battle_Model_QingciHands.asset](Assets/_Game/Res/Model/Player/Battle_Model_QingciHands.asset) | 第一人称手部，共用青瓷骨架、持握动画和分色材质 |
-| Qingci &#124; Run Grip 1H | [Battle_Animation_QingciRunGrip1H.anim](Assets/_Game/Res/Animation/Player/Battle_Animation_QingciRunGrip1H.anim) | 右手持握跑步，24 FPS，0.75 秒循环 |
-| Qingci &#124; Idle Grip 1H | [Battle_Animation_QingciIdleGrip1H.anim](Assets/_Game/Res/Animation/Player/Battle_Animation_QingciIdleGrip1H.anim) | 右手持握待机，24 FPS，3 秒循环 |
+| Unity 资源 | 用途 |
+|---|---|
+| [Battle_Model_Qingci.fbx](Assets/_Game/Res/Model/Player/Battle_Model_Qingci.fbx) | 玩家网格、骨架和掌端修形 |
+| [Battle_Model_QingciHands.asset](Assets/_Game/Res/Model/Player/Battle_Model_QingciHands.asset) | 第一人称手部，共用青瓷骨架、持握动画和分色材质 |
+| [Battle_Animation_QingciRunGrip1H.anim](Assets/_Game/Res/Animation/Player/Battle_Animation_QingciRunGrip1H.anim) | 右手持握跑步，24 FPS，0.75 秒循环 |
+| [Battle_Animation_QingciIdleGrip1H.anim](Assets/_Game/Res/Animation/Player/Battle_Animation_QingciIdleGrip1H.anim) | 右手持握待机，24 FPS，3 秒循环 |
 
 ## 青瓷武器资产
 
-六件武器共用[可编辑 Blender 场景](workspace/root/武器/Qingci_Weapon_Studies.blend)。花冠喇叭枪、双叉音枪、青籽短铳、三孔笛枪、垂舌铃和荚铃的资源名依次为 `FlowerHorn`、`TuningFork`、`SeedPistol`、`ThreeHoleFlute`、`ClapperBell` 和 `SeedPod`。
+靶场与装配页按 [Weapons.tsv](Assets/_Game/Resources/Balance/Weapons.tsv) 的启用顺序切换 12 把武器。调整配置后更新 Balance Catalog。若更改武器顺序或预制体引用，同时重建升级台，并运行 Balance TSV Parity 核对绑定。
 
-- [模型](Assets/_Game/Res/Model/Weapons) 使用 `Battle_Model_<资源名>.fbx`。根节点原点在右手握点，Unity 本地 +Z 指向前方，+Y 朝上。制作场景中每个长度单位按约 0.209 米入库，模型导入比例为 1。
-- [动画](Assets/_Game/Res/Animation/Weapons) 使用 `Battle_Animation_<资源名>Fire.anim` 和 `Battle_Animation_<资源名>Reload.anim`。Fire 播放一次射击，时长 0.25 秒。Reload 播放一次换弹，时长 1.5 秒。两种片段均关闭循环，在对应模型根节点播放。
-- 六件武器共用[青瓷武器材质](Assets/_Game/Res/Material/Weapons/Battle_Material_QingciWeaponGlaze.mat)与[釉色贴图](Assets/_Game/Res/Texture/Weapons/Battle_Texture_QingciWeaponGlaze.png)，沿用玩家的昼夜分色着色器。
+- [模型](Assets/_Game/Res/Model/Weapons) 使用 `Battle_Model_<资源名>.fbx`，单位为米，导入比例 1，右手握点为原点，朝前 +Z、朝上 +Y。每把只有一个网格，无 LOD。
+- [手持预制体](Assets/_Game/Res/Model/Prefabs) 使用 `Battle_Prefab_<资源名>`。`GripRoot` 是预制体的直属子节点，模型与发射点 `Muzzle` 随它运动。`BattleHeldWeapon.motionData` 引用各武器的[程序动画数据](Assets/_Game/Res/Animation/Weapons) `Battle_Motion_<资源名>.bytes`，由 `QingciWeaponMotion` 根据战斗状态驱动。
+- 01–11 共用 QingciWeaponGlaze，12 蝶翼螺独立使用 ButterflyConchTrim 与 ButterflyConchSpiral。调整螺纹可单独替换[螺壳贴图](Assets/_Game/Res/Texture/Weapons/Battle_Texture_ButterflyConchSpiral.png)。
+- 统一初始模板为 12 槽、18 基础伤害、50 发、换弹 1.5 秒、每秒 6 次。弹芯系数和攻击模式另计。武器编号用于装配、存档和伤害统计，初始弹芯取自 `defaultAmmoId`。保留旧档的五个核心编号。新编号 48–54 只用于武器，不进入配件池。
+
+| 编号 | 武器 | 资源名 | 存档编号 | 默认弹芯 |
+|---|---|---|---|---|
+| 01 | 三孔笛 | ThreeHoleFlute | DewCore | DewCore |
+| 02 | 双齿夹 | TwinFangClamp | FocusCore | FocusCore |
+| 03 | 荚铃 | SeedPod | SeedCore | SeedCore |
+| 04 | 花冠 | FlowerHorn | HornCore | HornCore |
+| 05 | 风叶果 | WindLeafFruit | GrenadeCore | GrenadeCore |
+| 06 | 水母 | Jellyfish | JellyfishFrame | DewCore |
+| 07 | 月牙杖 | CrescentStaff | CrescentStaffFrame | DewCore |
+| 08 | 铃兰杖 | LilyBellStaff | LilyBellStaffFrame | DewCore |
+| 09 | 叶耳笛 | LeafFlute | LeafFluteFrame | DewCore |
+| 10 | 藤花号 | VineHorn | VineHornFrame | DewCore |
+| 11 | 双星叶 | TwinStarLeaf | TwinStarLeafFrame | DewCore |
+| 12 | 蝶翼螺 | ButterflyConch | ButterflyConchFrame | DewCore |
 
 九种子弹的飞行网格、命中效果和待补枪械动作见[战斗表现清单](workspace/refs/Weapons/Weapons_VFXInventory.md)。
 
@@ -182,14 +198,13 @@ Boss 用红色光柱标记，未开启的宝箱用金色光柱标记。精英或
 
 | 武器 | 弹药与命中表现 |
 |---|---|
-| 青籽短铳 | 抛射大水珠榴弹，全程受 1.35 倍场景重力加速。撞障碍物后保留 50% 的相对速度，撞敌人后保留 20%。落地时随机扬起高水冠、低矮宽幅水花或五瓣大水滴。最后一滴落地后，水迹摊开、停留并在原地收尽。各等级基础伤害半径 5.5 米 |
-| 双叉音枪 | 按住左键发射抖动的聚焦光束，优先锁定准星附近可见的敌人。锁定框占视口宽 17.5%、高 26%，目标出框或被遮挡时重新选取。锁定后光束落点在目标身上小范围游移，每次伤害脉冲在实际落点亮起火花并扩散双圈波纹。每次命中叠加 1 层聚焦，满 8 层清空层数、造成额外伤害并放大火花。敌人死亡时，剩余层数转给离它最近的存活敌人，合并后最多 7 层。没有其他敌人时层数清空。 |
-| 花冠喇叭枪 | 涟音芯发射三圈声波，最多扫过五个目标。 |
+| 风叶果 | 抛射大水珠榴弹，全程受 1.35 倍场景重力加速。撞障碍物后保留 50% 的相对速度，撞敌人后保留 20%。落地时随机扬起高水冠、低矮宽幅水花或五瓣大水滴。最后一滴落地后，水迹摊开、停留并在原地收尽。各等级基础伤害半径 5.5 米 |
+| 双齿夹 | 按住左键发射抖动的聚焦光束，优先锁定准星附近可见的敌人。锁定框占视口宽 17.5%、高 26%，目标出框或被遮挡时重新选取。锁定后光束落点在目标身上小范围游移，每次伤害脉冲在实际落点亮起火花并扩散双圈波纹。每次命中叠加 1 层聚焦，满 8 层清空层数、造成额外伤害并放大火花。敌人死亡时，剩余层数转给离它最近的存活敌人，合并后最多 7 层。没有其他敌人时层数清空。 |
+| 花冠 | 涟音芯发射三圈声波，最多扫过五个目标。 |
 | 荚铃 | 五个壳孔轮流发射细小籽弹，基础射速为每秒 9 次，命中时调用普通水滴弹的泼溅和留痕，线性尺寸为普通效果的 60% |
-| 垂舌铃（暂时停用） | 90° 扇形波向前扩张，范围内每个敌人受击一次，目标数量不限。命中后移动速度降低 50%，持续 2 秒 |
-| 三孔笛枪 | 原有水滴弹，命中敌人播放液滴飞散，击中场景同时留下短暂泼痕 |
+| 三孔笛 | 原有水滴弹，命中敌人播放液滴飞散，击中场景同时留下短暂泼痕 |
 
-武器预制体的 `BattleHeldWeapon.round` 引用[弹种配置](Assets/_Game/Resources/BattleRounds)，其中保存发射形态、飞行网格和命中网格。荚铃的飞行网格沿用 `QuickSeed`。大水珠、落地水冠和飞散水滴的可编辑源见[榴弹落水模型](workspace/root/弹体/Battle_Source_WaterLanding.blend)，其余乐器弹模型见[乐器弹源文件](workspace/root/弹体/Battle_Source_InstrumentRounds.blend)。
+武器预制体的 `BattleHeldWeapon.round` 引用[弹种配置](Assets/_Game/Resources/BattleRounds)，其中保存发射形态、飞行网格和命中网格。荚铃的飞行网格沿用 `QuickSeed`。
 
 ## 通用接口表
 
@@ -203,7 +218,7 @@ Boss 用红色光柱标记，未开启的宝箱用金色光柱标记。精英或
 | 玩家受伤、击杀与结算 | `BattleSession.DamagePlayer / EnemyDied / Restart` | 管理受击保护、掉落、胜败及重开。Boss 使用本次生成的身份判定。 |
 | 发射与装填 | `GunRuntime.CycleMode / Tick / Trigger / TryFire / StartReload / Refresh`、`BattleProjectile.Launch` | 核心输出单发伤害、速度、半径与射程；场景执行连续球形检测，地图挡弹，友军阵营过滤。装备变化后刷新弹容。 |
 | 经验、升级和奖励 | `BattlePickup.Drop`、`BattleSession.Collect / Choose`、`RunState.AddXp / Roll / TakeReward` | 角色拾取后计经验；连升多级逐次选择；背包满时保留待领奖励。 |
-| 背包与合成 | `RunState.At / Move`、`ItemFusion.CanMerge` | 0–11 为枪槽区，按枪械启用 8–12 格，12–26 为背包。统一处理移动、交换、合成和最后一枚已装备子弹保护。 |
+| 背包与合成 | `RunState.At / Move`、`ItemFusion.CanMerge` | 0–11 为枪槽区，当前统一启用 12 格，12–26 为背包。统一处理移动、交换、合成和最后一枚已装备子弹保护。 |
 | 战斗菜单 | `BattleMenus.Bind`、`BattleSession.OpenStationLoadout / Resume` | 暂停、升级、装备整理和结算时启用。 |
 | 战斗 HUD 视图 | [Battle_Prefab_ArenaHud](Assets/_Game/Res/UI/Prefabs/Battle_Prefab_ArenaHud.prefab)、`S.Battle.UI.BattleHudView` | Map01 开局实例化并绑定玩家。计时器显示距 Boss 出场的剩余时间，右下三格对应前三个装备格。子弹造成伤害时，双弧外侧的四枚描边斜标内收淡出，连射交替强调两组对角线，击杀显示珊瑚红，敌人出生和死亡时同步小地图。用 `SetHealth / SetExperience / SetBoss / SetAmmo / SetTime` 更新数值，数字采用 Baloo 2 ExtraBold 800。道具槽使用 `SetSlot`，命中反馈使用 `ConfirmHit(bool lethal = false)`，小地图使用 `SetMapPlayer / AddMarker / RemoveMarker`。暂停通过 `PauseRequested` 通知宿主。素材位于 `Res/UI/ArenaHud/`。 |
 | 环境与边界 | `LandscapeDayNight.SetNight`、`LandscapePlayArea.ClampPosition` | 地图支持昼夜调色及青绿麦地配色（`LandscapeDayNight.SetGreen`），角色与生成位置使用同一圆形边界。 |
@@ -214,18 +229,18 @@ Boss 用红色光柱标记，未开启的宝箱用金色光柱标记。精英或
 
 - **目录与命名**　游戏资源进入 `Assets/_Game/Res/<大类>/`。每个大类下最多一层子目录，预制体放在所属大类的 `Prefabs/`，例如 `Res/Model/Prefabs/`。模型、贴图和 UI 分别归类，UI 按页面整理，跨页面素材进 `Res/UI/Common/`。脚本放在 `Assets/_Game/Scripts/<职责>/`。新制作资产按「使用场景_资产类型_资产名称」命名，例如 `Battle_Model_Cloudling`。非 UI 配件资产沿用 `Parts` 前缀。
 - **UI 素材**　文件名用 `使用场景_素材类型_素材名称`。跨页面复用的素材用 `com`，专用素材用页面或场景名。底框用 `board`，按钮底图用 `btn`，按钮上的独立图标仍用 `icon`；另有 `bar`（条形图）、`atlas`（图集）、`logo`、`mat` 和 `shader`。例如 `com_icon_AmmoWaterDrop.png`、`Shop_btn_Refresh.png`、`ArenaHud_board_MapBase.png`。通过 `Resources.Load` 加载的素材保留在 `Resources/`。改名时连同 `.meta` 移动，并同步更新按名称或路径加载的代码。
-- **3D 制作**　使用指定的 arjun988 Blender 工具集（`E:\Unity Development\.agents\skill\arjun988 blender`）。依次完成网格、UV 展开、材质制作；检查轮廓、变形部位拓扑、UV 接缝和材质分配。动画角色继续完成骨骼、蒙皮权重、骨骼动画和导出检查，以压缩、伸展与回弹做出 Q 弹感。保留可编辑源、导出件和入库映射。
+- **3D 资源检查**　核对模型轮廓、变形部位拓扑、UV 接缝和材质分配。动画角色还需检查骨骼、蒙皮权重及动作中的压缩、伸展与回弹。
 - **2D 制作**　项目所有 AI 生图与参考图改绘统一使用 [APIMart MCP 项目入口](apimart-mcp/README.md)，模型固定为 `gpt-image-2-ext`，保留参考与生成记录。后续交付逐项登记用途、最终路径、关联接口和实机验收结果。
 - **动效选用**　后续新增或替换动效时，先查 [PixelFX 本地效果库](workspace/refs/pixelfx/src/fx)。有合适效果就优先使用，可按项目配色和触发时机调整，导出序列帧用于 HUD、命中闪光等表现。需要从多个角度观察的立体效果，优先参考对应样例的运动节奏，再用 Unity 网格或粒子实现。
 - **HUD 暂定风格**　参照粉色场景中的粗圆白字、红色生命条、青蓝经验条和彩色配件图标，默认拉丁字体使用 Baloo 2。
-- **视觉方向**　以图 16 的暖杏天空和图 15 的紫色夜空为标尺；日景使用杏色地面和粉色树石，夜景使用较亮的紫色地面，树石由近处深紫过渡到远处中间紫。大面积环境控制明暗与饱和度，亮色集中在交互、命中和预警处。我方角色和子弹用白色，敌方用黑色，UI 用简洁纯色边框。下一轮模型制作先聚焦一个角色和一把武器。
+- **视觉方向**　以图 16 的暖杏天空和图 15 的紫色夜空为标尺；日景使用杏色地面和粉色树石，夜景使用较亮的紫色地面，树石由近处深紫过渡到远处中间紫。大面积环境控制明暗与饱和度，亮色集中在交互、命中和预警处。我方角色和子弹用白色，敌方用黑色，UI 用简洁纯色边框。
 - **已知 UI 问题**　部分图像的透明边缘、九宫切片拉伸有异常，目前仅登记。后续处理时按页面补记具体资源、目标显示尺寸及复现截图。
 
 ### 过程文件清理规则
 
 - **制作期间**　将一次性导出件、验证工程和逐帧渲染放在本次任务专用的临时目录。验收失败时，保留复现问题所需的文件。
-- **归档与验收**　新交付的 Blender 场景源文件按模型类型归入项目根目录的 `workspace/root/<模型类型>/`（如 `workspace/root/宝箱/`）。从归档位置重新打开源文件，核对外链贴图和库文件。涉及 Unity 导入时，从正式资源路径重新加载模型或预制体，检查网格、材质和动画绑定，实际播放本次交付的动作。
-- **清理范围**　验收通过后，删除本次任务产生的临时工程、一次性脚本、重复导出件、逐帧截图和调试日志。保留可编辑源及其依赖、正式导入件、交付的概念图和最终预览，以及制作约定要求的参考和生成记录。
+- **导入验收**　从 Unity 正式资源路径重新加载模型或预制体，检查网格、材质和动画绑定，实际播放本次交付的动作。
+- **清理范围**　验收通过后，删除本次任务产生的临时工程、一次性脚本、重复导出件、逐帧截图和调试日志。保留正式导入件、交付的概念图和最终预览，以及制作约定要求的参考和生成记录。
 - **删除前后**　逐项核对待删路径及用途。清理 `Assets/` 内的临时资源前，检查序列化引用和按路径加载的代码。删除确认无依赖的临时资源时，一并删除其对应的 `.meta`。只清理本次任务专用的文件或子目录。清理后复查交付文件及引用，并在交付说明中写明归档位置和已清理的内容。
 
 ### 子弹与命中特效导入规则
@@ -236,9 +251,9 @@ Boss 用红色光柱标记，未开启的宝箱用金色光柱标记。精英或
 
 #### 现有水滴弹的泼溅效果
 
-以下网格、形态键、入射角和留痕时长仅适用于水滴弹的泼溅效果。三孔笛枪和当前敌方远程弹均显式引用 `Battle_Round_WaterDrop`。
+以下网格、形态键、入射角和留痕时长仅适用于水滴弹的泼溅效果。三孔笛和当前敌方远程弹均显式引用 `Battle_Round_WaterDrop`。
 
-- **源文件与网格**　沿用[子弹 Blender 源文件](workspace/root/弹体/Battle_Source_InkProjectiles.blend)的比例和取色 UV。运行时网格放入 `Assets/_Game/Res/Model/Battle/`，命名为 `Battle_Model_<名称>.asset`。飞行弹体使用立体网格，本地 +Z 指向飞行前方。以 `ShotDrop` 为尺寸基准，运行时会按弹径缩放。
+- **运行时网格**　弹体网格放入 `Assets/_Game/Res/Model/Battle/`，命名为 `Battle_Model_<名称>.asset`。飞行弹体使用立体网格，本地 +Z 指向飞行前方。以 `ShotDrop` 为尺寸基准，运行时会按弹径缩放。
 - **材质与动画**　弹体、飞散液滴和接触面泼痕均使用发射方材质。UV 对准角色贴图的身体色块，我方取青瓷身体白色，敌方取炭墨色。Shader 负责表面颜色与光照，命中动画由 `BattleImpactSplash` 驱动网格形态键。
 - **命中网格**　液滴和泼痕分别导出，以接触点为原点，本地 +Y 沿表面外法线，方向性网格的 +Z 指向沿表面甩出的方向。每个网格内的形态键保持相同顶点顺序，导出法线，并让包围盒覆盖完整展开姿势。脚本按索引 0、1、2 播放，液滴依次为 `Crown → Spray → Disperse`，泼痕依次为 `Crown → Spray → Settle`。
 

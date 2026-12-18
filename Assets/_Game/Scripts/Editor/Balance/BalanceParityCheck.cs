@@ -56,8 +56,20 @@ namespace S.EditorTools.Balance
                 }
             }
 
-            // Verify all 5 enabled weapons + LoadoutCompiler across every modifier & ammo
-            Part[] frames = { Part.DewCore, Part.GrenadeCore, Part.FocusCore, Part.HornCore, Part.SeedCore };
+            // Verify all configured frames without treating the frame itself as ammunition.
+            var frames = catalog.EnabledFrames;
+            var station = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/_Game/Res/UI/Prefabs/Battle_Prefab_UpgradeStation.prefab").GetComponent<UpgradeStationView>();
+            Require(station.weaponChoices.Length == frames.Count, "Upgrade station weapon count differs from Weapons.tsv");
+            for (int i = 0; i < frames.Count; ++i)
+            {
+                var weapon = station.weaponChoices[i];
+                var row = catalog.GetWeapon(frames[i]);
+                Require(weapon && weapon.Frame == frames[i] && weapon.name == row.WeaponAssetKey,
+                    $"Weapon binding mismatch at {i}: {row.WeaponAssetKey}");
+                Require(weapon.Round && weapon.Round.name == row.RoundAssetKey && weapon.Round.CorePart == row.DefaultAmmo,
+                    $"Default ammo mismatch: {row.WeaponAssetKey}");
+            }
             foreach (var frame in frames)
             {
                 var stats = GunStats.For(frame);
@@ -70,7 +82,7 @@ namespace S.EditorTools.Balance
                     {
                         var rack = new ChainItem[12];
                         rack[0] = new ChainItem(mod) { Level = level };
-                        rack[1] = new ChainItem(frame) { Level = level };
+                        rack[1] = new ChainItem(catalog.GetWeapon(frame).DefaultAmmo) { Level = level };
                         rack[2] = new ChainItem(Part.Echo) { Level = level };
                         rack[3] = new ChainItem(Part.DewCore) { Level = level };
                         var gun = new GunRuntime(rack, frame);
@@ -123,7 +135,7 @@ namespace S.EditorTools.Balance
             Require(Mathf.Approximately(trialDirector.SpawnHealth(false, false, false), 168f), "Trial HP 2x mismatch");
             Require(Mathf.Approximately(director.SpawnHealth(true, true, false), 1250f), "Boss HP baseline mismatch");
 
-            Debug.Log("BALANCE TSV PARITY PASS: all 12 TSV tables, 40x3 part texts, 5x40x3 weapon chains, 7 trials, and progression rules verified.");
+            Debug.Log($"BALANCE TSV PARITY PASS: all 12 TSV tables, 40x3 part texts, {frames.Count}x40x3 weapon chains, 7 trials, and progression rules verified.");
         }
     }
 }

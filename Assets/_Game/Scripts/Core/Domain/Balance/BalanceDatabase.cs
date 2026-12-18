@@ -6,6 +6,8 @@ namespace S.Core.Balance
     public sealed class BalanceDatabase : IGameDataCatalog
     {
         const int MaxPartId = 64;
+        readonly List<Part> enabledFrames = new List<Part>();
+        public IReadOnlyList<Part> EnabledFrames => enabledFrames;
         const int MaxTier = 4;
 
         readonly PlayerRow player;
@@ -191,10 +193,12 @@ namespace S.Core.Balance
                     row.GetFloat("fireRate"), row.GetString("defaultAmmoId"),
                     row.GetString("weaponAssetKey"), row.GetString("roundAssetKey"), ReadAttackModes(row));
                 WeaponsById.Add(id, w);
-                bool known = Enum.TryParse<Part>(id, false, out var corePart) && HasPart(corePart);
+                bool known = Enum.TryParse<Part>(id, false, out var corePart) && corePart.ToString() == id &&
+                    (Parts.IsFrameOnly(corePart) || (HasPart(corePart) && GetPart(corePart).IsNativeCore));
                 row.Require(!w.Enabled || known, "id", "启用项必须绑定有效枚举");
                 if (known)
                 {
+                    if (w.Enabled) enabledFrames.Add(corePart);
                     weaponsByEnum[(int)corePart] = w;
                     hasWeaponByEnum[(int)corePart] = true;
                 }

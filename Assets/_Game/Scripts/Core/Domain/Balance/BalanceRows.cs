@@ -59,6 +59,7 @@ namespace S.Core.Balance
         public readonly string Id, DisplayName, DefaultAmmoId, WeaponAssetKey, RoundAssetKey;
         public readonly bool Enabled;
         public readonly int Slots, Magazine;
+        public readonly Part DefaultAmmo;
         public readonly float BaseDamage, ReloadSeconds, FireRate;
         public readonly System.Collections.Generic.IReadOnlyList<AttackMode> AttackModes;
 
@@ -69,6 +70,9 @@ namespace S.Core.Balance
             Id = id; DisplayName = displayName; Enabled = enabled; Slots = slots;
             BaseDamage = baseDamage; Magazine = magazine; ReloadSeconds = reloadSeconds;
             FireRate = fireRate; DefaultAmmoId = defaultAmmoId;
+            if (!Enum.TryParse<Part>(defaultAmmoId, out var ammo))
+                throw new FormatException($"Weapons.tsv 中 '{id}' 的默认弹芯 '{defaultAmmoId}' 不存在。");
+            DefaultAmmo = ammo;
             WeaponAssetKey = weaponAssetKey; RoundAssetKey = roundAssetKey;
             AttackModes = Array.AsReadOnly(attackModes);
         }

@@ -171,7 +171,7 @@ namespace S.Battle.UI
                 card.cardBase.color = Mint;
                 return;
             }
-            int overflow = RunState.Overflow(game.RackFor(weapon), game.ChestGun.Round.CorePart);
+            int overflow = RunState.Overflow(game.RackFor(weapon), game.ChestGun.Frame);
             int free = game.Run.FreeBagSlots - game.SelectedParts;
             bool room = overflow <= free;
             ActionButton(card.root.transform, room ? "替换" : $"背包还缺 {overflow - free} 格",
@@ -190,9 +190,9 @@ namespace S.Battle.UI
 
         internal static void BindWeapon(BattleItemChoiceView.CardSlot card, BattleHeldWeapon weapon, string tag)
         {
-            card.nameText.text = BattlePauseView.WeaponName(weapon.Round.pattern);
+            card.nameText.text = BattlePauseView.WeaponName(weapon.Frame);
             card.tagText.text = tag;
-            card.descText.text = PartDetailView.GunDescription(weapon.Round.CorePart);
+            card.descText.text = PartDetailView.GunDescription(weapon.Frame);
             card.descText.alignment = TextAnchor.UpperCenter;
             card.iconFrame.enabled = false;
             card.iconImage.enabled = false;

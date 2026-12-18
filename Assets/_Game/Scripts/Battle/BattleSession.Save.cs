@@ -106,13 +106,13 @@ namespace S.Battle
                 thirdPerson = playerView.ThirdPerson,
                 kills = Kills, bosses = defeatedBosses, level = Run.Level, xp = Run.Xp, pending = Run.Pending,
                 water = Run.WaterPoints, fusion = Run.FusionCharges, attempts = Run.MergeAttempts,
-                bag = Item.Capture(Run.Bag), weapons = weapons.ToArray(), active = playerView.Round.CorePart,
+                bag = Item.Capture(Run.Bag), weapons = weapons.ToArray(), active = playerView.WeaponPrefab.Frame,
                 damage = damageLedger.Capture(), phase = phase, screen = Screen,
                 timeline = Director.Capture(), regular = pendingRegular, elites = pendingElites, boss = pendingBoss,
                 bell = bellReady, hasContract = Contract != null, contract = Contract?.Kind ?? default,
                 progress = Contract?.Progress ?? 0, seconds = Contract?.Seconds ?? 0,
                 source = Reward, offers = Offers, selected = ChestSelected,
-                chestGun = ChestGun ? ChestGun.Round.CorePart : default,
+                chestGun = ChestGun ? ChestGun.Frame : default,
                 enemies = enemyRegistry.Capture(), world = worldRewards.Capture(), drops = drops.ToArray()
             };
         }
@@ -150,7 +150,7 @@ namespace S.Battle
             {
                 rewards.Restore(saved.source, saved.offers, saved.selected);
                 if (saved.source == RewardSource.EliteChest)
-                    ChestGun = Array.Find(menus.WeaponChoices, w => w.Round.CorePart == saved.chestGun);
+                    ChestGun = Array.Find(menus.WeaponChoices, w => w.Frame == saved.chestGun);
             }
             if (saved.screen == ScreenState.Bag) Show(ScreenState.Bag);
             else if (shop != null) OpenShop(shop);

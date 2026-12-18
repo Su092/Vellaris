@@ -6,6 +6,7 @@ namespace S.Core.Balance
     {
         ref readonly PlayerRow Player { get; }
         ref readonly EconomyWorldRow Economy { get; }
+        IReadOnlyList<Part> EnabledFrames { get; }
         IReadOnlyList<Part> AvailableParts { get; }
         IReadOnlyList<string> MapPool { get; }
         IReadOnlyList<TrialRow> Trials { get; }

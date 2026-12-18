@@ -44,6 +44,12 @@ namespace S.Core.Balance
 
             foreach (Part enumVal in (Part[])Enum.GetValues(typeof(Part)))
             {
+                if (Parts.IsFrameOnly(enumVal))
+                {
+                    Require(!db.HasPart(enumVal) && db.WeaponsById.ContainsKey(enumVal.ToString()),
+                        $"独立武器编号 '{enumVal}' 仅应在 Weapons.tsv 中登记。");
+                    continue;
+                }
                 Require(db.HasPart(enumVal), $"Parts.tsv 缺少枚举成员 '{enumVal}' 的定义。");
                 ref readonly var part = ref db.GetPart(enumVal);
                 Require(part.LegacyEnumId == (int)enumVal,

@@ -42,7 +42,7 @@ namespace S.Core
         {
             int cap = bagCapacity < 0 ? GameDataCatalog.Current.Economy.BagCapacity : bagCapacity;
             roller = new RewardRoller(seed, setup);
-            inventory = new InventoryGrid(cap, StartingBullet(Part.DewCore));
+            inventory = new InventoryGrid(cap, StartingBullet(GameDataCatalog.Current.GetWeapon(Part.DewCore).DefaultAmmo));
             experience = new ExperienceTracker(startingLevel);
         }
 

@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &2228296471468630071
+--- !u!1 &364592133341265887
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,7 +8,200 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 8199448542339549231}
+  - component: {fileID: 6900371002164153896}
+  m_Layer: 0
+  m_Name: GripRoot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6900371002164153896
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 364592133341265887}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 6944980683544613576}
+  - {fileID: 1868315939075442885}
+  m_Father: {fileID: 7632035649320720810}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &2144394413973169403
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6944980683544613576}
+  - component: {fileID: 4050548010778251317}
+  - component: {fileID: 7795325799316109020}
+  m_Layer: 0
+  m_Name: Battle_Model_ThreeHoleFlute
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6944980683544613576
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2144394413973169403}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 6900371002164153896}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &4050548010778251317
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2144394413973169403}
+  m_Mesh: {fileID: 6240967570689708304, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
+--- !u!23 &7795325799316109020
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2144394413973169403}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 73519fe1e317d9c4186185855ffb7ae1, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &5590835536567364307
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7632035649320720810}
+  - component: {fileID: 8676316713657851108}
+  m_Layer: 0
+  m_Name: Battle_Prefab_ThreeHoleFlute
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7632035649320720810
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5590835536567364307}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 6900371002164153896}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8676316713657851108
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5590835536567364307}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b852946e419801a49a9a7b28ea87592a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::S.Battle.BattleHeldWeapon
+  frame: 10
+  grip:
+    right:
+      position: {x: 0, y: 0, z: 0.0021781921}
+      angles: {x: 0, y: 0, z: 0}
+    firstPerson:
+      position: {x: 0, y: 0, z: 0}
+      angles: {x: 0, y: 0, z: 0}
+    thirdPerson:
+      position: {x: 0, y: 0, z: 0}
+      angles: {x: 0, y: 0, z: 0}
+    customPivot: 0
+    pivot: {x: 0, y: 0, z: 0}
+    support: 0
+    left:
+      position: {x: 0, y: 0, z: 0}
+      angles: {x: 0, y: 0, z: 0}
+    shoulderTravel: 0
+  muzzle: {fileID: 1868315939075442885}
+  motionData: {fileID: 4900000, guid: 1a6521b7c6a45c33a8509ad02173c4a7, type: 3}
+  fire: {fileID: 0}
+  reload: {fileID: 0}
+  chargeLoop: {fileID: 0}
+  round: {fileID: 11400000, guid: d48728ec58b948e198e2e99b2d218410, type: 2}
+  rotatingPorts: []
+--- !u!1 &6047837260192633410
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1868315939075442885}
   m_Layer: 0
   m_Name: Muzzle
   m_TagString: Untagged
@@ -16,108 +209,18 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &8199448542339549231
+--- !u!4 &1868315939075442885
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2228296471468630071}
+  m_GameObject: {fileID: 6047837260192633410}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.5, y: 0.5000001, z: -0.5, w: 0.49999994}
-  m_LocalPosition: {x: 1.3549991, y: 0.00000009313225, z: -0.365}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.121, z: 0.30450994}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 3496158832509900384}
+  m_Father: {fileID: 6900371002164153896}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1001 &1497946961793922265
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: -8679921383154817045, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 919132149155446097, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
-      propertyPath: m_Name
-      value: Battle_Prefab_ThreeHoleFlute
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects:
-    - targetCorrespondingSourceObject: {fileID: -6607590735522635079, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 8199448542339549231}
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 8676316713657851108}
-  m_SourcePrefab: {fileID: 100100000, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
---- !u!1 &1731826482568169864 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
-  m_PrefabInstance: {fileID: 1497946961793922265}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &8676316713657851108
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1731826482568169864}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b852946e419801a49a9a7b28ea87592a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::S.Battle.BattleHeldWeapon
-  round: {fileID: 11400000, guid: d48728ec58b948e198e2e99b2d218410, type: 2}
-  muzzle: {fileID: 8199448542339549231}
-  fire: {fileID: 7400000, guid: 283ccc2447f60bc4bbd8b9e44d9a9e4a, type: 2}
-  reload: {fileID: 7400000, guid: 76e458d3115f81748ae330ce6e9dd6d5, type: 2}
-  chargeLoop: {fileID: 7400000, guid: d51ac507fd75fd548adf98caff3f2318, type: 2}
---- !u!4 &3496158832509900384 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: -6607590735522635079, guid: 0982ccd8fd7953a45bdee41e20393c20, type: 3}
-  m_PrefabInstance: {fileID: 1497946961793922265}
-  m_PrefabAsset: {fileID: 0}

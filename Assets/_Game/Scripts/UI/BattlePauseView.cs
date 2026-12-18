@@ -121,7 +121,7 @@ namespace S.Battle.UI
             experience.text = $"{run.Xp} / {run.Need}";
             SetFill(healthFill, game.Hp / PlayerDef.MaxHp);
             SetFill(experienceFill, (float)run.Xp / run.Need);
-            weapon.text = WeaponName(game.EquippedPattern);
+            weapon.text = WeaponName(game.EquippedFrame);
             for (int i = 0; i < equipment.Length; i++)
             {
                 equipment[i].root.gameObject.SetActive(i < run.ActiveSlots);
@@ -140,19 +140,8 @@ namespace S.Battle.UI
             kills.text = game.Kills.ToString();
         }
 
-        internal static string WeaponName(InstrumentPattern pattern)
-        {
-            var catalog = GameDataCatalog.Current;
-            return pattern switch
-            {
-                InstrumentPattern.Focus => catalog.GetWeapon(Part.FocusCore).DisplayName,
-                InstrumentPattern.Seed => catalog.GetWeapon(Part.SeedCore).DisplayName,
-                InstrumentPattern.Horn => catalog.GetWeapon(Part.HornCore).DisplayName,
-                InstrumentPattern.Grenade => catalog.GetWeapon(Part.GrenadeCore).DisplayName,
-                InstrumentPattern.WaterDrop => catalog.GetWeapon(Part.DewCore).DisplayName,
-                _ => catalog.TryGetWeapon("BellCore", out var bell) ? bell.DisplayName : "垂舌铃"
-            };
-        }
+        internal static string WeaponName(Part frame) =>
+            GameDataCatalog.Current.GetWeapon(frame).DisplayName;
 
         void BindSlot(Slot slot, ChainItem item, IPartVisualProvider library, int index = -1)
         {

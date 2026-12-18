@@ -77,7 +77,7 @@ namespace S.Battle.UI
             if (shownGun != game.Gun)
             {
                 shownGun = game.Gun;
-                weapon.text = "靶场   /   " + BattlePauseView.WeaponName(game.EquippedPattern);
+                weapon.text = "靶场   /   " + BattlePauseView.WeaponName(game.EquippedFrame);
             }
             double now = Time.timeAsDouble;
             var all = range.Combined;

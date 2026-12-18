@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &481470010159791820
+--- !u!1 &2236296064383957399
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,7 +8,130 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 7082436342140241786}
+  - component: {fileID: 2542714230745849780}
+  m_Layer: 0
+  m_Name: GripRoot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2542714230745849780
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2236296064383957399}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 8092000236296797333}
+  - {fileID: 6346776514166706309}
+  m_Father: {fileID: 6996035538444593643}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &2334017232841139412
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8092000236296797333}
+  - component: {fileID: 8538328365192606263}
+  - component: {fileID: 7660742305512229122}
+  m_Layer: 0
+  m_Name: Battle_Model_FlowerHorn
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8092000236296797333
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2334017232841139412}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2542714230745849780}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &8538328365192606263
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2334017232841139412}
+  m_Mesh: {fileID: -7935044621189099520, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
+--- !u!23 &7660742305512229122
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2334017232841139412}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 73519fe1e317d9c4186185855ffb7ae1, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &6685579822167052552
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6346776514166706309}
   m_Layer: 0
   m_Name: Muzzle
   m_TagString: Untagged
@@ -16,109 +139,88 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &7082436342140241786
+--- !u!4 &6346776514166706309
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 481470010159791820}
+  m_GameObject: {fileID: 6685579822167052552}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.5, y: 0.5000001, z: -0.5, w: 0.49999994}
-  m_LocalPosition: {x: 2.0578568, y: 0.028713996, z: -0.7322145}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.102, z: 0.36316288}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 5616216122092296745}
+  m_Father: {fileID: 2542714230745849780}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1001 &6915692027671648751
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: -8679921383154817045, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 919132149155446097, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
-      propertyPath: m_Name
-      value: Battle_Prefab_FlowerHorn
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects:
-    - targetCorrespondingSourceObject: {fileID: 1299771781652710342, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 7082436342140241786}
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 4987770827694294034}
-  m_SourcePrefab: {fileID: 100100000, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
---- !u!4 &5616216122092296745 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 1299771781652710342, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
-  m_PrefabInstance: {fileID: 6915692027671648751}
-  m_PrefabAsset: {fileID: 0}
---- !u!1 &5996561131573060798 stripped
+--- !u!1 &7873833208357479393
 GameObject:
-  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: ff4ed0632e41c58408a86b5e980d076b, type: 3}
-  m_PrefabInstance: {fileID: 6915692027671648751}
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6996035538444593643}
+  - component: {fileID: 4987770827694294034}
+  m_Layer: 0
+  m_Name: Battle_Prefab_FlowerHorn
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6996035538444593643
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7873833208357479393}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2542714230745849780}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &4987770827694294034
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5996561131573060798}
+  m_GameObject: {fileID: 7873833208357479393}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b852946e419801a49a9a7b28ea87592a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::S.Battle.BattleHeldWeapon
-  muzzle: {fileID: 7082436342140241786}
-  fire: {fileID: 7400000, guid: d81783958172a044cabbab3b5a1cff5d, type: 2}
-  reload: {fileID: 7400000, guid: 2b4438c7e601d4e41967a5cc387e2f68, type: 2}
-  chargeLoop: {fileID: 7400000, guid: 66925a8af0e199f4a8e8ff9b12994d78, type: 2}
+  frame: 13
+  grip:
+    right:
+      position: {x: 0, y: 0.03107211, z: -0.012379736}
+      angles: {x: -7.94, y: 0, z: 0}
+    firstPerson:
+      position: {x: 0, y: 0, z: 0}
+      angles: {x: 0, y: 0, z: 0}
+    thirdPerson:
+      position: {x: 0, y: 0, z: 0}
+      angles: {x: 0, y: 0, z: 0}
+    customPivot: 0
+    pivot: {x: 0, y: 0, z: 0}
+    support: 0
+    left:
+      position: {x: 0, y: 0, z: 0}
+      angles: {x: 0, y: 0, z: 0}
+    shoulderTravel: 0
+  muzzle: {fileID: 6346776514166706309}
+  motionData: {fileID: 4900000, guid: 95cee977c41c57a2912305198857ff65, type: 3}
+  fire: {fileID: 0}
+  reload: {fileID: 0}
+  chargeLoop: {fileID: 0}
   round: {fileID: 11400000, guid: b5fea1b359acaca4f90b7f9798e77a0c, type: 2}
   rotatingPorts: []

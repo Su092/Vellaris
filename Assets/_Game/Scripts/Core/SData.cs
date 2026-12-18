@@ -24,7 +24,11 @@ namespace S.Core
         DewCore, GrenadeCore, FocusCore, HornCore, SeedCore,
         Scatter = 16, Charge, Echo, TwinCast, Alternation, Homing, Guidance, Pierce, Lightning, ReturnShot,
         Orbit, Blast, Burn, Freeze, Gravity, Plague, Overload, Throttle, Area, Concentration, Duration,
-        Burst, ImpactRelay, KillRelay, FireRate, Economy, Lifetime, Magnet, ChargeLaser, Palu
+        Burst, ImpactRelay, KillRelay, FireRate, Economy, Lifetime, Magnet, ChargeLaser, Palu,
+
+        // Save files use Part for weapon keys. These IDs are frames only, never inventory items.
+        JellyfishFrame = 48, CrescentStaffFrame = 49, LilyBellStaffFrame = 50, LeafFluteFrame = 51,
+        VineHornFrame = 52, TwinStarLeafFrame = 53, ButterflyConchFrame = 54
     }
 
     public enum PartRarity { Common, Fine, Rare, Epic, Ammo }
@@ -35,6 +39,8 @@ namespace S.Core
         public static int Count => Available.Count;
         public static string Name(Part id) => GameDataCatalog.Current.GetPartName(id);
         public static PartRarity Rarity(Part part) => GameDataCatalog.Current.GetPart(part).Rarity;
+        public static bool IsFrameOnly(Part id) => (int)id >= (int)Part.JellyfishFrame &&
+            (int)id <= (int)Part.ButterflyConchFrame;
         public static bool IsRoundCore(Part id) =>
             GameDataCatalog.Current.HasPart(id) && GameDataCatalog.Current.GetPart(id).IsNativeCore;
         public static bool IsBullet(Part id) =>

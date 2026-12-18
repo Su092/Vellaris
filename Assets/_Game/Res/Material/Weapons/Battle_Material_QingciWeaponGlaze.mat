@@ -30,7 +30,12 @@ Material:
     m_Ints: []
     m_Floats:
     - _FirstPersonHands: 0
+    - _HandProjectionY: 0
     - _PorcelainGrey: 0
-    m_Colors: []
+    - _TavernFill: 0.32
+    - _WaterCrownGlaze: 0
+    m_Colors:
+    - _Color: {r: 0.57, g: 0.57, b: 0.6, a: 1}
+    - _ImpactTint: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
