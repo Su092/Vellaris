@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using S.Battle;
 using S.Core;
 using S.Core.Balance;
@@ -15,6 +16,7 @@ namespace S.AppServices.SpecialAmmoServices
         readonly MonoBehaviour coroutineHost;
         GunRuntime channel;
         int channelVersion;
+        readonly List<IEnumerator> muzzleLasers = new List<IEnumerator>();
 
         bool Finished => game.Safe || game.Screen == ScreenState.Defeat || game.Screen == ScreenState.Victory;
 
@@ -34,7 +36,16 @@ namespace S.AppServices.SpecialAmmoServices
         public void BeginLaser(Shot shot, Vector3 origin, Vector3 direction, bool muzzle, GunRuntime payer, bool aimLive)
         {
             if (payer != null) channel = payer;
-            coroutineHost.StartCoroutine(RunLaser(shot, origin, direction, muzzle, payer, aimLive, channelVersion));
+            var laser = RunLaser(shot, origin, direction, muzzle, payer, aimLive, channelVersion);
+            // Unity resumes normal coroutines before LateUpdate, when the hands still have last frame's pose.
+            if (!muzzle) coroutineHost.StartCoroutine(laser);
+            else if (laser.MoveNext()) muzzleLasers.Add(laser);
+        }
+
+        internal void TickMuzzleLasers()
+        {
+            for (int i = muzzleLasers.Count - 1; i >= 0; --i)
+                if (!muzzleLasers[i].MoveNext()) muzzleLasers.RemoveAt(i);
         }
 
         IEnumerator RunLaser(Shot shot, Vector3 start, Vector3 initial, bool muzzle, GunRuntime payer, bool aimLive, int version)
@@ -92,7 +103,7 @@ namespace S.AppServices.SpecialAmmoServices
                 if (!ignited)
                 {
                     ignited = true;
-                    LaserFlash(origin, lastAxis, shot.Radius * 2.9f);
+                    LaserFlash(origin, lastAxis, shot.Radius * 2.9f, muzzle);
                 }
 
                 for (int i = 0; i < count; i++)
@@ -143,7 +154,7 @@ namespace S.AppServices.SpecialAmmoServices
 
             if (ignited && game.Playing)
             {
-                LaserFlash(lastOrigin, lastAxis, shot.Radius * 1.85f);
+                LaserFlash(lastOrigin, lastAxis, shot.Radius * 1.85f, muzzle);
                 coroutineHost.StartCoroutine(CloseLines(lines));
             }
             else
@@ -158,11 +169,12 @@ namespace S.AppServices.SpecialAmmoServices
             }
         }
 
-        void LaserFlash(Vector3 origin, Vector3 direction, float size)
+        void LaserFlash(Vector3 origin, Vector3 direction, float size, bool muzzle)
         {
             if (direction.sqrMagnitude < .0001f) return;
             var rotation = Quaternion.LookRotation(direction) * Quaternion.Euler(90f, 0f, 0f);
-            game.AmmoArt.Play("LaserMuzzleCharge", origin + direction * .06f, rotation, size, .12f, .8f, 1.22f);
+            var point = muzzle ? game.MuzzleEffectPoint(origin, direction, .06f) : origin + direction * .06f;
+            game.AmmoArt.Play("LaserMuzzleCharge", point, rotation, size, .12f, .8f, 1.22f);
         }
 
         IEnumerator CloseLines(LineRenderer[] lines)

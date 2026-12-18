@@ -292,10 +292,14 @@ public static class QingciMotionCheck
         Quaternion lastSpin = Quaternion.identity;
         bool visibleBall = false;
         float maxGripError = 0, maxSwing = 0;
+        float maxMuzzle = 0, maxFirst = 0;
         var horn = chest.Find("Head/Horn.L/Horn.Bend.L");
         var rig = Read<object>(view, "elasticPose");
-        var original = Read<Mesh>(view, retarget == null ? "firstPersonHands" : "generatedHands");
-        var skin = model.GetComponentInChildren<SkinnedMeshRenderer>();
+        var original = Read<Mesh>(view, "firstPersonHands");
+        var skin = Read<SkinnedMeshRenderer>(view, "skin");
+        var hands = Read<SkinnedMeshRenderer>(view, "handsSkin");
+        bool HandsVisible() => hands.enabled && hands.sharedMesh == original && !hands.forceRenderingOff &&
+            (skin == hands || !skin.enabled);
         Check(game.Playing && model.parent == view.transform && skin.sharedMesh == Read<Mesh>(view, "fullBody")
             && game.eyes.transform.localPosition.z < -1f, "Expected third person at battle start");
         // Run the real controller and late pose deterministically without OS keyboard input.
@@ -390,18 +394,23 @@ public static class QingciMotionCheck
             Vector3 before = view.transform.position;
             Vector3 beforeScale = bounce.localScale;
             update();
+            var distanceToPort = Vector3.Distance(game.MuzzlePosition, Read<BattleHeldWeapon>(view, "weapon").Muzzle.position);
+            if (model.parent == view.transform) maxMuzzle = Mathf.Max(maxMuzzle, distanceToPort);
+            else maxFirst = Mathf.Max(maxFirst, distanceToPort);
             int stamp = Time.frameCount;
             do { yield return null; } while (stamp == Time.frameCount);
             if (!game.Playing) Check(bounce.localScale == beforeScale, "Pause changed body shape");
             Check(view.transform.position == before, "Pose moved the controller");
-            if (i == 643) Check(!ball.enabled && skin.sharedMesh == original, "First person should not draw a shell");
+            if (i == 643) Check(!ball.enabled && HandsVisible(), "First person should not draw a shell");
             if (i == 657) Check(ball.enabled && skin.forceRenderingOff, "Paused roll lost during switch");
-            if (i == 642 + rollFrames + 5) Check(!ball.enabled && !skin.forceRenderingOff && skin.sharedMesh == original, "Roll leaked to hands");
+            if (i == 642 + rollFrames + 5) Check(!ball.enabled && !skin.forceRenderingOff && HandsVisible(), "Roll leaked to hands");
             if (i >= 35 && i < 614)
             {
+                Check(skin.enabled && (skin == hands || !hands.enabled) && skin.sharedMesh == Read<Mesh>(view, "fullBody"),
+                    "Third person model missing or duplicate hands");
                 Check(model.parent == view.transform && Read<bool>(rig,"applied"), "Third person pose inactive at " + i);
                 Check(float.IsFinite(foot.position.y), "Invalid foot");
-                Vector3 palmAnchor = prop.position + prop.up * weaponDrop;
+                Vector3 palmAnchor = prop.position + prop.up * weaponDrop - prop.rotation * view.Character.points.gripOffset;
                 Vector3 offset = Quaternion.Inverse(hand.rotation) *
                     (palmAnchor - hand.position - prop.rotation * (inset * model.localScale.x));
                 if (i < 420 || i > 494)
@@ -515,10 +524,12 @@ public static class QingciMotionCheck
                 if (i >= 559 && i < 579) minHit = Mathf.Min(minHit,ratio);
             }
         }
+        Debug.Log($"GRIP {view.Character.id} thirdMax={maxMuzzle:F6}, firstMax={maxFirst:F6}");
+        Check(maxMuzzle < .0001f && maxFirst < .0001f, "Shot origin drifted from the animated weapon port");
         Debug.Log($"BODY MOTION {view.Character.id} run={runLow:F3}..{runHigh:F3} rebound={rebound:F3}");
         Debug.Log($"QINGCI FEET samples={samples} lowFootTravel={totalSlip / Mathf.Max(1, samples):F4} maxJointGap={maxFloorGap:F4}");
         Debug.Log($"QINGCI RESULTS lean={maxLean:F1} horn={maxHorn:F1} jointTranslation={maxHand:F6} palmError={maxGripError:F6} freeArm={maxSwing:F1} jump={maxScale:F3} landing={minScale:F3} hit={minHit:F3} strides={string.Join(",", ranges)}");
-        Check(skin.sharedMesh == original && model.parent == game.eyes.transform && !Read<bool>(rig,"applied"), "Hands not restored");
+        Check(HandsVisible() && model.parent == game.eyes.transform && !Read<bool>(rig,"applied"), "Hands not restored");
         Debug.Log($"QINGCI ROLL gap={highestGap:F6} spin={spinDegrees:F1} peakSpeed={maxSpeed:F3}");
         float expectedSpin = measuredSpinDistance * Mathf.Rad2Deg * spinFactor / radius;
         Debug.Log($"QINGCI DISTANCE measured={distance:F3} expected={PlayerDef.SprintTime * PlayerDef.SprintSpeed:F3} radius={radius:F3}");
@@ -530,7 +541,11 @@ public static class QingciMotionCheck
         Check(maxGripError < .0001f && maxSwing > 8f, "Palm drift or missing arm motion");
         var fp = hand.TransformPoint(authoredAnchor) + game.eyes.transform.TransformVector(Read<Vector3>(view, "firstPersonWeaponOffset"));
         // The first-person framing offset is applied to the model after the mount is sampled.
-        fp -= game.eyes.transform.TransformVector(view.Character.handViewOffset);
+        fp += game.eyes.transform.TransformVector(view.Roster.Qingci.points.gripOffset - view.Roster.Qingci.handViewOffset);
+        var sight = view.Character.points.sightPoint;
+        if (sight.y > 0f)
+            Check(Mathf.Abs(view.transform.InverseTransformPoint(game.eyes.transform.position).y -
+                Read<Vector3>(view, "feetLocal").y - sight.y) < .0001f, "First person sight height");
         if (retarget != null) Check(bounce.localScale == Vector3.one, "Body squash leaked to hands");
         Check(Vector3.Distance(prop.position, fp) < .0001f, "First person offset changed");
         Check(maxHand < .0001f && maxLean > 3f && maxHorn > 1f, "Pose bounds");

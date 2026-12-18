@@ -7,13 +7,30 @@ namespace S.Player
     public sealed class PlayerRoster : ScriptableObject
     {
         [Serializable]
+        public struct Points
+        {
+            [Tooltip("第三人称使用各自的右手挂点偏移，第一人称统一使用青瓷的值。单位为米。")]
+            public Vector3 gripOffset;
+            [Tooltip("相对脚底的视线点，单位为米。第一人称取 Y 高度，零值沿用场景。")]
+            public Vector3 sightPoint;
+
+            internal Vector3 FirstPersonEye(Vector3 sceneEye, float feetY)
+            {
+                if (sightPoint.y > 0f) sceneEye.y = feetY + sightPoint.y;
+                return sceneEye;
+            }
+        }
+
+        [Serializable]
         public sealed class Character
         {
             public string id;
             public string displayName;
             public GameObject model;
             public string greeting;
+            [Tooltip("第一人称统一使用青瓷的手部显示补偿，不移动武器或发射点。")]
             public Vector3 handViewOffset;
+            public Points points;
         }
 
         const string Preference = "S.Player.Character";
@@ -23,6 +40,8 @@ namespace S.Player
         internal static PlayerRoster Load() => Resources.Load<PlayerRoster>("PlayerRoster");
         internal Character[] Characters => characters;
         internal Character Default => characters[0];
+        internal Character Qingci => Array.Find(characters, c => c != null && c.id == "Qingci" && c.model)
+            ?? throw new InvalidOperationException("PlayerRoster 缺少青瓷模型。");
 
         internal Character Selected
         {

@@ -131,6 +131,9 @@ namespace S.Battle
         internal ModifierEffects ModifierArt { get; private set; }
         internal SpecialAmmoPresentation AmmoArt { get; private set; }
         internal Vector3 MuzzlePosition => playerView.MuzzlePosition;
+        // First-person effects sit just beyond the hand model. World-space effects use the port itself.
+        internal Vector3 MuzzleEffectPoint(Vector3 origin, Vector3 direction, float firstPersonLead) =>
+            playerView.ShowingBody ? origin : origin + direction * firstPersonLead;
         internal Vector3 PlayerAimPosition => playerView.EyePosition;
         internal EliteContours Contours { get; private set; }
         internal BattleCrowd Crowd { get; private set; }

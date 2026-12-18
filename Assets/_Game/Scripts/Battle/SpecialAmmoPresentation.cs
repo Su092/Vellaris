@@ -130,7 +130,7 @@ namespace S.Battle
         {
             bool ready = progress >= .99999f;
             if (ready && !chargeReady)
-                game.ModifierArt.Ring(origin + direction * .09f, direction, .24f, .26f);
+                game.ModifierArt.Ring(game.MuzzleEffectPoint(origin, direction, .09f), direction, .24f, .26f);
             chargeReady = ready;
         }
 
@@ -147,7 +147,7 @@ namespace S.Battle
             if (!muzzleCharge) muzzleCharge = Model("LaserMuzzleCharge", "蓄力枪口", origin, rotation, scale);
             if (!muzzleCharge) return;
             muzzleCharge.SetActive(true);
-            muzzleCharge.transform.SetPositionAndRotation(origin + direction * .06f, rotation * Quaternion.Euler(0f, Time.time * 85f, 0f));
+            muzzleCharge.transform.SetPositionAndRotation(game.MuzzleEffectPoint(origin, direction, .06f), rotation * Quaternion.Euler(0f, Time.time * 85f, 0f));
             muzzleCharge.transform.localScale = Vector3.one * scale;
         }
 

@@ -138,8 +138,8 @@ MonoBehaviour:
   frame: 52
   grip:
     right:
-      position: {x: 0, y: 0.016612777, z: -0.0015361862}
-      angles: {x: 0, y: 0, z: 0}
+      position: {x: 0.05314232, y: 0.0036658982, z: 0.01696491}
+      angles: {x: -0, y: 3.5669506, z: 0}
     firstPerson:
       position: {x: 0, y: 0, z: 0}
       angles: {x: 0, y: 0, z: 0}

@@ -5,6 +5,8 @@ using UnityEngine;
 namespace S.Battle
 {
     // Thin MonoBehaviour coordinator delegating to modular laser, magnetic field, summon and frame-scheduled tasks.
+    // Advance existing bursts after BattlePlayerView (-150), before new shots in BattleSession (-100).
+    [DefaultExecutionOrder(-125)]
     internal sealed class SpecialAmmo : MonoBehaviour
     {
         BattleSession owner;
@@ -39,10 +41,15 @@ namespace S.Battle
         {
             if (!owner) return;
             owner.ObjectFactory?.TickBeamPulses(owner.EffectDeltaTime);
-            owner.Scheduler?.Tick(Time.deltaTime, owner.Playing,
-                owner.Screen == ScreenState.Victory || owner.Screen == ScreenState.Defeat);
         }
 
-        void LateUpdate() => magnetService?.TickLateUpdate();
+        void LateUpdate()
+        {
+            if (!owner) return;
+            owner.Scheduler?.Tick(Time.deltaTime, owner.Playing,
+                owner.Screen == ScreenState.Victory || owner.Screen == ScreenState.Defeat);
+            laserService.TickMuzzleLasers();
+            magnetService.TickLateUpdate();
+        }
     }
 }

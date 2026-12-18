@@ -138,13 +138,13 @@ MonoBehaviour:
   frame: 51
   grip:
     right:
-      position: {x: 0, y: 0.036420394, z: -0.021200813}
-      angles: {x: 0, y: 0, z: 0}
+      position: {x: 0.056520026, y: -0.011591671, z: 0.02827188}
+      angles: {x: -0, y: 0.39372244, z: 0}
     firstPerson:
       position: {x: 0, y: 0, z: 0}
       angles: {x: 0, y: 0, z: 0}
     thirdPerson:
-      position: {x: 0, y: 0, z: -0.004649043}
+      position: {x: 0, y: 0, z: 0}
       angles: {x: 0, y: 0, z: 0}
     customPivot: 0
     pivot: {x: 0, y: 0, z: 0}

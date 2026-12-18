@@ -3,7 +3,7 @@ using UnityEngine;
 namespace S.Player
 {
     // The Generic clips contain absolute joint positions and Qingci-only corrective
-    // blend shapes. Evaluate them on a meshless copy of the original skeleton.
+    // blend shapes. Only the player needs the reference skin for first person.
     // The visible FBX keeps its own bone lengths, joint offsets and bind axes.
     internal sealed class QingciRetarget
     {
@@ -17,12 +17,19 @@ namespace S.Player
 
         internal Vector3 Palm => right.Palm;
 
-        internal QingciRetarget(Transform body, GameObject qingci)
+        internal QingciRetarget(Transform body, GameObject qingci, bool includeSkin = false)
         {
-            Source = new GameObject("Qingci motion").transform;
-            Source.SetParent(body, false);
-            var rig = Object.Instantiate(qingci.transform.Find("Rig"), Source, false);
-            rig.name = "Rig";
+            Source = includeSkin ? Object.Instantiate(qingci, body, false).transform
+                                 : new GameObject("Qingci motion").transform;
+            if (!includeSkin)
+            {
+                Source.SetParent(body, false);
+                Object.Instantiate(qingci.transform.Find("Rig"), Source, false).name = "Rig";
+            }
+            Source.name = "Qingci motion";
+            Source.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            Source.localScale = Vector3.one;
+            var rig = Source.Find("Rig");
             sourceBounce = rig.Find("Root/Bounce");
             sourceHips = sourceBounce.Find("Hips");
             sourceChest = sourceHips.Find("Chest");
