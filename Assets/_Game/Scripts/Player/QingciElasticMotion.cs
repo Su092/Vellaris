@@ -41,6 +41,7 @@ namespace S.Player
         readonly Pose[] sampled;
         readonly MeshCollider terrain;
         readonly ElasticMotionSettings settings;
+        readonly bool armed;
         Foot left, right;
         readonly Horn leftHorn, rightHorn;
         Vector3 stepDirection;
@@ -48,7 +49,7 @@ namespace S.Player
         Vector3 sampledScale, previousVelocity, lean, leanRate, trail, trailRate;
         float stretch, stretchRate, yaw, twist, twistRate, air, offGround, fallSpeed, turnPhase;
         bool active, applied, airborne;
-        public bool PosingArms => applied && settings.armPose;
+        public bool PosingArms => applied && armed && settings.armPose;
         // Retargeted soles need the same smoothed ground samples in model units.
         internal Vector2 FloorOffsets => applied && settings.directionalSteps
             ? new Vector2(left.floor, right.floor) / model.lossyScale.y : Vector2.zero;
@@ -73,12 +74,13 @@ namespace S.Player
             }
         }
 
-        public QingciElasticMotion(Transform model, Transform hand, MeshCollider terrain, ElasticMotionSettings settings)
+        public QingciElasticMotion(Transform model, Transform hand, MeshCollider terrain, ElasticMotionSettings settings, bool armed = true)
         {
             this.model = model;
             this.hand = hand;
             this.terrain = terrain;
             this.settings = settings;
+            this.armed = armed;
             arm = hand.parent;
             bounce = model.Find("Rig/Root/Bounce");
             var hips = bounce.Find("Hips");
@@ -201,7 +203,7 @@ namespace S.Player
             stepDirection = Vector3.Lerp(stepDirection, direction, blend);
             turnWeight = Mathf.Lerp(turnWeight, pivot, blend);
             moving = Mathf.Lerp(moving, Mathf.Min(speed, 1.45f), blend);
-            if (settings.armPose) PoseArms(viewRotation, gripRotation, l.z, readyWeight);
+            if (PosingArms) PoseArms(viewRotation, gripRotation, l.z, readyWeight);
             if (!settings.directionalSteps) return;
             Step(ref left, l, -1f, gait, grounded, blend);
             Step(ref right, r, 1f, gait, grounded, blend);

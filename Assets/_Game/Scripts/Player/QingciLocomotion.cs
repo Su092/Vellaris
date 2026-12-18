@@ -1,0 +1,102 @@
+using S.Core;
+using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
+
+namespace S.Player
+{
+    // One independent gait and set of springs per actor, including the tavern guests.
+    internal sealed class QingciLocomotion
+    {
+        readonly PlayableGraph graph;
+        readonly AnimationMixerPlayable mixer;
+        readonly AnimationClipPlayable runMotion;
+        readonly TavernPose unarmed;
+        readonly float runDuration;
+        internal QingciRetarget Retarget { get; }
+        internal QingciElasticMotion Elastic { get; }
+        internal Transform Source { get; }
+        internal Transform RightHand { get; }
+        internal float RunWeight { get; private set; }
+
+        internal QingciLocomotion(Transform body, GameObject reference, AnimationClip idle, AnimationClip run,
+            MeshCollider terrain, ElasticMotionSettings settings, bool armed, bool includeSkin, float offset = 0f)
+        {
+            if (!armed) unarmed = new TavernPose(body);
+            Source = body;
+            if (reference)
+            {
+                Retarget = new QingciRetarget(body, reference, includeSkin);
+                Source = Retarget.Source;
+            }
+            RightHand = Source.Find("Rig/Root/Bounce/Hips/Chest/Arm.R/Hand.R");
+            Elastic = new QingciElasticMotion(Source, RightHand, terrain, settings, armed);
+            if (!Source.TryGetComponent<Animator>(out var animator)) animator = Source.gameObject.AddComponent<Animator>();
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            graph = PlayableGraph.Create(body.name + " locomotion");
+            graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+            mixer = AnimationMixerPlayable.Create(graph, 2);
+            var idleMotion = AnimationClipPlayable.Create(graph, idle);
+            idleMotion.SetTime(Mathf.Repeat(offset, idle.length));
+            runDuration = run.length;
+            runMotion = AnimationClipPlayable.Create(graph, run);
+            graph.Connect(idleMotion, 0, mixer, 0);
+            graph.Connect(runMotion, 0, mixer, 1);
+            mixer.SetInputWeight(0, 1f);
+            var output = AnimationPlayableOutput.Create(graph, "Body", animator);
+            output.SetSourcePlayable(mixer);
+            graph.Play();
+            graph.Evaluate(0f);
+        }
+
+        internal void StepGuest(float dt, Vector3 velocity, float greetingTime)
+        {
+            // Preserve the guests' short walking cycle at their slower world speed.
+            const float metresPerCycle = .68f;
+            var gait = velocity * (PlayerDef.WalkSpeed * runDuration / metresPerCycle);
+            Advance(dt, gait);
+            Apply(dt, Source.InverseTransformDirection(gait), true, true, Source.rotation, greetingTime: greetingTime);
+        }
+
+        internal void Advance(float dt, Vector3 velocity)
+        {
+            Elastic.Restore();
+            float speed = new Vector2(velocity.x, velocity.z).magnitude;
+            RunWeight = Mathf.MoveTowards(RunWeight, Mathf.InverseLerp(.08f, 1.8f, speed), dt * 7f);
+            runMotion.SetSpeed(Mathf.Min(speed, PlayerDef.SprintSpeed) / PlayerDef.WalkSpeed);
+            Sample(dt);
+        }
+
+        void Sample(float dt)
+        {
+            mixer.SetInputWeight(0, 1f - RunWeight);
+            mixer.SetInputWeight(1, RunWeight);
+            graph.Evaluate(dt);
+        }
+
+#if UNITY_EDITOR
+        internal void Seek(bool jogging, float idleTime, float runTime)
+        {
+            Elastic.Restore();
+            RunWeight = jogging ? 1f : 0f;
+            mixer.GetInput(0).SetTime(idleTime);
+            runMotion.SetTime(runTime);
+            Sample(0f);
+        }
+#endif
+
+        internal void Apply(float dt, Vector3 localVelocity, bool grounded, bool visible, Quaternion look,
+            bool hit = false, float readyWeight = 0f, float greetingTime = 0f)
+        {
+            Elastic.Apply(dt, localVelocity, grounded, hit, visible, look, readyWeight);
+            Retarget?.Apply(dt, !visible, Elastic.FloorOffsets);
+            if (visible) unarmed?.Step(dt, RunWeight, grounded, greetingTime);
+        }
+
+        internal void Dispose()
+        {
+            if (graph.IsValid()) graph.Destroy();
+        }
+    }
+}

@@ -17,10 +17,9 @@ namespace S.UI
             readonly System.Random random;
             readonly float offset;
             Transform model;
-            QingciRetarget retarget;
-            TavernPose pose;
+            QingciLocomotion locomotion;
             Vector3 destination;
-            float wait, speed, pace, phase, greetingTime;
+            float wait, speed, pace, greetingTime;
 
             internal string Hint { get; private set; }
 
@@ -43,6 +42,7 @@ namespace S.UI
 
             internal void Place(PlayerRoster.Character occupant)
             {
+                locomotion?.Dispose();
                 if (model)
                 {
                     model.gameObject.SetActive(false);
@@ -54,10 +54,8 @@ namespace S.UI
                 model = Object.Instantiate(occupant.model, slot, false).transform;
                 model.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 model.localScale = Vector3.one * BattlePlayerView.ModelScale;
-                var reference = player.Roster.Default.model;
-                retarget = occupant.model == reference ? null : new QingciRetarget(model, reference);
-                pose = new TavernPose(model);
-                Animate(0f);
+                locomotion = player.CreateGuestMotion(model, character, Time.time + offset);
+                locomotion.StepGuest(0f, Vector3.zero, 0f);
             }
 
             float Range(float min, float max) => Mathf.Lerp(min, max, (float)random.NextDouble());
@@ -122,7 +120,6 @@ namespace S.UI
                     return;
                 }
                 slot.position += direction * step;
-                phase = Mathf.Repeat(phase + step * 2f * Mathf.PI / .68f, 2f * Mathf.PI);
             }
 
             internal float Tick(bool speaking)
@@ -131,6 +128,7 @@ namespace S.UI
                 float dt = Time.deltaTime;
                 if (dt > 0f)
                 {
+                    var previous = slot.position;
                     if (speaking)
                     {
                         var facing = toPlayer.sqrMagnitude > .0001f ? Quaternion.LookRotation(toPlayer) : slot.rotation;
@@ -138,25 +136,18 @@ namespace S.UI
                         if (Quaternion.Angle(slot.rotation, facing) < 25f) greetingTime += dt;
                     }
                     else Wander(dt, toPlayer);
-                    Animate(dt);
+                    locomotion.StepGuest(dt, (slot.position - previous) / dt, greetingTime);
                 }
                 return toPlayer.magnitude;
             }
 
-            void Animate(float dt)
-            {
-                float time = Time.time + offset;
-                var idle = player.Idle;
-                var motion = retarget?.Source ?? model;
-                idle.SampleAnimation(motion.gameObject, Mathf.Repeat(time, idle.length));
-                retarget?.Apply(dt);
-                pose.GuestStep(time, phase, speed, greetingTime);
-            }
+            internal void Dispose() => locomotion.Dispose();
         }
 
         readonly LandscapeWalkTest walker;
         readonly BattlePlayerView player;
         readonly Camera camera;
+        readonly Transform root;
         readonly Guest[] guests;
         // Five roster slots, including the controllable character. Only floor materials read these.
         static readonly int FootContacts = Shader.PropertyToID("_TavernFeet");
@@ -178,7 +169,7 @@ namespace S.UI
             this.walker = walker;
             player = walker.GetComponent<BattlePlayerView>();
             camera = walker.GetComponentInChildren<Camera>();
-            var root = new GameObject("Room characters").transform;
+            root = new GameObject("Room characters").transform;
             var roster = player.Roster;
             guests = new Guest[Mathf.Min(positions.Length, roster.Characters.Length - 1)];
             // Each alternate has a home slot. Qingci fills the selected one's slot on return.
@@ -288,6 +279,12 @@ namespace S.UI
             player.SwitchRoomCharacter(speaker.character);
             speaker.Place(previous);
             Close();
+        }
+
+        internal void Dispose()
+        {
+            foreach (var guest in guests) guest.Dispose();
+            if (root) Object.Destroy(root.gameObject);
         }
 
         internal void Close()

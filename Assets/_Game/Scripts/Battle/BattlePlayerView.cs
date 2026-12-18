@@ -2,8 +2,6 @@ using S.Core;
 using S.Player;
 using S.Infrastructure.Flow;
 using UnityEngine;
-using UnityEngine.Animations;
-using UnityEngine.Playables;
 using UnityEngine.Rendering;
 
 namespace S.Battle
@@ -30,13 +28,15 @@ namespace S.Battle
         [SerializeField, Min(.05f)] float switchDuration = .36f;
 
         [SerializeField] ElasticMotionSettings elasticMotion = new ElasticMotionSettings();
-        QingciElasticMotion elasticPose;
+        QingciLocomotion locomotion;
         SupportHand bodySupport, handSupport;
         SupportHand Support => ShowingBody ? bodySupport : handSupport;
-        TavernPose tavernPose;
-        QingciRetarget retarget;
         QingciRoll roll;
-        float readyWeight;
+        CarrySway bodySway, handSway;
+        CarrySway Sway => ShowingBody ? bodySway : handSway;
+        Transform leftFoot, rightFoot;
+        Quaternion armRotation = Quaternion.identity;
+        float readyWeight, swayTime, swing, restWeight, shotRecovery;
         bool hitPending;
         internal void NotifyDamage() => hitPending = true;
 
@@ -59,7 +59,7 @@ namespace S.Battle
         static readonly int HandsProperty = Shader.PropertyToID("_FirstPersonHands");
         static readonly int HandProjectionY = Shader.PropertyToID("_HandProjectionY");
         MaterialPropertyBlock shading;
-        Transform bodyRoot, rightHand, weaponMount;
+        Transform bodyRoot, weaponMount;
         BattleHeldWeapon weapon;
         Mesh fullBody;
         Vector3 feetLocal;
@@ -70,11 +70,8 @@ namespace S.Battle
         LandscapeWalkTest movement;
         Vector2 cameraAngles;
         SkinnedMeshRenderer skin;
-        PlayableGraph graph;
-        AnimationMixerPlayable mixer;
-        AnimationClipPlayable runMotion;
         Vector3 eyeLocal;
-        float transition, boomDistance, runWeight;
+        float transition, boomDistance;
         bool thirdPerson;
 
         // Keep the authored shoulder pivot and combat target independent of camera mode.
@@ -86,6 +83,7 @@ namespace S.Battle
         // The session can sample a new weapon clip after the player's LateUpdate.
         internal void PlayShot(bool sustained)
         {
+            shotRecovery = .2f;
             weapon.Fire(sustained, battle.Gun.Mode == AttackMode.FullAuto || battle.Gun.Mode == AttackMode.Burst3);
             FollowSupport();
         }
@@ -143,7 +141,6 @@ namespace S.Battle
             ReleaseBody();
             bodyRoot.gameObject.SetActive(false);
             Destroy(bodyRoot.gameObject);
-            runWeight = 0f;
             BuildBody(next);
             skin.enabled = ShowingBody && movement.isActiveAndEnabled;
             Roster.Select(next);
@@ -154,6 +151,11 @@ namespace S.Battle
             BuildRig(character, battle, movement.Terrain);
             if (battle)
             {
+                handSway = new CarrySway(locomotion.Source);
+                bodySway = locomotion.Retarget == null ? handSway : new CarrySway(bodyRoot);
+                var hips = locomotion.Source.Find("Rig/Root/Bounce/Hips");
+                leftFoot = hips.Find("Leg.L/Foot.L");
+                rightFoot = hips.Find("Leg.R/Foot.R");
                 roll = new QingciRoll(controller, bodyRoot, skin, feetLocal, movement.Terrain);
                 roll.BindAccessories(weapon.gameObject);
                 UpdateWeaponMount();
@@ -174,21 +176,17 @@ namespace S.Battle
             body.transform.localScale = Vector3.one * ModelScale;
             skin = body.GetComponentInChildren<SkinnedMeshRenderer>();
             fullBody = skin.sharedMesh;
-            retarget = character.model == model ? null : new QingciRetarget(bodyRoot, model, includeSkin: true);
-            if (!armed) tavernPose = new TavernPose(bodyRoot);
-            var motion = retarget?.Source ?? bodyRoot;
+            locomotion = CreateLocomotion(bodyRoot, character, armed, terrain);
             // The same animated skeleton drives Qingci's hands and the third-person retarget.
-            handsSkin = motion.GetComponentInChildren<SkinnedMeshRenderer>();
+            handsSkin = locomotion.Source.GetComponentInChildren<SkinnedMeshRenderer>();
             if (handsSkin != skin) handsSkin.sharedMesh = firstPersonHands;
             shading = new MaterialPropertyBlock();
             if (handsFieldOfView > 0f)
                 shading.SetFloat(HandProjectionY, 1f / Mathf.Tan(.5f * Mathf.Deg2Rad * handsFieldOfView));
-            // Both room and battle locomotion use the reference rig before retargeting.
-            rightHand = motion.Find("Rig/Root/Bounce/Hips/Chest/Arm.R/Hand.R");
             if (armed)
             {
-                handSupport = new SupportHand(motion, false);
-                bodySupport = retarget == null ? handSupport : new SupportHand(bodyRoot, true);
+                handSupport = new SupportHand(locomotion.Source, false);
+                bodySupport = locomotion.Retarget == null ? handSupport : new SupportHand(bodyRoot, true);
             }
             if (battle)
             {
@@ -198,24 +196,16 @@ namespace S.Battle
                 weapon = Instantiate(defaultWeapon, weaponMount, false);
             }
             SetBodyVisible(thirdPerson && boomDistance >= BodyRevealDistance);
-            if (!motion.TryGetComponent<Animator>(out var animator)) animator = motion.gameObject.AddComponent<Animator>();
-            animator.applyRootMotion = false;
-            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-            graph = PlayableGraph.Create(character.id + " locomotion");
-            graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
-            mixer = AnimationMixerPlayable.Create(graph, 2);
-            var idleMotion = AnimationClipPlayable.Create(graph, idle);
-            runMotion = AnimationClipPlayable.Create(graph, run);
-            graph.Connect(idleMotion, 0, mixer, 0);
-            graph.Connect(runMotion, 0, mixer, 1);
-            mixer.SetInputWeight(0, 1f);
-            var output = AnimationPlayableOutput.Create(graph, "Body", animator);
-            output.SetSourcePlayable(mixer);
-            graph.Play();
-            graph.Evaluate(0f);
-            retarget?.Apply(0f, !ShowingBody);
-            elasticPose = new QingciElasticMotion(motion, rightHand, terrain, elasticMotion);
+            locomotion.Retarget?.Apply(0f, !ShowingBody);
         }
+
+        QingciLocomotion CreateLocomotion(Transform body, PlayerRoster.Character character, bool armed,
+            MeshCollider terrain, bool includeSkin = true, float offset = 0f) =>
+            new QingciLocomotion(body, character.model == model ? null : model, idle, run,
+                terrain, elasticMotion, armed, includeSkin, offset);
+
+        internal QingciLocomotion CreateGuestMotion(Transform body, PlayerRoster.Character character, float offset) =>
+            CreateLocomotion(body, character, false, movement.Terrain, includeSkin: false, offset: offset);
 
         internal void EquipWeapon(BattleHeldWeapon prefab)
         {
@@ -251,21 +241,25 @@ namespace S.Battle
             if (dt <= 0f) return;
 
             var velocity = controller.velocity;
-            float speed = new Vector2(velocity.x, velocity.z).magnitude;
-            runWeight = Mathf.MoveTowards(runWeight, Mathf.InverseLerp(.08f, 1.8f, speed), dt * 7f);
             Support?.Restore();
+            Sway?.Restore();
             roll?.Restore();
-            elasticPose.Restore();
+            locomotion.Advance(dt, velocity);
             if (useShoulderCamera) UpdateCamera(dt);
-            else bodyRoot.localPosition = handsOffset - Vector3.up * (RunHandsDrop * runWeight);
-            mixer.SetInputWeight(0, 1f - runWeight);
-            mixer.SetInputWeight(1, runWeight);
-            // Advance the run cycle by distance travelled, including partial-speed movement.
-            runMotion.SetSpeed(Mathf.Clamp(speed, 0f, PlayerDef.SprintSpeed) / PlayerDef.WalkSpeed);
-            graph.Evaluate(dt);
+            else bodyRoot.localPosition = handsOffset - Vector3.up * (RunHandsDrop * locomotion.RunWeight);
             if (weapon)
             {
-                float ready = input.FireHeld && !battle.UIPointer && !battle.Clearing ? 1f : 0f;
+                shotRecovery = Mathf.Max(0f, shotRecovery - dt);
+                bool firing = (input.FireHeld || input.FirePressed) && !battle.UIPointer && !battle.Clearing;
+                float ready = firing || battle.Gun.ChargeActive || battle.Gun.Channeling ||
+                    battle.FocusActive || shotRecovery > 0f ? 1f : 0f;
+                bool resting = ready == 0f && battle.Gun.ReloadLeft <= 0f && movement.SprintRemaining <= 0f;
+                restWeight = Mathf.MoveTowards(restWeight, resting ? 1f : 0f, dt * (resting ? 4f : 18f));
+                swayTime = Mathf.Repeat(swayTime + dt, 200f * Mathf.PI);
+                // Read the authored phase before directional steps or a jump redirect the feet.
+                var feet = locomotion.Source.InverseTransformVector(leftFoot.position - rightFoot.position);
+                float phase = controller.isGrounded ? Mathf.Clamp(feet.z / .11f, -1f, 1f) : 0f;
+                swing = Mathf.Lerp(swing, phase * locomotion.RunWeight, 1f - Mathf.Exp(-24f * dt));
                 readyWeight = Mathf.MoveTowards(readyWeight, ready, dt * (ready > readyWeight ? 10f : 4f));
             }
             ApplyBodyPose(dt, velocity, controller.isGrounded);
@@ -275,9 +269,12 @@ namespace S.Battle
                 // Empty hands hang below the first-person camera in the tavern.
                 if (handsSkin != skin) handsSkin.enabled = false;
                 skin.enabled = ShowingBody;
-                if (skin.enabled) tavernPose.PlayerStep(dt, runWeight, controller.isGrounded);
                 return;
             }
+            var local = transform.InverseTransformDirection(velocity);
+            float side = Mathf.Clamp(local.x / PlayerDef.WalkSpeed, -1f, 1f);
+            armRotation = Sway.Apply(ShowingBody ? transform.rotation : viewCamera.transform.rotation,
+                swayTime, swing, side * swing, Mathf.SmoothStep(0f, 1f, restWeight), ShowingBody);
             float remaining = elasticMotion.rollEnabled ? movement.SprintRemaining : 0f;
             roll.Show(remaining, velocity, dt, ShowingBody,
                 elasticMotion.rollSoftness, elasticMotion.rollSpin);
@@ -290,28 +287,27 @@ namespace S.Battle
 
         void ApplyBodyPose(float dt, Vector3 velocity, bool grounded)
         {
-            elasticPose.Apply(dt, transform.InverseTransformDirection(velocity), grounded,
-                hitPending, ShowingBody, viewCamera.transform.rotation, readyWeight);
-            retarget?.Apply(dt, !ShowingBody, elasticPose.FloorOffsets);
+            locomotion.Apply(dt, transform.InverseTransformDirection(velocity), grounded,
+                ShowingBody, viewCamera.transform.rotation, hitPending, readyWeight);
         }
 
         void UpdateWeaponMount()
         {
-            var mount = ResolveMount(rightHand, bodyRoot, viewCamera.transform, ShowingBody,
-                elasticPose, retarget, rightHandGrip, firstPersonWeaponOffset, thirdPersonWeaponDrop, elasticMotion,
-                ActiveGrip);
+            var mount = ResolveMount(locomotion.RightHand, bodyRoot, viewCamera.transform, ShowingBody,
+                locomotion.Elastic, locomotion.Retarget, rightHandGrip, firstPersonWeaponOffset, thirdPersonWeaponDrop, elasticMotion,
+                ActiveGrip, armRotation);
             weaponMount.SetPositionAndRotation(mount.position, mount.rotation);
         }
 
         internal static Pose ResolveMount(Transform rightHand, Transform bodyRoot, Transform lens,
             bool fullBody, QingciElasticMotion elasticPose, QingciRetarget retarget, Vector3 rightHandGrip,
             Vector3 firstPersonWeaponOffset, float thirdPersonWeaponDrop, ElasticMotionSettings elasticMotion,
-            Vector3 gripOffset)
+            Vector3 gripOffset, Quaternion armRotation)
         {
             // The other rigs have a centred palm. Qingci's inset is specific
             // to the off-axis hand on its original skin.
             bool fullPose = fullBody && elasticPose.PosingArms;
-            Quaternion pose = fullPose ? elasticPose.CarryRotation : lens.rotation;
+            Quaternion pose = armRotation * (fullPose ? elasticPose.CarryRotation : lens.rotation);
             Vector3 grip;
             if (retarget != null && fullBody)
                 grip = retarget.Palm;
@@ -324,7 +320,8 @@ namespace S.Battle
                 grip += lens.TransformVector(firstPersonWeaponOffset);
             else
                 grip -= pose * Vector3.up * thirdPersonWeaponDrop;
-            return new Pose(grip + pose * gripOffset, pose);
+            // First-person framing stays in camera space while the wrist turns about the palm.
+            return new Pose(grip + (fullBody ? pose : lens.rotation) * gripOffset, pose);
         }
 
         void UpdateCamera(float dt)
@@ -363,7 +360,7 @@ namespace S.Battle
             if (!showBody)
             {
                 float lower = Mathf.SmoothStep(0f, .55f, boomDistance / BodyRevealDistance);
-                bodyRoot.localPosition = handsOffset - Vector3.up * (RunHandsDrop * runWeight + lower);
+                bodyRoot.localPosition = handsOffset - Vector3.up * (RunHandsDrop * locomotion.RunWeight + lower);
             }
         }
 
@@ -399,13 +396,10 @@ namespace S.Battle
 
         void ReleaseBody()
         {
-            if (graph.IsValid()) graph.Destroy();
+            locomotion?.Dispose();
+            roll?.Dispose();
         }
 
-        void OnDestroy()
-        {
-            roll?.Dispose();
-            ReleaseBody();
-        }
+        void OnDestroy() => ReleaseBody();
     }
 }

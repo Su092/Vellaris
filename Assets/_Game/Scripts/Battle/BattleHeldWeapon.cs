@@ -56,6 +56,7 @@ namespace S.Battle
 
         internal void SetView(bool showBody, MaterialPropertyBlock shading)
         {
+            if (fullBody != showBody) procedural?.ResetFlex();
             fullBody = showBody;
             AlignGrip();
             foreach (var surface in surfaces)
@@ -75,7 +76,6 @@ namespace S.Battle
             if (procedural != null)
             {
                 procedural.Fire(sustained, automatic);
-                AlignGrip();
                 return;
             }
             if (!fire) return;
@@ -118,7 +118,6 @@ namespace S.Battle
                     ? Mathf.Clamp01(1f - gun.ReloadLeft / gun.ReloadDuration) : -1;
                 procedural.Tick(dt, progress, gun.ChargeActive,
                     Mathf.Max(gun.LaserChargeProgress, gun.ModifierChargeProgress), gun.Channeling || focused);
-                AlignGrip();
                 return;
             }
             if (!fire || !reload) { AlignGrip(); return; }

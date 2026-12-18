@@ -264,7 +264,7 @@ MonoBehaviour:
     enabled: 1
     directionalSteps: 1
     armPose: 1
-    rollEnabled: 1
+    rollEnabled: 0
     leanDegrees: 7
     elasticity: 1
     hornFollow: 1
@@ -289,8 +289,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 830995671c6f4ace8ae02872a17c14a2, type: 3}
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::S.UI.StartRoomHud
-  aimSprite: {fileID: 21300000, guid: 63441512e503f954eada4d8b4ddd682c, type: 3}
-  aimMaterial: {fileID: 2100000, guid: c1eb692af9524614b9c2d76b526bfe1c, type: 2}
   pausePrefab: {fileID: 5178364812088933891, guid: e758bc46d3aa19f479e740760b57a8cd, type: 3}
 --- !u!65 &147361408
 BoxCollider:

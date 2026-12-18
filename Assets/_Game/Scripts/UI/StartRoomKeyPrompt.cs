@@ -125,6 +125,8 @@ namespace S.UI
             }
         }
 
+        void OnDestroy() => characters?.Dispose();
+
         void OnDisable()
         {
             characters?.Close();

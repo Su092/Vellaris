@@ -269,7 +269,8 @@ public static class QingciMotionCheck
         var model = Read<Transform>(view, "bodyRoot");
         var bounce = model.Find("Rig/Root/Bounce");
         var foot = bounce.Find("Hips/Leg.L/Foot.L");
-        var retarget = Read<QingciRetarget>(view, "retarget");
+        var locomotion = Read<QingciLocomotion>(view, "locomotion");
+        var retarget = locomotion.Retarget;
         var motion = retarget?.Source.Find("Rig/Root/Bounce") ?? bounce;
         var chest = motion.Find("Hips/Chest");
         var hand = chest.Find("Arm.R/Hand.R");
@@ -294,7 +295,7 @@ public static class QingciMotionCheck
         float maxGripError = 0, maxSwing = 0;
         float maxMuzzle = 0, maxFirst = 0;
         var horn = chest.Find("Head/Horn.L/Horn.Bend.L");
-        var rig = Read<object>(view, "elasticPose");
+        var rig = locomotion.Elastic;
         var original = Read<Mesh>(view, "firstPersonHands");
         var skin = Read<SkinnedMeshRenderer>(view, "skin");
         var hands = Read<SkinnedMeshRenderer>(view, "handsSkin");
@@ -394,6 +395,15 @@ public static class QingciMotionCheck
             Vector3 before = view.transform.position;
             Vector3 beforeScale = bounce.localScale;
             update();
+            if (i == 40 || i == 635)
+            {
+                var carry = Read<Quaternion>(view, "armRotation");
+                Check(Quaternion.Angle(Quaternion.identity, carry) > .1f, "Missing idle swing at " + i);
+                view.PlayShot(false);
+            }
+            if (i == 44 || i == 639)
+                Check(Quaternion.Angle(Quaternion.identity, Read<Quaternion>(view, "armRotation")) < .01f,
+                    "Idle swing during attack at " + i);
             var distanceToPort = Vector3.Distance(game.MuzzlePosition, Read<BattleHeldWeapon>(view, "weapon").Muzzle.position);
             if (model.parent == view.transform) maxMuzzle = Mathf.Max(maxMuzzle, distanceToPort);
             else maxFirst = Mathf.Max(maxFirst, distanceToPort);

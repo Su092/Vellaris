@@ -56,6 +56,8 @@ namespace S.Battle
             }
         }
 
+        readonly BattleHeldWeapon owner;
+        readonly WeaponFlex flex;
         readonly MeshFilter filter;
         readonly Mesh source, mesh;
         readonly Vector3[] rest, points, vertices;
@@ -72,6 +74,7 @@ namespace S.Battle
 
         internal QingciWeaponMotion(BattleHeldWeapon owner, TextAsset data)
         {
+            this.owner = owner;
             pivot = owner.Motion;
             muzzle = owner.Muzzle;
             authoredMuzzle = muzzle.localPosition;
@@ -130,6 +133,7 @@ namespace S.Battle
                 if (offset != triangles.Length) throw new InvalidDataException(data.name);
             }
             mesh.bounds = new Bounds(source.bounds.center, source.bounds.size + Vector3.one * .45f);
+            flex = new WeaponFlex(id, rest, authoredMuzzle);
             filter.sharedMesh = mesh;
             Apply(authoredMuzzle);
         }
@@ -140,6 +144,8 @@ namespace S.Battle
         float clock, lastShot = 10, chargeLevel, chargeAge, release, channelTime, tail, reloadT = -1;
         float angle, speed = 72, boost;
         bool charging, sustained;
+
+        internal void ResetFlex() => flex.Reset();
 
         internal void Fire(bool hold, bool automatic)
         {
@@ -255,16 +261,20 @@ namespace S.Battle
                 var spin = Quaternion.AngleAxis(angle, Vector3.forward);
                 foreach (int j in rotor) points[j] = hub + spin * (points[j] - hub);
             }
+            pivot.localRotation = Quaternion.Euler(-Mathf.Min(mix[0], pitchLimit), -mix[1], id == 12 ? mix[5] : 0);
+            owner.AlignGrip();
+            var port = origin + new Vector3(mix[2], mix[3], mix[4]);
+            flex.Apply(pivot, dt, points, ref port);
+            muzzle.localPosition = port;
             for (int i = 0; i < vertices.Length; i++) vertices[i] = points[map[i]];
             mesh.SetVertices(vertices, 0, vertices.Length, UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
             mesh.RecalculateNormals();
-            pivot.localRotation = Quaternion.Euler(-Mathf.Min(mix[0], pitchLimit), -mix[1], id == 12 ? mix[5] : 0);
-            muzzle.localPosition = origin + new Vector3(mix[2], mix[3], mix[4]);
         }
 
 #if UNITY_EDITOR
         internal void Preview(int clip, float t, Vector3 origin)
         {
+            flex.Reset();
             active = 0;
             sustained = clip == 4;
             tail = 0;

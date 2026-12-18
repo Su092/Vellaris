@@ -11,20 +11,18 @@ namespace S.UI
     [RequireComponent(typeof(LandscapeWalkTest))]
     public sealed class StartRoomHud : MonoBehaviour
     {
-        [SerializeField] Sprite aimSprite;
-        [SerializeField] Material aimMaterial;
         [SerializeField] BattlePauseView pausePrefab;
 
         LandscapeWalkTest walker;
         Canvas overlay;
-        Image aim;
         BattlePauseView pause;
         bool paused;
         float previousTimeScale;
 
-        void Awake()
+        void Awake() => walker = GetComponent<LandscapeWalkTest>();
+
+        void CreatePauseCanvas()
         {
-            walker = GetComponent<LandscapeWalkTest>();
             var root = new GameObject("Room HUD", typeof(RectTransform), typeof(Canvas),
                 typeof(CanvasScaler), typeof(GraphicRaycaster));
             root.transform.SetParent(transform, false);
@@ -35,19 +33,6 @@ namespace S.UI
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-
-            aim = new GameObject("Reticle", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-            aim.rectTransform.SetParent(root.transform, false);
-            aim.rectTransform.sizeDelta = new Vector2(71f, 48f);
-            aim.sprite = aimSprite;
-            aim.material = aimMaterial;
-            aim.color = new Color32(255, 245, 232, 255);
-            aim.type = Image.Type.Sliced;
-            aim.pixelsPerUnitMultiplier = 2.03636f;
-            aim.raycastTarget = false;
-            var shadow = aim.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = new Color32(66, 39, 62, 225);
-            shadow.effectDistance = new Vector2(1.3f, -1.5f);
         }
 
         void Start()
@@ -64,16 +49,15 @@ namespace S.UI
             else if (walker.isActiveAndEnabled) OpenPause();
         }
 
-        void LateUpdate() => aim.enabled = walker.isActiveAndEnabled && !GameSettings.Current.immersive;
-
         internal void OpenPause()
         {
             if (paused || !walker.isActiveAndEnabled) return;
+            if (!overlay) CreatePauseCanvas();
+            overlay.enabled = true;
             if (!pause) pause = Instantiate(pausePrefab, overlay.transform, false);
             previousTimeScale = Time.timeScale;
             paused = true;
             walker.enabled = false;
-            aim.enabled = false;
             Time.timeScale = 0f;
             pause.OpenRoom(Resume);
         }
@@ -82,6 +66,7 @@ namespace S.UI
         {
             Time.timeScale = previousTimeScale;
             paused = false;
+            overlay.enabled = false;
             walker.enabled = true;
             LandscapeWalkTest.SetCursor(true);
         }
@@ -99,9 +84,15 @@ namespace S.UI
             if (overlay) overlay.enabled = false;
         }
 
+#if UNITY_EDITOR
+        // A script reload can leave the old runtime Image alive without its sprite.
         void OnEnable()
         {
-            if (overlay) overlay.enabled = true;
+            var reticle = transform.Find("Room HUD/Reticle");
+            if (!reticle) return;
+            reticle.gameObject.SetActive(false);
+            Destroy(reticle.gameObject);
         }
+#endif
     }
 }

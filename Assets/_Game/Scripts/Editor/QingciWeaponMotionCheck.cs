@@ -24,6 +24,51 @@ namespace S.EditorTools
 
         static partial void VerifyLocalTools();
 
+        static void CheckFlex(BattleHeldWeapon instance, QingciWeaponMotion motion, Mesh mesh, Vector3 origin)
+        {
+            var mount = new GameObject("Moving grip");
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(mount, instance.gameObject.scene);
+            instance.transform.SetParent(mount.transform, false);
+            try
+            {
+                motion.Preview(0, 0, origin);
+                const float dt = 1f / 60f;
+                for (int i = 0; i < 9; i++)
+                {
+                    mount.transform.position = Vector3.right * (.032f * i);
+                    motion.Tick(dt, -1, false, 0, false);
+                }
+                var moving = mesh.vertices;
+                var port = instance.Muzzle.localPosition;
+                // Sample the very same clip time without travel to isolate the secondary motion.
+                motion.ResetFlex();
+                motion.Tick(0, -1, false, 0, false);
+                var baseline = mesh.vertices;
+                float peak = 0, shaft = 0, arch = 0, flower = 0;
+                for (int i = 0; i < moving.Length; i++)
+                {
+                    var p = baseline[i];
+                    float delta = (moving[i] - p).magnitude;
+                    peak = Mathf.Max(peak, delta);
+                    if (p.y < .25f) shaft = Mathf.Max(shaft, delta);
+                    if (p.y > .6f) arch = Mathf.Max(arch, delta);
+                    if (p.y < .54f && p.y > .43f && p.z > .06f) flower = Mathf.Max(flower, delta);
+                }
+                if (!float.IsFinite(peak) || peak < .0004f || peak > .095f)
+                    throw new InvalidDataException($"{instance.name} invalid secondary motion {peak}");
+                if (instance.Frame != S.Core.Part.LilyBellStaffFrame) return;
+                float lip = Vector3.Distance(port, instance.Muzzle.localPosition);
+                if (shaft > .00001f || arch < .005f || flower < .005f || lip < .005f)
+                    throw new InvalidDataException("Lily bell lost stem, grip or muzzle binding");
+                Debug.Log($"LILY FLEX shaft={shaft:F5} arch={arch:F5} flower={flower:F5} muzzle={lip:F5}");
+            }
+            finally
+            {
+                instance.transform.SetParent(null, false);
+                Object.DestroyImmediate(mount);
+            }
+        }
+
         static void Verify(UnityEngine.SceneManagement.Scene scene)
         {
             var frames = new System.Collections.Generic.HashSet<S.Core.Part>();
@@ -73,6 +118,7 @@ namespace S.EditorTools
                         }
                         if (largest < 1e-7f) throw new InvalidDataException($"{path} inactive curve {clip}");
                     }
+                    CheckFlex(instance, motion, mesh, origin);
                     for (int i = 0; i < 360; i++)
                     {
                         if (i < 60 && i % 5 == 0) motion.Fire(false, true);

@@ -481,6 +481,14 @@ public static class StartMenuFlowCheck
                     yield return null;
                 }
                 Check(peak > PlayerDef.JumpHeight * .7f && stretch > 1.06f, $"Room jump height {peak} stretch {stretch}");
+                Check(!walker.transform.Find("Room HUD"), "Pause canvas created before opening the menu");
+                Check(!walker.transform.Find("Qingci roll squash"), "Unexpected roll shell in room");
+                var beforeStep = walker.transform.position;
+                const float stepTime = 1f / 60f;
+                movement.Walk(Vector2.up, stepTime, true, false);
+                var travel = Vector3.ProjectOnPlane(walker.transform.position - beforeStep, Vector3.up).magnitude;
+                Check(movement.SprintRemaining == 0f && Mathf.Abs(travel - PlayerDef.WalkSpeed * stepTime) < .001f,
+                    $"Roll input changed room step distance to {travel}");
                 waitingFor = "room pause";
                 walker.GetComponent<StartRoomHud>().OpenPause();
                 var pause = Object.FindAnyObjectByType<BattlePauseView>();
@@ -488,6 +496,8 @@ public static class StartMenuFlowCheck
                 pause.left.Find("CloseButton").GetComponent<Button>().onClick.Invoke();
                 while (!movement.enabled) yield return null;
                 Check(Time.timeScale > 0 && !pause.gameObject.activeSelf, "Room pause close");
+                var roomHud = walker.transform.Find("Room HUD");
+                Check(!roomHud.GetComponent<Canvas>().enabled && !roomHud.Find("Reticle"), "Room HUD remained visible");
             }
             var tavern = GameObject.Find("Tavern_Prefab_Interior");
             Check(tavern && !GameObject.Find("StartRoom_Interior") && !GameObject.Find("SM_Hero_MagicOrb_Pedestal"),
