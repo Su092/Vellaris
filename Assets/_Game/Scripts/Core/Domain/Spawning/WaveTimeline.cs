@@ -100,7 +100,10 @@ namespace S.Core.Spawning
             }
             if (!bossIssued && (BossRemaining <= 0f ||
                 (!repeat && rules.EliteTarget > 0 && EliteKills >= rules.EliteTarget)))
+            {
                 boss = bossIssued = true;
+                elites = 0; // A long frame may have crossed an elite time and the finale together.
+            }
             waveLeft -= dt;
             if (waveLeft > 0f) return;
             regular = Math.Min(WaveSize, Math.Max(0, Cap - regularAlive));

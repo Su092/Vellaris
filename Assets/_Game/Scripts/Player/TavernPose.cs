@@ -52,6 +52,8 @@ namespace S.Player
             rightFoot = hips.Find("Leg.R/Foot.R");
         }
 
+        internal void ResetForSpawn() => swing = airborne = 0f;
+
         internal void Step(float dt, float runWeight, bool grounded, float greetingTime)
         {
             // Opposite arm and foot advance together, including interrupted strides.

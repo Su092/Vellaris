@@ -5,6 +5,27 @@ using UnityEngine.Playables;
 
 namespace S.Player
 {
+    // Pass the player prefab's actual rig, clips and tuning to non-humanoid retargets too.
+    internal readonly struct QingciMotionSource
+    {
+        readonly GameObject model;
+        readonly AnimationClip idle, run;
+        readonly ElasticMotionSettings settings;
+
+        internal QingciMotionSource(GameObject model, AnimationClip idle, AnimationClip run, ElasticMotionSettings settings)
+        {
+            this.model = model;
+            this.idle = idle;
+            this.run = run;
+            this.settings = settings;
+        }
+
+        internal Transform CreateRig(Transform parent) => QingciRetarget.CreateSource(parent, model, false);
+
+        internal QingciLocomotion Bind(Transform rig, MeshCollider ground) =>
+            new QingciLocomotion(rig, null, idle, run, ground, settings, false, false);
+    }
+
     // One independent gait and set of springs per actor, including the tavern guests.
     internal sealed class QingciLocomotion
     {
@@ -18,6 +39,8 @@ namespace S.Player
         internal Transform Source { get; }
         internal Transform RightHand { get; }
         internal float RunWeight { get; private set; }
+        // Unwrapped phase lets additional feet follow the same stride at any speed.
+        internal double StrideCycles => runMotion.GetTime() / runDuration;
 
         internal QingciLocomotion(Transform body, GameObject reference, AnimationClip idle, AnimationClip run,
             MeshCollider terrain, ElasticMotionSettings settings, bool armed, bool includeSkin, float offset = 0f)
@@ -50,6 +73,20 @@ namespace S.Player
             graph.Evaluate(0f);
         }
 
+        // A pooled actor gets new phases without reallocating its graph or retaining a planted foot.
+        internal void ResetForSpawn(float idlePhase, float runPhase, float idleRate)
+        {
+            Elastic.ResetForSpawn();
+            unarmed?.ResetForSpawn();
+            RunWeight = 0f;
+            var idleMotion = (AnimationClipPlayable)mixer.GetInput(0);
+            idleMotion.SetSpeed(idleRate);
+            idleMotion.SetTime(idleMotion.GetAnimationClip().length * idlePhase);
+            runMotion.SetSpeed(0);
+            runMotion.SetTime(runDuration * runPhase);
+            Sample(0f);
+        }
+
         internal void StepGuest(float dt, Vector3 velocity, float greetingTime)
         {
             // Preserve the guests' short walking cycle at their slower world speed.
@@ -61,10 +98,20 @@ namespace S.Player
 
         internal void Advance(float dt, Vector3 velocity)
         {
-            Elastic.Restore();
             float speed = new Vector2(velocity.x, velocity.z).magnitude;
-            RunWeight = Mathf.MoveTowards(RunWeight, Mathf.InverseLerp(.08f, 1.8f, speed), dt * 7f);
-            runMotion.SetSpeed(Mathf.Min(speed, PlayerDef.SprintSpeed) / PlayerDef.WalkSpeed);
+            AdvanceGait(dt, Mathf.Min(speed, PlayerDef.SprintSpeed) / PlayerDef.WalkSpeed,
+                Mathf.InverseLerp(.08f, 1.8f, speed));
+        }
+
+        // Retargeted creatures have their own stride lengths, independent of player sprint speed.
+        internal void AdvanceStride(float dt, float cyclesPerSecond, float amount) =>
+            AdvanceGait(dt, cyclesPerSecond * runDuration, amount);
+
+        void AdvanceGait(float dt, float playbackRate, float amount)
+        {
+            Elastic.Restore();
+            RunWeight = Mathf.MoveTowards(RunWeight, amount, dt * 7f);
+            runMotion.SetSpeed(playbackRate);
             Sample(dt);
         }
 

@@ -270,8 +270,11 @@ namespace S.Core.Balance
                     row.GetFloat("baseDamage"), row.GetFloat("moveSpeed"), row.GetFloat("locomotionPace"),
                     row.GetFloat("reachOffset"), row.GetFloat("bomberBlastRadius"), row.GetFloat("attackCooldown"),
                     row.GetFloat("strafeMin"), row.GetFloat("strafeMax"), row.GetFloat("knockbackDist"),
-                    row.GetFloat("enemyShotSpeed"), row.GetFloat("enemyShotRadius"), row.GetFloat("enemyShotRange"));
-                row.Require(e.Boss ? e.DrawWeight >= 0 : e.DrawWeight > 0, "drawWeight", "普通池权重必须为正，Boss 可为零");
+                    row.GetFloat("enemyShotSpeed"), row.GetFloat("enemyShotRadius"), row.GetFloat("enemyShotRange"),
+                    row.GetFloat("shotRecoil"), row.GetFloat("cycleMeters"));
+                row.Require(e.CycleMeters > 0f && float.IsFinite(e.CycleMeters), "cycleMeters", "步态周期距离必须为正有限值");
+                row.Require(e.DrawWeight >= 0, "drawWeight", "权重不得为负，0 表示不参与抽取");
+                row.Require(e.ShotRecoil >= 0 && float.IsFinite(e.ShotRecoil), "shotRecoil", "后坐距离须为非负有限值");
                 row.Require(e.BaseHp > 0, "baseHp", "必须为正");
                 row.Require(e.StrafeMin <= e.StrafeMax, "strafeMax", "不得小于下限");
                 EnemiesById.Add(id, e);

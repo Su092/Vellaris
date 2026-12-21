@@ -176,7 +176,10 @@ namespace S.World
 
             var splash = Acquire(scene, ground.point);
             splash.battle = battle;
-            splash.Build(ground, bodySize, material, Mathf.Max(0f, origin.y - ground.point.y));
+            // In battle the silhouette collapses at the contact point before the splash.
+            float startHeight = battle ? Mathf.Abs(bodySize.y) * .08f
+                : Mathf.Max(0f, origin.y - ground.point.y) + Mathf.Abs(bodySize.y) * .42f;
+            splash.Build(ground, bodySize, material, startHeight);
             return splash;
         }
 
@@ -198,7 +201,7 @@ namespace S.World
             properties = new MaterialPropertyBlock();
         }
 
-        void Build(RaycastHit ground, Vector3 bodySize, Material material, float elevation)
+        void Build(RaycastHit ground, Vector3 bodySize, Material material, float startHeight)
         {
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             var inkFootprints = new BattleFrameTrace.Span(FrameTask.InkFootprints);
@@ -214,7 +217,7 @@ namespace S.World
             float depth = Mathf.Abs(bodySize.z);
             float height = Mathf.Abs(bodySize.y);
             float radius = .65f * Mathf.Max(bodyWidth, depth) + .20f * Mathf.Min(bodyWidth, depth);
-            Vector3 start = Vector3.up * (elevation + height * .42f);
+            Vector3 start = Vector3.up * startHeight;
             var palette = ground.collider.GetComponent<LandscapeDayNight>();
             var grove = palette ? palette.ObstacleGroup : null;
             int count = Random.Range(10, 16);

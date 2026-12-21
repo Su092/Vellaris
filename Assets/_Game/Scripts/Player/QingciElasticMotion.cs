@@ -96,6 +96,12 @@ namespace S.Player
             sampled = new Pose[bones.Length];
         }
 
+        internal void ResetForSpawn()
+        {
+            Restore();
+            active = false;
+        }
+
         // Restore even constant/unkeyed channels before Playables samples again.
         public void Restore()
         {
@@ -265,23 +271,35 @@ namespace S.Player
             part.floor = Mathf.Lerp(part.floor, offset, blend);
             world.y += part.floor;
             bool contact = grounded && air < .05f && lift < .24f && gait > .5f;
-            if (contact && !part.planted) part.plant = world;
-            part.planted = contact;
-            Vector3 correction = Vector3.zero;
+            Vector3 corrected = Plant(world, contact, lift, blend, .045f,
+                ref part.planted, ref part.plant, ref part.correction);
+            PlaceFoot(part.leg, part.foot, corrected, part.foot.rotation, .19f);
+        }
+
+        internal static Vector3 Plant(Vector3 world, bool contact, float lift, float blend, float reach,
+            ref bool planted, ref Vector3 anchor, ref Vector3 correction)
+        {
+            if (contact && !planted) anchor = world;
+            planted = contact;
+            Vector3 target = Vector3.zero;
             if (contact)
             {
-                var slip = Vector3.ProjectOnPlane(part.plant - world, Vector3.up);
-                correction = Vector3.ClampMagnitude(slip, .045f) * (1f - lift / .24f);
+                var slip = Vector3.ProjectOnPlane(anchor - world, Vector3.up);
+                target = Vector3.ClampMagnitude(slip, reach) * (1f - lift / .24f);
             }
-            part.correction = Vector3.Lerp(part.correction, correction, blend * (2f - blend));
-            var delta = Vector3.ClampMagnitude(world + part.correction - part.foot.position, .19f);
-            var destination = part.foot.position + delta;
-            Quaternion rotation = part.foot.rotation;
-            part.leg.position += delta * .52f;
-            var axis = part.foot.position - part.leg.position;
+            correction = Vector3.Lerp(correction, target, blend * (2f - blend));
+            return world + correction;
+        }
+
+        internal static void PlaceFoot(Transform leg, Transform foot, Vector3 goal, Quaternion rotation, float reach)
+        {
+            var delta = Vector3.ClampMagnitude(goal - foot.position, reach);
+            var destination = foot.position + delta;
+            leg.position += delta * .52f;
+            var axis = foot.position - leg.position;
             var swing = Quaternion.FromToRotation(axis, axis + delta * .48f);
-            part.leg.rotation = Quaternion.RotateTowards(Quaternion.identity, swing, 30f) * part.leg.rotation;
-            part.foot.SetPositionAndRotation(destination, rotation);
+            leg.rotation = Quaternion.RotateTowards(Quaternion.identity, swing, 30f) * leg.rotation;
+            foot.SetPositionAndRotation(destination, rotation);
         }
 
         void Sway(Horn horn, Vector3 lag, float side)
@@ -299,13 +317,13 @@ namespace S.Player
                 * Quaternion.Inverse(model.rotation) * joint.rotation;
         }
 
-        static void Spring(ref float x, ref float v, float target, float w, float damping, float dt)
+        internal static void Spring(ref float x, ref float v, float target, float w, float damping, float dt)
         {
             v += ((target - x) * w * w - 2f * damping * w * v) * dt;
             x += v * dt;
         }
 
-        static void Spring(ref Vector3 x, ref Vector3 v, Vector3 target, float w, float damping, float dt)
+        internal static void Spring(ref Vector3 x, ref Vector3 v, Vector3 target, float w, float damping, float dt)
         {
             v += ((target - x) * w * w - 2f * damping * w * v) * dt;
             x += v * dt;

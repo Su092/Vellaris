@@ -21,8 +21,32 @@ namespace S.AppServices
         readonly BattleSession session;
         readonly LandscapePlayArea area;
         readonly LandscapeDayNight palette;
-        readonly List<EnemySpec> normalPool = new List<EnemySpec>();
-        readonly List<EnemySpec> elitePool = new List<EnemySpec>();
+        // Store each definition once. A zero-weight row cannot win a draw.
+        internal sealed class SpawnPool
+        {
+            readonly List<(EnemySpec spec, int end)> ranges = new();
+            public int TotalWeight { get; private set; }
+
+            public void Add(EnemySpec spec, int weight)
+            {
+                if (weight <= 0) return;
+                TotalWeight = checked(TotalWeight + weight);
+                ranges.Add((spec, TotalWeight));
+            }
+
+            internal EnemySpec At(int ticket)
+            {
+                if ((uint)ticket >= (uint)TotalWeight) throw new ArgumentOutOfRangeException(nameof(ticket));
+                foreach (var range in ranges)
+                    if (ticket < range.end) return range.spec;
+                throw new InvalidOperationException("Invalid enemy pool");
+            }
+
+            public EnemySpec Draw() => At(Random.Range(0, TotalWeight));
+        }
+
+        readonly SpawnPool normalPool = new();
+        readonly SpawnPool elitePool = new();
         readonly Dictionary<EnemySpec, Stack<BattleEnemy>> idleModels = new Dictionary<EnemySpec, Stack<BattleEnemy>>();
         readonly HashSet<BattleEnemy> nightEnemies = new HashSet<BattleEnemy>();
         readonly Collider[] spawnContacts = new Collider[16];
@@ -32,7 +56,7 @@ namespace S.AppServices
         Vector2? lastPlayerPosition;
         Vector2 travelDirection;
         int bossFailures;
-        EnemySpec bossSpec;
+        readonly EnemySpec bossSpec;
         int idleCount;
 
         public int RegularAlive { get; private set; }
@@ -45,25 +69,34 @@ namespace S.AppServices
             this.palette = palette;
 
             if (roster == null) return;
-            var catalog = session.Catalog;
             foreach (var spec in roster)
-            {
                 if (!idleModels.ContainsKey(spec))
                     idleModels.Add(spec, new Stack<BattleEnemy>());
-                if (spec.boss) bossSpec = spec;
-                var pool = spec.elite ? elitePool : normalPool;
-                string modelName = spec.model ? spec.model.name : null;
-                ref readonly var row = ref catalog.GetEnemyStats(modelName, (EnemyArchetypeRole)spec.role, spec.elite, false);
-                int weight = Math.Max(1, row.DrawWeight);
-                for (int w = 0; w < weight; w++)
-                    pool.Add(spec);
+            bossSpec = FillPools(roster, session.Catalog, normalPool, elitePool);
+        }
+
+        internal static EnemySpec FillPools(EnemySpec[] roster, IGameDataCatalog catalog, SpawnPool normal, SpawnPool elites)
+        {
+            EnemySpec boss = null;
+            foreach (var spec in roster)
+            {
+                if (spec.boss)
+                {
+                    boss = spec;
+                    continue;
+                }
+                var pool = spec.tier == EnemyTier.Elite ? elites : normal;
+                var key = spec.model ? spec.model.name : null;
+                ref readonly var row = ref catalog.GetEnemyStats(key, (EnemyArchetypeRole)spec.role, spec.elite, false);
+                pool.Add(spec, row.DrawWeight);
             }
+            return boss;
         }
 
         public bool TrySpawnBoss()
         {
             if (Boss || bossSpec == null) return false;
-            if (TrySpawn(bossSpec, true)) { bossFailures = 0; return true; }
+            if (TryPlace(bossSpec, true)) { bossFailures = 0; return true; }
             if (++bossFailures < 12) return false;
             bossFailures = 0;
             for (int i = 0; i < 16; i++)
@@ -71,7 +104,7 @@ namespace S.AppServices
                 var p = area.Centre + new Vector2(Mathf.Cos(i * .392699f), Mathf.Sin(i * .392699f)) * area.Radius * .5f;
                 var ray = new Ray(new Vector3(p.x, session.ground.bounds.max.y + 2, p.y), Vector3.down);
                 if ((p - new Vector2(session.transform.position.x, session.transform.position.z)).magnitude < 20 ||
-                    !session.ground.Raycast(ray, out var hit, 120) || SpawnBlocked(bossSpec, true, hit.point, Quaternion.identity)) continue;
+                    !session.ground.Raycast(ray, out var hit, 120) || SpawnBlocked(bossSpec, hit.point, Quaternion.identity)) continue;
                 var actor = SpawnAt(bossSpec, true, hit.point);
                 nightEnemies.Add(actor);
                 if (palette) palette.SetNight(true);
@@ -80,10 +113,8 @@ namespace S.AppServices
             Debug.LogWarning("首领备用落点被占用，继续尝试");
             return false;
         }
-        public bool TrySpawnRandomElite() => elitePool.Count > 0 && TrySpawn(Pick(elitePool), false);
-        public bool TrySpawnRandomNormal() => normalPool.Count > 0 && TrySpawn(Pick(normalPool), false);
-
-        static EnemySpec Pick(List<EnemySpec> pool) => pool[Random.Range(0, pool.Count)];
+        public bool TrySpawnRandomElite() => !Boss && elitePool.TotalWeight > 0 && TryPlace(elitePool.Draw(), false);
+        public bool TrySpawnRandomNormal() => normalPool.TotalWeight > 0 && TryPlace(normalPool.Draw(), false);
 
         float NearRadius => Mathf.Max(SpawnRules.MinimumSpawnRadius, session.waves.nearRadius);
         float FarRadius => Mathf.Max(NearRadius, session.waves.farRadius);
@@ -119,7 +150,7 @@ namespace S.AppServices
                     float angle = heading + Random.Range(-ForwardHalfAngle, ForwardHalfAngle) * Mathf.Deg2Rad;
                     if (!TrySpawnGround(player, angle, forward, out var point)) continue;
                     var rotation = Quaternion.LookRotation(new Vector3(player.x - point.x, 0f, player.z - point.z));
-                    if (SpawnBlocked(pair.Value, actor.IsBoss, point, rotation)) continue;
+                    if (SpawnBlocked(pair.Value, point, rotation)) continue;
                     actor.Relocate(point, rotation);
                     break;
                 }
@@ -146,7 +177,10 @@ namespace S.AppServices
             return true;
         }
 
-        public bool TrySpawn(EnemySpec spec, bool asBoss = false)
+        // Direct crowd seeding must respect the same exclusions as an ordinary wave.
+        public bool TrySpawn(EnemySpec spec) => spec != null && !spec.elite && TryPlace(spec, false);
+
+        bool TryPlace(EnemySpec spec, bool asBoss)
         {
             if (spec == null) return false;
             var player = session.transform.position;
@@ -156,9 +190,9 @@ namespace S.AppServices
                 if (!TrySpawnGround(player, angle, Vector2.zero, out var point)) continue;
 
                 bool measured = spec.restBounds.size != Vector3.zero;
-                if (measured && SpawnBlocked(spec, asBoss, point, Quaternion.identity)) continue;
+                if (measured && SpawnBlocked(spec, point, Quaternion.identity)) continue;
                 var actor = SpawnAt(spec, asBoss, point);
-                if (!measured && SpawnBlocked(spec, asBoss, point, Quaternion.identity, actor))
+                if (!measured && SpawnBlocked(spec, point, Quaternion.identity, actor))
                 {
                     if (asBoss) Boss = null;
                     else if (!spec.elite) RegularAlive--;
@@ -175,9 +209,9 @@ namespace S.AppServices
             return false;
         }
 
-        bool SpawnBlocked(EnemySpec spec, bool asBoss, Vector3 point, Quaternion rotation, BattleEnemy ignore = null)
+        bool SpawnBlocked(EnemySpec spec, Vector3 point, Quaternion rotation, BattleEnemy ignore = null)
         {
-            var rest = spec.BodyBounds(asBoss);
+            var rest = spec.restBounds;
             Vector3 centre = point + rotation * rest.center + Vector3.up * (spec.hoverHeight - rest.min.y + .015f);
             int mask = BattleSession.MapMask | (1 << BattleSession.EnemyLayer) | (1 << BattleSession.PlayerLayer);
             int count = Physics.OverlapBoxNonAlloc(centre, rest.extents * BattleEnemy.BoxScale, spawnContacts,
@@ -274,7 +308,8 @@ namespace S.AppServices
         {
             foreach (var state in saved)
             {
-                var spec = session.roster[state.rosterIndex];
+                // Old runs used the rock creature in the boss slot. Restore by role across that migration.
+                var spec = state.boss ? bossSpec : session.roster[state.rosterIndex];
                 var actor = SpawnAt(spec, state.boss, state.position);
                 actor.Restore(state);
                 if (state.boss || spec.elite) nightEnemies.Add(actor);

@@ -70,6 +70,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `wave.director_tick` | `RunDirector.Tick / SpawnHealth` | `S.Core.Spawning.WaveTimeline`（读取 `SpawnRules.tsv` 与 `Enemies.tsv`，`RunDirector` 转发） | 输出波次人数、精英计数、Boss 触发与威胁压力曲线 | Domain | 兼容转发 |
 | `enemy.spawn_registry` | `BattleSession.TrySpawn / SpawnAt / Retire / EnemyDied`、`nightEnemies`、`regularAlive` | `S.AppServices.EnemyRegistry`（`Enemies.tsv` 权重建池、地形避障、夜景切换、最多 20 具休眠模型栈） | `BattleSession.SpawnAt / TrySpawn / Retire` 单行转发 | AppServices | 兼容转发 |
+| `character.locomotion` | 敌人独立循环片段与附加摆动 | `S.Player.QingciLocomotion`、`QingciElasticMotion` | `BattlePlayerView.MotionSource` 提供角色骨架、片段及弹性参数。敌人通过 `EnemyCharacterPose` 取样，由 `EnemyMotion` 映射到各体型 | Player / Battle | 已接入 |
 | `world.site_placement` | `BattleWorldRewards` 硬编码刷新时间与 Weibull 参数 | `BattleWorldRewards`（读取 `EconomyAndWorld.tsv` 升级台 Weibull 参数、商店周期与宝箱经验） | 统一管理升级台、商店、精英宝箱落点与交互提示字符串 | AppServices | 已切换 |
 | `physics.query_nonalloc` | 批量物理查询 | PhysicsQueryService.OverlapBox / OverlapSphere / OverlapCapsule / RaycastSorted / SphereCastSorted | Box 使用调用方缓存。EnemyRegistry 出生检查保留固定容量满即占用语义 | Unity 侧 | 已接入 |
 | `battle.screen_state` | 暂停、商店、结算 | BattleSession.Show → BattleStateMachine.TransitionTo → ScreenTransition | 纯状态判断在 Flow，时间和光标在 Unity 侧 | Battle → Flow | 已接入 |

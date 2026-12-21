@@ -94,9 +94,10 @@
 ## 4. 敌人 AI、波次导演、局内经济与环境渲染体系
 
 ### 4.1 威胁曲线与敌人集群分离（`RunDirector` + `BattleEnemy` + `BattleCrowd`）
-- **8 分钟波次时间线**：`0 → 480s` 内威胁度 `Pressure` 从 `0` 升至 `1`；普通怪单波数量 `2 → 7`、同场存活上限 `14 → 72`、刷怪间隔 `2.4s → 1.0s`；新刷敌人生命乘 `(1 + 0.8 × Pressure)`（试炼模式额外 `×2` 且波次密度直接满压），伤害乘 `(1 + 0.4 × Pressure)`。精英默认在 `240s / 330s / 420s` 入场（试炼间隔减半），`480s` 刷出唯一重甲 Boss `BoulderPlated`。
-- **三类 AI 与模型池**：6 种普通模型（`1.3×` 缩放）、4 种精英模型（`1.8×` 基础上体积再放大 `40%`，即轴向 `×1.118689`）。远程怪（`FinwheelSoft` / `FinwheelFins`）抽取权重减半，发射黑墨弹后随机横向游走 `0.7~1.35s`；自爆怪（`BoulderSoft`）贴近 `2.1m` 起爆，对 `3.2m` 内无遮挡玩家造成高伤；`Foldwing` 支持离地正弦悬飞。
-- **密集敌群平面分离与动画降频**：`BattleCrowd` 在 `FixedUpdate`（顺序 `50`）中对所有存活敌人的有向包围盒（OBB）执行最多 6 趟扫掠分离，防止怪海重叠穿模；`BattleEnemy` 根据摄像机可见性与 `10m` 距离自动将行走骨骼采样率在 `24 FPS / 16 FPS / 8 FPS` 间分级，并统一用 `MaterialPropertyBlock` 驱动受击闪白（`_HitFlash`）与四种异常着色（`_StatusInk`：灼烧/疫病/霜冻层数/冰封）。
+- **波次时间线**按地图读取 `SpawnRules.tsv`。Map01 与 Map03 在 480 秒进入关底，击杀 3 只精英可提前触发。Map02 与 Map04 在 360 秒进入关底。普通怪单波 2–7 只，存活上限 14–72 只，间隔从 2.4 秒降至 1 秒。威胁度从 0 增至 1，新敌人生命乘 `(1 + 0.8 × Pressure)`，伤害乘 `(1 + 0.4 × Pressure)`。试炼模式生命额外翻倍，波次密度直接满压，精英间隔减半。
+- **敌人分级与攻击**按模型原尺寸入场。普通波次共用二级和三级的 8 种模型，按 `Enemies.tsv` 权重抽取。精英阶段抽取 `HookneckCrest` 和 `HookcapTwin`，关底生成唯一的 `HornGuard` 并停刷精英。两只远程怪 `FinwheelSoft` 和 `FinwheelFins` 整体内缩后各发射一枚黑墨弹，分别后退 0.55 米和 0.65 米。自爆怪 `BoulderSoft` 在 2.1 米内蓄势，对 3.2 米内无遮挡的玩家造成高伤。
+- **角色共用步态**由 `QingciLocomotion` 和 `QingciElasticMotion` 计算。每只敌人用独立的无网格参考骨架，`EnemyCharacterPose` 读取重心、脚步与末端惯性，`EnemyMotion` 将动作映射到敌人骨架。`Foldwing` 的悬停高度随振翅与俯冲变化。
+- **密集敌群平面分离与动画降频**：`BattleCrowd` 在 `FixedUpdate`（顺序 `50`）中对所有存活敌人的有向包围盒（OBB）执行最多 6 趟扫掠分离，防止怪海重叠穿模；`BattleEnemy` 依据实际相机距离与画面占比调整采样频率。近景和大轮廓逐帧更新，其他可见敌人移动时按 60 或 30 帧每秒采样，画面外按 8 帧每秒采样。攻击判定帧强制采样。统一用 `MaterialPropertyBlock` 驱动受击闪白（`_HitFlash`）与四种异常着色（`_StatusInk`：灼烧/疫病/霜冻层数/冰封）。
 
 ### 4.2 局内三维经济与世界交互点（`BattleWorldRewards` + `ShopStock`）
 1. **经验与升级三选一**：升至下一级需 `2L² + 5L + 8` 经验（上限 `20` 级）；普通怪 `8 XP`、精英 `48 XP`、Boss `80 XP`、开精英宝箱 `120 XP`。连升多级时通过 `Pending` 队列逐次弹出带入场/悬浮/弹簧拉伸动效的三选一卡片（`BattleItemChoiceView`）。

@@ -84,21 +84,21 @@ namespace S.Core.Balance
         public readonly EnemyArchetypeRole Role;
         public readonly bool Elite, Boss;
         public readonly int DrawWeight;
-        public readonly float BaseHp, BaseDamage, MoveSpeed, LocomotionPace, ReachOffset, BomberBlastRadius;
+        public readonly float BaseHp, BaseDamage, MoveSpeed, LocomotionPace, CycleMeters, ReachOffset, BomberBlastRadius;
         public readonly float AttackCooldown, StrafeMin, StrafeMax, KnockbackDist;
-        public readonly float EnemyShotSpeed, EnemyShotRadius, EnemyShotRange;
+        public readonly float EnemyShotSpeed, EnemyShotRadius, EnemyShotRange, ShotRecoil;
 
         public EnemyRow(string id, string modelKey, EnemyArchetypeRole role, bool elite, bool boss,
             int drawWeight, float baseHp, float baseDamage, float moveSpeed, float locomotionPace,
             float reachOffset, float bomberBlastRadius, float attackCooldown, float strafeMin,
-            float strafeMax, float knockbackDist, float enemyShotSpeed, float enemyShotRadius, float enemyShotRange)
+            float strafeMax, float knockbackDist, float enemyShotSpeed, float enemyShotRadius, float enemyShotRange, float shotRecoil, float cycleMeters)
         {
             Id = id; ModelKey = modelKey; Role = role; Elite = elite; Boss = boss;
             DrawWeight = drawWeight; BaseHp = baseHp; BaseDamage = baseDamage;
-            MoveSpeed = moveSpeed; LocomotionPace = locomotionPace; ReachOffset = reachOffset;
+            MoveSpeed = moveSpeed; LocomotionPace = locomotionPace; CycleMeters = cycleMeters; ReachOffset = reachOffset;
             BomberBlastRadius = bomberBlastRadius; AttackCooldown = attackCooldown;
             StrafeMin = strafeMin; StrafeMax = strafeMax; KnockbackDist = knockbackDist;
-            EnemyShotSpeed = enemyShotSpeed; EnemyShotRadius = enemyShotRadius; EnemyShotRange = enemyShotRange;
+            EnemyShotSpeed = enemyShotSpeed; EnemyShotRadius = enemyShotRadius; EnemyShotRange = enemyShotRange; ShotRecoil = shotRecoil;
         }
     }
 

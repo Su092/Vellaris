@@ -29,17 +29,19 @@ namespace S.Battle
         readonly EnemyStatusController status = new EnemyStatusController();
 
         Vector3 desiredVelocity, facing, knockbackVelocity;
-        float floorOffset, supportedY, flightPhase;
+        float floorOffset, supportedY;
+        Plane supportPlane;
         bool useGroundFlow;
         Vector2 supportXZ;
         GameObject visual;
+        EnemyMotion motion;
         AnimationClip clip;
-        float clipAge, cooldown, speed, locomotionPace = DefaultLocomotionPace, damage, reach, radius, strafeLeft;
+        float clipAge, cooldown, speed, damage, reach, radius, strafeLeft;
         SkinnedMeshRenderer body;
         MaterialPropertyBlock hitProperties;
         float flashRemaining, nextRecoilTime;
         Vector3 inkSize, obstacleNormal;
-        float nextPose, probeLeft;
+        float nextPose, poseElapsed, probeLeft;
         float interruptedClipAge, nextHitTime;
         GameObject bossGuide;
         bool dropHeart, dropMagnet;
@@ -92,7 +94,7 @@ namespace S.Battle
         internal bool CanRelocate => isActiveAndEnabled && !dead && !PracticeTarget && !attacking &&
             !status.IsFrozen && status.ActivePullVelocity == Vector3.zero && knockbackVelocity == Vector3.zero;
         public Vector3 Aim => transform.TransformPoint(box.center);
-        internal Vector3 HeadPosition => Aim + Vector3.up * spec.BodyBounds(IsBoss).extents.y;
+        internal Vector3 HeadPosition => Aim + Vector3.up * spec.restBounds.extents.y;
 
         internal void ClearDesiredVelocity() => desiredVelocity = Vector3.zero;
 
@@ -134,12 +136,12 @@ namespace S.Battle
             if (bossGuide) bossGuide.SetActive(asBoss);
             if (!motor) BuildModel();
 
-            ResetSpawnState();
-
             var catalog = owner.Catalog;
             string modelName = spec.model ? spec.model.name : null;
             bool bomber = spec.role == EnemyRole.Bomber;
             stats = catalog.GetEnemyStats(modelName, (EnemyArchetypeRole)spec.role, spec.elite, IsBoss);
+            // Place resets the stride clock using the current spawn's cycle distance.
+            ResetSpawnState();
             var mapRule = owner.MapRule;
 
             float threat = owner.Director.Pressure;
@@ -151,7 +153,7 @@ namespace S.Battle
             plagueLayers = 0;
             SetStatusInk(Vector4.zero);
 
-            locomotionPace = stats.LocomotionPace > 0f ? stats.LocomotionPace : DefaultLocomotionPace;
+            float locomotionPace = stats.LocomotionPace > 0f ? stats.LocomotionPace : DefaultLocomotionPace;
             damage = stats.BaseDamage * (1f + mapRule.DmgThreatBonus * threat);
             speed = stats.MoveSpeed * locomotionPace;
             reach = spec.role == EnemyRole.Melee ? radius + stats.ReachOffset : stats.ReachOffset;
@@ -163,7 +165,7 @@ namespace S.Battle
         {
             public int rosterIndex, focus;
             public EnemyStatusController.Snapshot status;
-            public Vector3 position, strafe;
+            public Vector3 position, strafe, knockbackVelocity;
             public Quaternion rotation;
             public bool boss, attacking, resolved;
             public float hp, maxHp, damage, cooldown, attackAge, strafeLeft;
@@ -175,7 +177,7 @@ namespace S.Battle
             status = status.Capture(),
             hp = Hp, maxHp = MaxHp, damage = damage, cooldown = cooldown, focus = focusHits,
             attacking = attacking, resolved = resolved, attackAge = clip == spec.hit ? interruptedClipAge : clipAge,
-            strafeLeft = strafeLeft, strafe = strafe
+            strafeLeft = strafeLeft, strafe = strafe, knockbackVelocity = knockbackVelocity
         };
 
         internal void Restore(Snapshot saved)
@@ -190,14 +192,15 @@ namespace S.Battle
             resolved = saved.resolved;
             strafeLeft = saved.strafeLeft;
             strafe = saved.strafe;
+            knockbackVelocity = saved.knockbackVelocity;
             motor.rotation = saved.rotation;
             if (attacking) Play(spec.attack, saved.attackAge);
         }
 
         void ResetSpawnState()
         {
-            visual.transform.localScale = Vector3.one * (spec.size * spec.BodyScale(IsBoss));
-            var rest = spec.BodyBounds(IsBoss);
+            visual.transform.localScale = Vector3.one * spec.size;
+            var rest = spec.restBounds;
             box.size = rest.size * BoxScale;
             box.center = rest.center;
             radius = Mathf.Max(.2f, Mathf.Min(box.size.x, box.size.z) * .5f);
@@ -224,8 +227,11 @@ namespace S.Battle
             nextHitTime = 0f;
         }
 
-        internal void Relocate(Vector3 groundPoint, Quaternion rotation) =>
+        internal void Relocate(Vector3 groundPoint, Quaternion rotation)
+        {
+            supportPlane = new Plane(Vector3.up, groundPoint);
             Place(groundPoint + Vector3.up * floorOffset, rotation);
+        }
 
         void Place(Vector3 position, Quaternion rotation)
         {
@@ -234,12 +240,15 @@ namespace S.Battle
             probeLeft = Random.value * .12f;
             supportXZ = new Vector2(position.x, position.z);
             supportedY = position.y;
-            flightPhase = (position.x + position.z) * 1.7f;
             motor.linearVelocity = motor.angularVelocity = Vector3.zero;
             transform.SetPositionAndRotation(position, rotation);
             motor.position = position;
             motor.rotation = rotation;
+            poseElapsed = 0f;
+            motion.Reset(Mathf.RoundToInt(probeLeft * 10000000f) ^ SpawnVersion, stats.CycleMeters);
         }
+
+        void OnDestroy() => motion?.Dispose();
 
         void BuildModel()
         {
@@ -247,7 +256,8 @@ namespace S.Battle
             visual = Instantiate(spec.model, transform);
             visual.transform.localPosition = Vector3.zero;
             visual.transform.localRotation = Quaternion.Euler(0f, spec.meshYaw, 0f);
-            visual.transform.localScale = Vector3.one * spec.size;
+            // Sample at unit scale so skinning and the renderer transform do not both apply spec.size.
+            visual.transform.localScale = Vector3.one;
             body = visual.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
             if (!visual.TryGetComponent<Animator>(out _)) visual.AddComponent<Animator>();
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
@@ -255,9 +265,10 @@ namespace S.Battle
                 visual.transform.Find("Rig/InkBurst").GetComponent<SkinnedMeshRenderer>().forceRenderingOff = true;
 #endif
             inkSize = EnemyInkSplash.MeasureBody(visual.transform, body);
+            motion = new EnemyMotion(visual.transform, spec, inkSize.y,
+                session.GetComponent<BattlePlayerView>().MotionSource, session.ground);
             if (spec.restBounds.size == Vector3.zero)
             {
-                spec.walk.SampleAnimation(visual, 0f);
                 var baked = new Mesh();
                 body.BakeMesh(baked, false);
                 var vertices = baked.vertices;
@@ -265,7 +276,7 @@ namespace S.Battle
                 var bounds = new Bounds(toRoot.MultiplyPoint3x4(vertices[0]), Vector3.zero);
                 for (int i = 0; i < vertices.Length; i++)
                     bounds.Encapsulate(toRoot.MultiplyPoint3x4(vertices[i]));
-                spec.restBounds = bounds;
+                spec.restBounds = new Bounds(bounds.center * spec.size, bounds.size * spec.size);
                 Destroy(baked);
             }
             box = gameObject.AddComponent<BoxCollider>();
@@ -283,8 +294,12 @@ namespace S.Battle
         Vector3 SnapToTerrain(Vector3 position)
         {
             var ray = new Ray(position + Vector3.up * 12f, Vector3.down);
+            supportPlane = default;
             if (session.ground.Raycast(ray, out var ground, 32f))
+            {
+                supportPlane = new Plane(ground.normal, ground.point);
                 position.y = ground.point.y + floorOffset;
+            }
             return position;
         }
 
@@ -318,18 +333,40 @@ namespace S.Battle
         {
             clip = action;
             clipAge = age;
-            nextPose = age + Random.value / 24f;
-            clip.SampleAnimation(visual, action == spec.walk ? Mathf.Repeat(age, action.length) : age);
+            nextPose = Random.value / 48f;
+            poseElapsed = 0f;
+            motion.Sample(clip, age, 0f, Vector3.zero, Vector3.forward, supportPlane);
         }
 
-        void SamplePose(float time, float interval)
+        // Use the viewer, not the AI target, to decide which poses can be skipped.
+        // Nearby actors and large silhouettes advance every render frame like the player.
+        float PoseInterval()
         {
-            if (clipAge < nextPose && time < clip.length) return;
+            bool walking = clip == spec.walk;
+            if (!body.isVisible && !(dead && motion.BurstVisible)) return walking ? .125f : .08f;
+            var camera = session.eyes;
+            if (!camera) return 1f / 60f;
+            float distance = Vector3.Distance(camera.transform.position, Aim);
+            float halfFrame = camera.orthographic ? camera.orthographicSize
+                : distance * Mathf.Tan(camera.fieldOfView * .5f * Mathf.Deg2Rad);
+            float extent = Mathf.Max(inkSize.x, inkSize.y) * visual.transform.localScale.y;
+            if (distance < 5f || extent >= halfFrame * .25f) return 0f;
+            return !walking || distance < 10f ? 1f / 60f : 1f / 30f;
+        }
+
+        void SamplePose(float time, bool force = false)
+        {
+            float interval = PoseInterval();
+            if (!force && time < clip.length && poseElapsed < Mathf.Min(nextPose, interval)) return;
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new BattleFrameTrace.Span(dead ? FrameTask.DeathPose : FrameTask.LivePose);
 #endif
-            clip.SampleAnimation(visual, time);
-            nextPose += (1f + Mathf.Floor((clipAge - nextPose) / interval)) * interval;
+            var root = visual.transform;
+            var velocity = dead ? Vector3.zero : root.InverseTransformDirection(motor.linearVelocity);
+            var aim = dead ? Vector3.forward : root.InverseTransformDirection(session.PlayerAimPosition - Aim).normalized;
+            motion.Sample(clip, time, poseElapsed, velocity, aim, supportPlane);
+            nextPose = force || interval <= 0f ? interval : interval - Mathf.Repeat(poseElapsed - nextPose, interval);
+            poseElapsed = 0f;
         }
 
         void Update()
@@ -355,7 +392,7 @@ namespace S.Battle
             }
             float height = supportedY;
             if (spec.hoverHeight > 0f)
-                height += Mathf.Sin(Time.fixedTime * 4.2f + flightPhase) * Mathf.Min(.15f, spec.hoverHeight * .1f);
+                height += motion.FlightHeight;
             if (Mathf.Abs(p.y - height) > .0005f)
                 motor.position = new Vector3(p.x, height, p.z);
 
@@ -364,10 +401,11 @@ namespace S.Battle
             TickStatus();
             if (dead || status.IsFrozen) return;
 
-            clipAge += clip == spec.walk ? dt * locomotionPace : dt;
+            poseElapsed += dt;
+            clipAge += dt;
             if (clip == spec.hit)
             {
-                SamplePose(Mathf.Min(clipAge, clip.length), 1f / 24f);
+                SamplePose(Mathf.Min(clipAge, clip.length));
                 if (clipAge >= clip.length)
                 {
                     nextHitTime = Time.time + HitInterval;
@@ -383,8 +421,12 @@ namespace S.Battle
             Vector3 forward = delta.normalized;
             if (attacking)
             {
-                SamplePose(Mathf.Min(clipAge, clip.length), 1f / 24f);
-                if (!resolved && clipAge >= clip.length * spec.impactTime)
+                if (!resolved && spec.role == EnemyRole.Ranged) Face(forward);
+                float release = clip.length * spec.impactTime;
+                bool due = !resolved && clipAge >= release;
+                // Sample the release pose exactly, even when a slow frame crosses the attack marker.
+                SamplePose(due ? release : Mathf.Min(clipAge, clip.length), due);
+                if (due)
                 {
                     resolved = true;
                     Impact(distance);
@@ -406,8 +448,7 @@ namespace S.Battle
                 return;
             }
 
-            float walkInterval = body.isVisible ? (distance < 10f ? 1f / 24f : 1f / 16f) : .125f;
-            SamplePose(Mathf.Repeat(clipAge, clip.length), walkInterval);
+            SamplePose(Mathf.Repeat(clipAge, clip.length));
             if (strafeLeft > 0f)
             {
                 strafeLeft -= dt;
@@ -508,15 +549,22 @@ namespace S.Battle
 
         void Impact(float distance)
         {
-            bool clear = !Physics.Linecast(Aim, session.PlayerAimPosition, BattleSession.MapMask);
+            Vector3 start = spec.role == EnemyRole.Ranged ? motion.Muzzle : Aim;
+            Vector3 target = session.PlayerAimPosition;
+            bool clear = !Physics.Linecast(start, target, BattleSession.MapMask);
             if (spec.role == EnemyRole.Ranged)
             {
-                Vector3 dir = (session.PlayerAimPosition - Aim).normalized;
+                if (!clear) return;
+                Vector3 dir = (target - start).normalized;
+                if (dir == Vector3.zero) dir = transform.forward;
                 float shotSpeed = stats.EnemyShotSpeed > 0f ? stats.EnemyShotSpeed : 9f;
                 float shotRadius = stats.EnemyShotRadius > 0f ? stats.EnemyShotRadius : .12f;
                 float shotRange = stats.EnemyShotRange > 0f ? stats.EnemyShotRange : 25f;
-                BattleProjectile.Launch(session, Aim, dir,
+                BattleProjectile.Launch(session, start, dir,
                     new Shot { Damage = damage, Speed = shotSpeed, Radius = shotRadius, Range = shotRange }, false);
+                Vector3 back = Vector3.ProjectOnPlane(-dir, Vector3.up).normalized;
+                if (stats.ShotRecoil > 0f)
+                    PushOutward(back == Vector3.zero ? -transform.forward : back, stats.ShotRecoil);
             }
             else if (spec.role == EnemyRole.Bomber)
             {
@@ -587,6 +635,7 @@ namespace S.Battle
                 interruptedClipAge = clipAge;
                 desiredVelocity = facing = Vector3.zero;
                 motor.linearVelocity = Vector3.zero;
+                motion.Hit();
                 Play(spec.hit);
             }
             return true;
@@ -642,8 +691,9 @@ namespace S.Battle
         {
             float dt = session.EffectDeltaTime;
             if (dt <= 0f) return;
+            poseElapsed += dt;
             clipAge += dt;
-            SamplePose(Mathf.Min(clipAge, clip.length), 1f / 24f);
+            SamplePose(Mathf.Min(clipAge, clip.length));
             if (splashPending && !body.enabled)
             {
                 splashPending = false;

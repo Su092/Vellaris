@@ -20,6 +20,7 @@ using Random = UnityEngine.Random;
 namespace S.Battle
 {
     public enum EnemyRole { Melee, Ranged, Bomber }
+    public enum EnemyTier { Boss = 0, Elite = 1, Second = 2, Third = 3 }
 
     [Serializable]
     public sealed class EnemySpec
@@ -27,16 +28,14 @@ namespace S.Battle
         public GameObject model;
         public AnimationClip walk, attack, hit, death;
         public EnemyRole role;
-        public bool elite, boss;
+        public EnemyTier tier = EnemyTier.Second;
+        public bool boss => tier == EnemyTier.Boss;
+        // Bosses still use the elite loot and damage rules. Only Elite enters the timed elite draw.
+        public bool elite => tier == EnemyTier.Elite || boss;
         [Min(0)] public float hoverHeight;
         [NonSerialized] internal Bounds restBounds;
-        internal float BodyScale(bool asBoss) => elite && !asBoss ? 1.118689f : 1f;
-        internal Bounds BodyBounds(bool asBoss)
-        {
-            float scale = BodyScale(asBoss);
-            return new Bounds(restBounds.center * scale, restBounds.size * scale);
-        }
-        public float size = 1.3f, meshYaw, impactTime = .5f;
+        [NonSerialized] internal EnemySole[] soles;
+        public float size = 1f, meshYaw, impactTime = .5f;
     }
 
     [DefaultExecutionOrder(-100)]
@@ -560,7 +559,7 @@ namespace S.Battle
             bool directDamage = true, Vector3? impactDirection = null) =>
             Combat.ApplyContact(shot, actor, point, normal, dir, damage, directDamage, impactDirection);
 
-        internal bool TrySpawn(EnemySpec spec, bool asBoss = false) => enemyRegistry.TrySpawn(spec, asBoss);
+        internal bool TrySpawn(EnemySpec spec) => enemyRegistry.TrySpawn(spec);
         internal BattleEnemy SpawnAt(EnemySpec spec, bool asBoss, Vector3 point) => enemyRegistry.SpawnAt(spec, asBoss, point);
         internal void Retire(BattleEnemy actor, EnemySpec spec)
         {

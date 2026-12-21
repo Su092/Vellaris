@@ -1,0 +1,499 @@
+using System;
+using S.Player;
+using UnityEngine;
+using Ornament = S.Player.QingciRetarget.Ornament;
+
+namespace S.Battle
+{
+    // The same Qingci idle/run mixer and elastic pose drive characters and enemies.
+    // The enemy's live joints are retargeted from that pose. Clip time is only a combat
+    // marker, never the gait clock. The death clip owns the ink and visibility channels.
+    internal sealed partial class EnemyMotion : IDisposable
+    {
+        enum Part
+        {
+            Core, Ring, Leg, Knee, Foot, Crown, Fin, Cap, Tendril, Curl, Tip, Wing, Spar, Head, Tail, Sting,
+            Arm, Claw, Crest, Pad, Dome, NeckLow, NeckHigh, Skirt, Plate, Helm, Guard, Horn
+        }
+
+        sealed class Joint
+        {
+            public readonly Transform bone;
+            public readonly Part part;
+            public readonly float side;
+            public readonly bool rear, middle, centre, outer;
+            public readonly Pose rest, origin;
+            public readonly Joint parent;
+            readonly Quaternion toParent, fromJoint;
+            public Vector3 angle, rate;
+            public Pose previous;
+            public Vector3 previousScale;
+
+            public Joint(Transform t, Transform model, Joint parent)
+            {
+                bone = t;
+                this.parent = parent;
+                rest = new Pose(t.localPosition, t.localRotation);
+                origin = new Pose(model.InverseTransformPoint(t.position), Quaternion.Inverse(model.rotation) * t.rotation);
+                toParent = Quaternion.Inverse(t.parent.rotation) * model.rotation;
+                fromJoint = Quaternion.Inverse(toParent) * rest.rotation;
+                string name = t.name;
+                int dot = name.IndexOf('.');
+                part = (Part)Enum.Parse(typeof(Part), dot < 0 ? name : name.Substring(0, dot));
+                centre = name.EndsWith(".Center", StringComparison.Ordinal);
+                side = centre ? 0 : name.EndsWith(".L", StringComparison.Ordinal) ? -1 : 1;
+                rear = name.Contains("Rear");
+                middle = name.Contains("Mid");
+                outer = name.Contains("Outer");
+            }
+
+            public void Turn(Vector3 degrees) =>
+                bone.localRotation = toParent * Quaternion.Euler(degrees) * fromJoint;
+
+            public void Shift(Vector3 offset) => bone.localPosition = rest.position + toParent * offset;
+
+            public void Bend(Vector3 target, float frequency, float limit, float dt, bool reset)
+            {
+                Ornament.Follow(ref angle, ref rate, target, frequency, limit, dt, reset);
+                bone.localRotation = toParent * Ornament.Rotation(angle, limit) * fromJoint;
+            }
+        }
+
+        readonly EnemySpec spec;
+        readonly Transform model, bounce;
+        readonly Vector3 baseScale, inkRest, inkScale;
+        readonly Pose restBounce;
+        readonly Joint[] joints;
+        readonly Joint core, ring;
+        readonly SkinnedMeshRenderer skin, ink;
+        readonly EnemyCharacterPose pose;
+        readonly float height, flex;
+        readonly bool flying, floating, soft, pincer, plated, neck, tripod, hasFins;
+
+        System.Random noise;
+        float cyclesPerMeter, moodTime, weight, weightRate;
+        float flightPhase, flapRate, flightRate, hoverPhase, driftPhase;
+        Vector3 gaze, gazeVelocity, interest, upper, upperVelocity;
+        float beat, tipBeat, lungeSide, trot, swimPhase, swimPulse, swimGain;
+        bool looking, fresh, hitImpulse, dying, wasShot;
+        Pose previousBounce;
+        Vector3 previousScale;
+        float previousFloor, deathGround;
+        Vector3 strideDirection;
+
+        internal bool BurstVisible => ink.isVisible;
+        internal float FlightHeight { get; private set; }
+        internal Vector3 Muzzle => ring != null ? ring.bone.position : core.bone.position;
+
+        internal EnemyMotion(Transform model, EnemySpec spec, float height, QingciMotionSource source, MeshCollider ground)
+        {
+            this.model = model;
+            this.spec = spec;
+            this.height = height;
+            terrain = ground;
+            bounce = model.Find("Rig/Root/Bounce");
+            baseScale = bounce.localScale;
+            restBounce = new Pose(bounce.localPosition, bounce.localRotation);
+            skin = model.Find("Body").GetComponent<SkinnedMeshRenderer>();
+            ink = model.Find("Rig/InkBurst").GetComponent<SkinnedMeshRenderer>();
+            inkRest = ink.transform.localPosition;
+            inkScale = ink.transform.localScale;
+            var children = bounce.Find("Core").GetComponentsInChildren<Transform>();
+            joints = new Joint[children.Length];
+            int count = 0;
+            for (int i = 0; i < children.Length; i++)
+            {
+                Joint parent = null;
+                for (int k = i - 1; k >= 0; k--)
+                    if (joints[k].bone == children[i].parent) { parent = joints[k]; break; }
+                var j = joints[i] = new Joint(children[i], model, parent);
+                switch (j.part)
+                {
+                    case Part.Ring: ring = j; break;
+                    case Part.Fin: hasFins = true; break;
+                    case Part.Wing: flying = true; break;
+                    case Part.Cap: floating = true; break;
+                    case Part.Dome: soft = true; break;
+                    case Part.Arm: pincer = true; break;
+                    case Part.Plate: plated = true; break;
+                    case Part.NeckLow: neck = true; break;
+                    case Part.Foot: count++; break;
+                }
+            }
+            core = joints[0];
+            tripod = count == 3;
+            feet = new Foot[count];
+            count = 0;
+            foreach (var j in joints)
+                if (j.part == Part.Foot) feet[count++] = new Foot(j, tripod, pincer);
+            skinBones = skin.bones;
+            spec.soles ??= EnemySole.Build(model, skin, height);
+            if (feet.Length >= 3) Foot.BindStance(feet, spec.soles, skinBones);
+            foreach (var sole in spec.soles)
+                footprint = Mathf.Max(footprint, Vector3.ProjectOnPlane(sole.centre, Vector3.up).magnitude);
+            flex = spec.boss ? .60f : plated ? .8f : floating ? .88f : 1f;
+            pose = new EnemyCharacterPose(model, source, ground, height);
+        }
+
+        float Range(float lo, float hi) => Mathf.Lerp(lo, hi, (float)noise.NextDouble());
+
+#if UNITY_EDITOR
+        // Standalone review tools have no BattleEnemy to supply the spawn row.
+        internal void Reset(int seed) => Reset(seed, S.Core.Balance.GameDataCatalog.Current.GetEnemyStats(
+            spec.model.name, (S.Core.Balance.EnemyArchetypeRole)spec.role, spec.elite, spec.boss).CycleMeters);
+#endif
+
+        internal void Reset(int seed, float cycleMeters)
+        {
+            if (!(cycleMeters > 0f) || !float.IsFinite(cycleMeters))
+                throw new ArgumentOutOfRangeException(nameof(cycleMeters));
+            noise = new System.Random(seed);
+            float tempo = Range(.92f, 1.08f);
+            // Hovering creatures already vary each stroke via flapRate.
+            cyclesPerMeter = (floating || flying ? 1f : tempo) / cycleMeters;
+            strideDirection = Vector3.forward;
+            trot = swimGain = swimPulse = 0f;
+            pose.Reset(Range(0, 1), Range(0, 1), Range(.84f, 1.13f));
+            moodTime = Range(.13f, 1.02f);
+            hoverPhase = Range(0f, 1f);
+            flightPhase = swimPhase = Range(0f, 1f);
+            driftPhase = flightPhase;
+            flapRate = Range(.9f, 1.06f);
+            lungeSide = noise.Next(2) == 0 ? -1 : 1;
+            FlightHeight = flightRate = weight = weightRate = 0f;
+            upper = upperVelocity = gaze = gazeVelocity = interest = Vector3.zero;
+            looking = hitImpulse = dying = wasShot = onSurface = false;
+            jelly = default;
+            patch = default;
+            relief = 0f;
+            fresh = true;
+            skin.enabled = true;
+            ink.enabled = false;
+            ink.transform.localPosition = inkRest;
+            ink.transform.localScale = inkScale;
+            foreach (var j in joints) j.angle = j.rate = Vector3.zero;
+            foreach (var foot in feet) foot.Reset();
+            Neutral();
+        }
+
+        public void Dispose() => pose.Dispose();
+
+        internal void Hit() => hitImpulse = true;
+
+        void Neutral()
+        {
+            // Root carries the FBX axis conversion. The local rest rotation of Bounce cancels it.
+            bounce.SetLocalPositionAndRotation(restBounce.position, restBounce.rotation);
+            bounce.localScale = baseScale;
+            foreach (var j in joints)
+            {
+                j.bone.SetLocalPositionAndRotation(j.rest.position, j.rest.rotation);
+                j.bone.localScale = Vector3.one;
+            }
+        }
+
+        // Crown and fins share skin weights with the rim. Carry their pivots
+        // around the aperture, leaving the legs in Core's unscaled space.
+        void AimRing(float phase)
+        {
+            float scale = RingScale(phase, spec.impactTime);
+            float charge = (1f - scale) / .365f;
+            float angle = (hasFins ? 11.5f : -10f) * charge;
+            var turn = Quaternion.AngleAxis(angle, Vector3.forward);
+            var settle = Vector3.down * (.119f * height * charge);
+            foreach (var j in joints)
+            {
+                if (j.part != Part.Ring && j.part != Part.Crown && j.part != Part.Fin) continue;
+                var radius = j.origin.position - ring.origin.position;
+                j.Shift(turn * (scale * radius) - radius + settle);
+                j.Turn(Vector3.forward * angle);
+                j.bone.localScale = Vector3.one * scale;
+            }
+        }
+
+        internal static float RingScale(float phase, float release)
+        {
+            if (phase <= release)
+            {
+                float t = Mathf.Clamp01(phase / release);
+                return Mathf.Lerp(1f, .635f, Ease(0f, .957f, t * (.52f + .48f * t)));
+            }
+            float u = Mathf.InverseLerp(release, 1f, phase);
+            float t2 = u * .585f;
+            const float decay = 24f * .43f, oscillation = 21.667f;
+            float response = Mathf.Exp(-decay * t2) * (Mathf.Cos(oscillation * t2)
+                + decay / oscillation * Mathf.Sin(oscillation * t2));
+            return 1f - .365f * response * (1f - Ease(.62f, 1f, u));
+        }
+
+        static float Ease(float start, float end, float t) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, end, t));
+
+        // Timing is in seconds. The hit always lands at the gameplay marker, but the
+        // preparatory weight shift, quick extension and follow-through vary by anatomy.
+        readonly struct Gesture
+        {
+            public readonly float load, strike, recoil, flinch, power;
+            public Gesture(EnemyMotion m, AnimationClip clip, float t)
+            {
+                load = strike = recoil = flinch = 0f;
+                if (clip == m.spec.hit)
+                    flinch = Ease(0, .065f, t) * (1f - Ease(.083f, clip.length * .78f, t));
+                if (clip == m.spec.attack)
+                {
+                    float release = m.spec.impactTime * clip.length;
+                    float snap = m.spec.boss ? .194f : m.neck ? .132f : m.flying ? .154f : .116f;
+                    float settle = m.spec.boss || m.plated ? .38f : m.pincer ? .29f : .235f;
+                    float lead = release - snap;
+                    load = Ease(0f, lead * (m.soft ? .97f : .79f), t) * (1f - Ease(lead, release, t));
+                    strike = Ease(lead, release, t) * (1f - Ease(release + .052f, release + settle, t));
+                    recoil = Ease(release + .05f, release + settle, t) *
+                        (1f - Ease(release + settle, clip.length - .025f, t));
+                }
+                power = strike - .72f * load - .21f * recoil - .76f * flinch;
+            }
+        }
+
+        void Attend(float dt, Vector3 aim, float relax)
+        {
+            // Short looks are separated by rests. A change of target or attack recentres
+            // the head; left/right weight transfer has its own, slower response.
+            moodTime -= dt;
+            if (moodTime <= 0f)
+            {
+                looking = !looking;
+                interest = looking ? new Vector3(Range(-5f, 4f), Range(-15f, 15f), Range(-6f, 6f)) : Vector3.zero;
+                moodTime = looking ? Range(.38f, 1.08f) : Range(.62f, 2.16f);
+            }
+            float yaw = aim.sqrMagnitude < .0001f ? 0 : Mathf.Atan2(aim.x, aim.z) * Mathf.Rad2Deg;
+            float pitch = -Mathf.Asin(Mathf.Clamp(aim.y, -1f, 1f)) * Mathf.Rad2Deg;
+            var target = new Vector3(Mathf.Clamp(pitch, -15f, 14f), Mathf.Clamp(yaw, -19f, 19f), 0);
+            Ornament.Follow(ref gaze, ref gazeVelocity, target + interest * relax, 17f, 24f, dt, fresh);
+            float shift = (interest.y * .052f + interest.z * .07f) * relax;
+            int steps = Mathf.CeilToInt(dt * 120f);
+            for (int n = 0; n < steps; n++)
+                QingciElasticMotion.Spring(ref weight, ref weightRate, shift, 8f, .73f, dt / steps);
+        }
+
+        // The motor already measured the surface below the body. Keep the gait
+        // in a level frame, then orient its complete footprint as a unit. Restore
+        // that frame before the next solve or the blend into the death clip.
+        internal void Sample(AnimationClip clip, float time, float dt, Vector3 localVelocity, Vector3 aim,
+            Plane surface = default)
+        {
+            if (onSurface) bounce.SetLocalPositionAndRotation(levelPose.position, levelPose.rotation);
+            onSurface = (soft || feet.Length >= 3) && surface.normal.y > .7f;
+            if (clip == spec.death && !dying)
+                deathGround = onSurface ? 0f : surface.normal.y > .7f
+                    ? -surface.GetDistanceToPoint(model.position) / surface.normal.y
+                    : flying ? -spec.hoverHeight - FlightHeight : 0f;
+            Evaluate(clip, time, dt, localVelocity, aim);
+            if (!onSurface) return;
+            levelPose = new Pose(bounce.localPosition, bounce.localRotation);
+            if (!skin.enabled) return;
+            AlignToSurface(surface);
+        }
+
+        void Evaluate(AnimationClip clip, float time, float dt, Vector3 localVelocity, Vector3 aim)
+        {
+            if (clip == spec.death)
+            {
+                Death(time, Mathf.Min(dt, .14f));
+                return;
+            }
+            bool walk = clip == spec.walk;
+            // A newly spawned or recycled model is in its bind pose until the first tick.
+            if (fresh && walk && dt <= 0f) return;
+            bool shot = clip == spec.attack && spec.role == EnemyRole.Ranged;
+            if (clip == spec.attack && time == 0f)
+                lungeSide = Mathf.Abs(weight) > .19f ? Mathf.Sign(weight) : -lungeSide;
+            float h = Mathf.Min(.14f, dt);
+            var g = new Gesture(this, clip, time);
+            float relax = walk ? 1f - .88f * pose.Run : 0f;
+            Attend(h, aim, relax);
+            // Only planar travel advances gait. Status, strafing and collision slowdown
+            // are already in the motor velocity. Never scale the combat or spring clock.
+            var travel = walk ? Vector3.ProjectOnPlane(localVelocity, Vector3.up) : Vector3.zero;
+            float speed = travel.magnitude;
+            float cycles = speed * cyclesPerMeter;
+            pose.Advance(dt, travel, flying ? .32f * cycles : cycles, gaze.x, hitImpulse);
+            if (dt > 0f) hitImpulse = false;
+            if (shot)
+            {
+                Neutral();
+                AimRing(time / clip.length);
+                wasShot = true;
+                foreach (var foot in feet) foot.Reset();
+                fresh = true;
+                return;
+            }
+
+            if (wasShot)
+            {
+                wasShot = false;
+                Neutral();
+            }
+            if (feet.Length == 4)
+            {
+                // Keep the stride clock continuous when changing gait. The fore
+                // feet progressively move closer in time to the opposite hind feet.
+                trot = Mathf.MoveTowards(trot, Ease(2.05f, 4.15f, speed), h * 3.5f);
+                if (travel.sqrMagnitude > .001f)
+                    strideDirection = Vector3.Lerp(strideDirection, travel.normalized, fresh ? 1f : 1f - Mathf.Exp(-16f * h));
+            }
+            if (floating) Swim(h, speed, clip == spec.attack, g);
+            if (soft)
+            {
+                JellyBody(h, g, travel, cycles);
+                Ground(g);
+                fresh = false;
+                return;
+            }
+            if (flying) Fly(h, g, cycles);
+            Body(h, g);
+            // A long kinematic chain takes several frames to transmit a strike. Drive
+            // its root early so the claw or tip arrives with the gameplay impact.
+            float lead = floating ? .055f : pincer ? .077f : neck ? .066f : flying ? .067f : spec.boss ? .052f : 0f;
+            var reach = clip == spec.attack && lead > 0f
+                ? new Gesture(this, clip, Mathf.Min(clip.length, time + lead * Ease(0f, .19f, time))) : g;
+            Appendages(h, reach, g);
+            foreach (var foot in feet) foot.Place(this, h, g);
+            if (feet.Length >= 3) BalanceFeet(g);
+            if (!flying) Ground(g);
+            fresh = false;
+        }
+
+        void Body(float dt, Gesture g)
+        {
+            float breath = (pose.Chest.x - 2.2f) * (1f - pose.Run);
+            float squash = (pose.Scale - 1f) * flex + .009f * breath * flex
+                - g.load * (spec.boss ? .058f : .105f)
+                + g.strike * (spec.boss ? -.105f : .082f)
+                - .045f * g.recoil - .115f * g.flinch;
+            float vertical = Mathf.Clamp(1f + squash, .71f, 1.26f);
+            float width = 1f / Mathf.Sqrt(vertical);
+            bounce.localScale = Vector3.Scale(baseScale, new Vector3(width, vertical, width));
+            // Shift towards the supporting side using actual foot elevation, including
+            // the short corrective step on a turn. Broad stances need less roll.
+            float support = Mathf.Clamp((pose.Right.step.y - pose.Left.step.y) * 15f, -1f, 1f);
+            support *= (feet.Length == 2 ? 1f : tripod ? .79f : feet.Length > 0 ? .47f : .24f) *
+                (1f - Mathf.Clamp01(g.load + g.strike + g.flinch));
+            if (feet.Length == 4)
+            {
+                // Weight flows off the hind leg as the same-side foreleg starts its swing.
+                float phase = pose.StridePhase * (2f * Mathf.PI);
+                support = -Mathf.Sin(phase) * (1f - trot) * pose.Run * .53f;
+            }
+            var shift = new Vector3(1.43f * pose.Offset.x - support * .022f + weight * .031f, 0, 0);
+            shift.z = (spec.boss ? .148f : .114f) * g.power - .021f * g.load;
+            shift.x += lungeSide * (.032f * g.load - .018f * g.strike);
+            if (feet.Length >= 3)
+            {
+                if (feet.Length == 4) shift.x = weight * .022f - support * .034f;
+                shift.x *= .74f;
+                shift.z *= .62f;
+            }
+            if (floating)
+            {
+                shift.x *= .42f;
+                shift.y = .064f + .13f * pose.Offset.y + breath * .009f - .057f * g.strike - swimPulse * .031f;
+                shift.z -= swimPulse * .024f;
+            }
+            else if (flying) shift.y = beat * .045f - g.strike * .196f;
+            else shift.y = Mathf.Max(0f, pose.Offset.y - .060f * pose.Run) * .72f;
+            bounce.position = model.TransformPoint(shift * height);
+
+            // The weight-bearing body leads. The upper joints and ornaments absorb
+            // the difference between the current direction and the delayed one.
+            var balance = pose.Hips + pose.Chest * (neck ? .43f : .78f);
+            balance.y += gaze.y * .36f;
+            balance.z += support * 3.7f - weight * 4.9f + gaze.z * .56f;
+            balance.x += (spec.boss ? 18f : flying ? 20f : neck ? 9f : 13f) * g.power;
+            balance.y += lungeSide * (9f * g.load - 4f * g.strike);
+            balance.z += lungeSide * (3f * g.load - 6.5f * g.flinch);
+            if (feet.Length >= 3)
+            {
+                // The character can lean over a single hip. On a wide stance
+                // carry the lean in the upper body; avoid lifting the rear row.
+                float action = Mathf.Clamp01(g.load + g.strike + g.flinch);
+                balance.x *= Mathf.Lerp(plated ? .073f : .13f, .65f, action);
+                balance.z *= Mathf.Lerp(plated ? .23f : .37f, .61f, action);
+                balance.y *= Mathf.Lerp(.72f, 1f, action);
+            }
+            if (floating)
+            {
+                balance *= Mathf.Lerp(.38f, .85f, Mathf.Clamp01(g.strike + g.flinch));
+                balance.x += 3.4f * swimPulse;
+            }
+            Ornament.Follow(ref upper, ref upperVelocity, balance, spec.boss ? 15f : 19f, 35f, dt, fresh);
+            core.Turn(balance);
+            core.angle = balance;
+        }
+
+        void Death(float time, float dt)
+        {
+            if (!dying)
+            {
+                dying = true;
+                previousBounce = new Pose(bounce.localPosition, bounce.localRotation);
+                previousScale = bounce.localScale;
+                previousFloor = 0f;
+                if (spec.soles.Length > 0)
+                {
+                    previousFloor = float.PositiveInfinity;
+                    foreach (var sole in spec.soles)
+                        previousFloor = Mathf.Min(previousFloor, sole.LowestY(skinBones) - model.position.y);
+                }
+                foreach (var j in joints)
+                {
+                    j.previous = new Pose(j.bone.localPosition, j.bone.localRotation);
+                    j.previousScale = j.bone.localScale;
+                }
+            }
+            // Only use the authored visibility and ink channels. Shrinking Core
+            // would pull feet upward, especially during an interrupted attack.
+            // The final 13 frames of each 24 fps clip are the ink burst.
+            float end = Mathf.Max(.2f, spec.death.length - 13f / 24f);
+            spec.death.SampleAnimation(model.gameObject, time);
+            if (!skin.enabled)
+            {
+                // The falling body has already reached the surface. Start the
+                // split there, including when the actor itself still hovers.
+                var burst = ink.transform;
+                burst.localPosition = inkRest + burst.parent.InverseTransformVector(Vector3.up * deathGround);
+                float age = time - end;
+                burst.localScale = inkScale * (1.04f + .24f * Ease(0f, .064f, age)
+                    - .28f * Ease(.09f, .31f, age));
+                return;
+            }
+            foreach (var j in joints)
+            {
+                j.bone.SetLocalPositionAndRotation(j.previous.position, j.previous.rotation);
+                j.bone.localScale = j.previousScale;
+            }
+            // Keep compression independent of the clip's remaining ink lifetime.
+            float compress = Ease(0f, .5f, time);
+            float expand = Ease(.515f, end, time);
+            float scale = 1f - .20f * compress + .40f * expand;
+            bounce.SetLocalPositionAndRotation(previousBounce.position * scale, previousBounce.rotation);
+            bounce.localScale = previousScale * scale;
+            float floor = Mathf.Lerp(previousFloor, deathGround, Ease(0f, flying ? .32f : .16f, time));
+            if (floating)
+            {
+                // Keep the wave travelling down the arms while the cap folds.
+                // Recompute support because the lowest tip can change mid-stroke.
+                Swim(dt, 0f, false, default);
+                foreach (var j in joints)
+                    if (j.part == Part.Tendril || j.part == Part.Curl || j.part == Part.Tip)
+                        Arm(j, dt, default, default, Vector3.zero, compress - 1.55f * expand);
+                if (spec.soles.Length > 0)
+                {
+                    float low = float.PositiveInfinity;
+                    foreach (var sole in spec.soles) low = Mathf.Min(low, sole.LowestY(skinBones));
+                    bounce.position += Vector3.up * (floor + model.position.y - low);
+                }
+            }
+            else bounce.position += Vector3.up * (floor - previousFloor * scale);
+        }
+    }
+}

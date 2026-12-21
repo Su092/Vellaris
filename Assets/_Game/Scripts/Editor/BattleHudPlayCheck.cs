@@ -258,8 +258,7 @@ public static class BattleHudPlayCheck
     static void VerifyEliteContour(BattleEnemy elite, EnemySpec spec)
     {
         var model = elite.transform.GetChild(0);
-        float scale = model.localScale.x / spec.size;
-        Require(Mathf.Abs(scale * scale * scale - 1.4f) < .001f, "Elite volume");
+        Require(model.localScale == Vector3.one * spec.size, "Elite scale must match the scene");
         var body = model.Find("Body").GetComponent<SkinnedMeshRenderer>();
         const int layer = 29, size = 192;
         var camera = new GameObject("Contour check").AddComponent<Camera>();

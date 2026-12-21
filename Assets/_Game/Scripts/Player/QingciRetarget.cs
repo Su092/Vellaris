@@ -17,18 +17,25 @@ namespace S.Player
 
         internal Vector3 Palm => right.Palm;
 
-        internal QingciRetarget(Transform body, GameObject qingci, bool includeSkin = false)
+        // Enemies and guest characters both need the reference joints without a second skin.
+        internal static Transform CreateSource(Transform body, GameObject qingci, bool includeSkin)
         {
-            Source = includeSkin ? Object.Instantiate(qingci, body, false).transform
+            var source = includeSkin ? Object.Instantiate(qingci, body, false).transform
                                  : new GameObject("Qingci motion").transform;
             if (!includeSkin)
             {
-                Source.SetParent(body, false);
-                Object.Instantiate(qingci.transform.Find("Rig"), Source, false).name = "Rig";
+                source.SetParent(body, false);
+                Object.Instantiate(qingci.transform.Find("Rig"), source, false).name = "Rig";
             }
-            Source.name = "Qingci motion";
-            Source.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-            Source.localScale = Vector3.one;
+            source.name = "Qingci motion";
+            source.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            source.localScale = Vector3.one;
+            return source;
+        }
+
+        internal QingciRetarget(Transform body, GameObject qingci, bool includeSkin = false)
+        {
+            Source = CreateSource(body, qingci, includeSkin);
             var rig = Source.Find("Rig");
             sourceBounce = rig.Find("Root/Bounce");
             sourceHips = sourceBounce.Find("Hips");
@@ -110,7 +117,7 @@ namespace S.Player
 
         // Each visible joint follows its own damped target, relative to bind pose.
         // No motion is written to the reference skeleton or accumulated on the skin.
-        sealed class Ornament
+        internal sealed class Ornament
         {
             readonly Transform root, tip;
             readonly Quaternion rest, tipRest;
@@ -144,7 +151,7 @@ namespace S.Player
             }
 
             // Ease into the stop without clipping the spring's return velocity.
-            static Quaternion Rotation(Vector3 value, float limit)
+            internal static Quaternion Rotation(Vector3 value, float limit)
             {
                 float angle = value.magnitude;
                 if (angle < .0001f) return Quaternion.identity;
@@ -154,7 +161,7 @@ namespace S.Player
                 return Quaternion.AngleAxis(angle, value);
             }
 
-            static void Follow(ref Vector3 value, ref Vector3 velocity, Vector3 target,
+            internal static void Follow(ref Vector3 value, ref Vector3 velocity, Vector3 target,
                 float frequency, float limit, float dt, bool reset)
             {
                 target = Vector3.ClampMagnitude(target, limit);

@@ -42,6 +42,7 @@ namespace S.Battle
 
         internal const float ModelScale = 1.155f;
         internal AnimationClip Idle => idle;
+        internal QingciMotionSource MotionSource => new QingciMotionSource(model, idle, run, elasticMotion);
         internal PlayerRoster Roster { get; private set; }
         internal PlayerRoster.Character Character { get; private set; }
         SkinnedMeshRenderer handsSkin;
