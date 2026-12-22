@@ -20,6 +20,7 @@ namespace S.Battle
         [SerializeField] PartDetailView shopDetail;
         ShopView shop;
 
+        internal IPartVisualProvider PartVisuals => itemChoice;
         internal Font TextFont => textFont;
         internal Font HeadingFont => headingFont;
         internal Font LocalizedFont => localizedFont;

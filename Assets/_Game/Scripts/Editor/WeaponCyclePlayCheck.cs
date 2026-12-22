@@ -84,37 +84,20 @@ public static class WeaponCyclePlayCheck
         for (int i=0;i<items.Length;i++) game.Run.Equipment[i]=new ChainItem(items[i]);
         game.Gun.Refresh();
     }
-    static void VerifyFocusTransfer(BattleEnemy source, Vector3 point)
+    static void VerifyFocusIsolation(BattleEnemy source, Vector3 point)
     {
         var near = (BattleEnemy)Call("SpawnAt", game.roster[0], false, point + game.transform.right * 2f);
-        var far = (BattleEnemy)Call("SpawnAt", game.roster[0], false, point - game.transform.right * 4f);
-        var hp = typeof(BattleEnemy).GetProperty("Hp");
         var hits = typeof(BattleEnemy).GetField("focusHits", Methods);
-        int Stacks(BattleEnemy enemy) => (int)hits.GetValue(enemy);
-        hp.SetValue(near, 300f);
-        hp.SetValue(far, 300f);
         Physics.SyncTransforms();
-
-        for (int i = 0; i < 3; ++i) Fire(source.Aim);
-        for (int i = 0; i < 2; ++i) Fire(near.Aim);
-        for (int i = 0; i < 3; ++i) Fire(far.Aim);
-        float before = far.Hp;
-        hp.SetValue(source, 1f);
         Fire(source.Aim);
-        Check(source.Hp == 0 && Stacks(source) == 0 && Stacks(near) == 6 && Stacks(far) == 3,
-            "Lethal focus hit transfers all four stacks only to the nearest enemy");
+        Fire(near.Aim);
+        Check((int)hits.GetValue(near) == 1 && (int)hits.GetValue(source) == 1, $"Independent marks {hits.GetValue(source)}/{hits.GetValue(near)}");
+        source.Hit(source.Hp);
+        Check((int)hits.GetValue(near) == 1, "Focus must not transfer to a different enemy");
         near.Hit(near.Hp);
-        Check(Stacks(far) == 7 && far.Hp == before, "Non-beam kill merges focus up to seven without damage");
-        Fire(far.Aim);
-        Check(Stacks(far) == 0 && Mathf.Abs(before - far.Hp - 18 * 3.3f) < .001f,
-            "First hit after inheriting seven stacks triggers a single burst");
-        Fire(far.Aim);
-        Check(Stacks(far) == 1, "Burst restarts the count");
-        far.Hit(far.Hp);
-        Check(Stacks(far) == 0, "Last enemy leaves no pending focus stacks");
         game.Gun.StartReload();
         game.Gun.Tick(game.Gun.ReloadDuration);
-        Debug.Log("FOCUS TRANSFER PASS");
+        Debug.Log("FOCUS ISOLATION PASS");
     }
 
     static IEnumerator VerifyStationFeedback()
@@ -174,6 +157,39 @@ public static class WeaponCyclePlayCheck
         Check(game.Run.Bag[0] == null, "Completed hold and release did not discard");
     }
 
+    static void VerifyDescriptions(bool chest)
+    {
+        var view = Object.FindObjectsByType<BattleItemChoiceView>(FindObjectsSortMode.None).Single(v => v.Showing);
+        var cards = (BattleItemChoiceView.CardSlot[])typeof(BattleItemChoiceView).GetField("cards", Methods).GetValue(view);
+        var brief = view.transform.Find("BriefDescription").GetComponent<UnityEngine.UI.Button>();
+        var detail = view.transform.Find("DetailedDescription").GetComponent<UnityEngine.UI.Button>();
+        var identity = game.Offers;
+        int picks = game.ChestPicks;
+        var weapon = chest && identity.Length < cards.Length ? cards[identity.Length] : null;
+        string gunText = weapon?.descText.text;
+
+        void Verify(bool detailed)
+        {
+            for (int i = 0; i < identity.Length; i++)
+            {
+                var row = game.Catalog.GetPartText(identity[i]);
+                Check(BattleItemChoiceBuilder.ShowsIcon(cards[i].iconImage, identity[i]), "Reward icon " + identity[i]);
+                Check(cards[i].nameText.text == Parts.Name(identity[i]) &&
+                    cards[i].descText.text == row.HighlightedDescription(1, detailed), "Selection text " + identity[i]);
+            }
+            Check(weapon == null || BattleItemChoiceBuilder.ShowsNoIcon(weapon.iconImage), "Weapon card inherited a part ID");
+            Check(game.Offers == identity && picks == game.ChestPicks && gunText == weapon?.descText.text,
+                "Changing description must preserve offers, selections and weapon card");
+        }
+        Check(brief.interactable && detail.interactable, "Missing description controls");
+        Verify(chest);
+        brief.onClick.Invoke();
+        Verify(false);
+        detail.onClick.Invoke();
+        Verify(true);
+        Debug.Log(chest ? "CHEST DESCRIPTIONS PASS" : "LEVEL DESCRIPTIONS PASS");
+    }
+
     static IEnumerator Exercise()
     {
         Time.captureDeltaTime=1f/60f;
@@ -192,16 +208,17 @@ public static class WeaponCyclePlayCheck
             Check(game.Gun.Mode != startMode && label.text != initialText, "Mode switch and HUD");
             Check(game.Gun.SelectMode(startMode), "Restore opening mode");
         }
-        Equip(Part.Charge, Part.DewCore);
-        Check(game.Gun.SelectMode(AttackMode.Charge), "Modifier unlock");
+        Equip(Part.ChargeLaser);
+        Check(game.Gun.SelectMode(AttackMode.Charge), "Laser unlock");
         game.Gun.Trigger(true, true, 0, out _);
         game.CycleAttackMode(true);
         Check(!game.Gun.Charging && game.Gun.Mode != AttackMode.Charge, "Switch cancels charge");
         Equip(Part.DewCore);
-        Check(game.Gun.SelectMode(startMode), "Restore after accessory removal");
+        Check(game.Gun.SelectMode(startMode), "Restore after laser removal");
         Debug.Log("ATTACK MODE HUD PASS");
         game.Collect(game.Run.Need);
         Check(game.Screen==ScreenState.Upgrade,"XP opens reward");
+        VerifyDescriptions(false);
         var offered=game.Offers[0];
         game.Choose(0);
         Check(game.Playing && game.Run.Bag[0].Kind==offered,"reward stored");
@@ -246,6 +263,8 @@ public static class WeaponCyclePlayCheck
         typeof(BattleEnemy).GetField("speed",Methods).SetValue(target,0f);
         Physics.SyncTransforms();
         Equip(Part.Magnet);
+        typeof(BattleEnemy).GetProperty("Hp").SetValue(target,500f);
+        typeof(BattleEnemy).GetField("nextRecoilTime",Methods).SetValue(target,float.PositiveInfinity);
         float before=target.Hp;
         Fire(target.Aim);
         Check(FlightIs("MagnetPositiveProjectile"),"positive pole uses imported projectile");
@@ -284,9 +303,9 @@ public static class WeaponCyclePlayCheck
             yield return null;
         }
         Check(joinedAt>=0 && formedAt>joinedAt && formedAt-joinedAt<.17f && fell && landedAt>formedAt &&
-            landedAt-joinedAt<.29f && damageAtLanding,"fast merge, lightning ball descent and contact damage");
+            landedAt-joinedAt<.29f && damageAtLanding,$"Magnet merge {joinedAt}/{formedAt}/{landedAt} fall={fell} hit={damageAtLanding}");
         Check(!GameObject.Find("正极") && !GameObject.Find("负极"),"resonated glyphs retire after impact");
-        Check(target.Hp<=before-19.7f,"two magnetic hits and dual-pole damage: "+(before-target.Hp));
+        Check(Mathf.Abs(before-target.Hp-18f*(.55f*2+1.1f))<.001f,"two magnetic hits and dual-pole damage: "+(before-target.Hp));
         float magnetEnd=Time.time+4.1f;
         while(Time.time<magnetEnd) yield return null;
         before=target.Hp;
@@ -296,12 +315,12 @@ public static class WeaponCyclePlayCheck
         Check(FlightIs("GravityProjectile"),"gravity uses imported projectile");
         end=Time.time+.45f;
         while(Time.time<end) yield return null;
-        Check(game.Gun.Ammo==ammo-6 && target.Hp==before && GameObject.Find("引力弹黑洞"),"gravity contact and fee");
+        Check(game.Gun.Ammo==ammo-4 && Mathf.Abs(before-target.Hp-18*.6f)<.001f && GameObject.Find("引力黑洞"),"gravity contact and fee");
 
         var particles=GameObject.Find("引力场粒子").GetComponent<ParticleSystem>();
-        Check(MeshIs("引力弹黑洞","GravityWellCore") && particles.particleCount>0,"gravity well core and attraction particles");
+        Check(MeshIs("引力黑洞","GravityWellCore") && particles.particleCount>0,"gravity well core and attraction particles");
         Check(Vector3.Dot(particles.transform.up,Vector3.up)>.9999f &&
-            Vector3.Dot(GameObject.Find("引力弹黑洞").transform.up,Vector3.up)>.9999f,"horizontal gravity field and core");
+            Vector3.Dot(GameObject.Find("引力黑洞").transform.up,Vector3.up)>.9999f,"horizontal gravity field and core");
         int restingCount=particles.particleCount;
         end=Time.time+1f;
         bool gravityPulse=false;
@@ -310,7 +329,7 @@ public static class WeaponCyclePlayCheck
             gravityPulse |= particles.particleCount>restingCount;
             yield return null;
         }
-        Check(gravityPulse && Mathf.Abs(before-target.Hp-18*.55f*.3f)<.001f,"gravity pulse coincides with first damage tick");
+        Check(gravityPulse && Mathf.Abs(before-target.Hp-18*.6f*2)<.001f,"gravity pulse coincides with first damage tick");
         Equip(Part.ChargeLaser);
         Check(game.Gun.SelectMode(AttackMode.Charge), "Laser grants charge mode");
         game.Gun.Tick(1);
@@ -339,35 +358,13 @@ public static class WeaponCyclePlayCheck
             yield return null;
         }
         Object.Destroy(wall);
-        Check(!game.Gun.Channeling && game.Gun.Ammo==ammo-35,"35 paid laser ticks");
+        Check(!game.Gun.Channeling && game.Gun.Ammo==ammo-24,"12 paid laser ticks");
         Check(actorFlash && wallEnd,"laser shows distinct actor and wall effects");
 
         game.Gun.StartReload();
         game.Gun.Tick(game.Gun.ReloadDuration);
-        Equip(Part.Palu);
-        ammo=game.Gun.Ammo;
         var landing=(Vector3)Call("GroundBelow",game.transform.position+front*4);
-        for(int i=0;i<4;i++) Fire(landing);
-        Check(FlightIs("PaluThrowOrb"),"Palu uses imported throwing orb");
-        end=Time.time+1.3f;
-        bool hatch=false;
-        while(Time.time<end)
-        {
-            hatch |= MeshIs("PaluHatchUpper FX","PaluHatchUpper");
-            yield return null;
-        }
-        Check(hatch && MeshIs("帕鲁","PaluAlly"),"Palu spawns with hatch and ally meshes");
-        var allies=Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None).Where(r=>r.name=="帕鲁").ToArray();
-        Check(game.Gun.Ammo==ammo-20 && allies.Length==3,"paid throws and summon cap: "+allies.Length);
-        var near=(BattleEnemy)Call("SpawnAt",game.roster[0],false,landing+front*2);
-        before=near.Hp;
-        end=Time.time+1.6f;
-        while(Time.time<end) yield return null;
-        Check(near.Hp<before && game.Gun.Ammo==ammo-20,"friendly autonomous shots");
-        end=Time.time+5;
-        while(Time.time<end) yield return null;
-        Check(!GameObject.Find("帕鲁"),"allies expire");
-        Equip(Part.DewCore,Part.DewCore,Part.ImpactRelay,Part.ChargeLaser);
+        Equip(Part.DewCore,Part.ImpactRelay,Part.ChargeLaser);
         ammo=game.Gun.Ammo;
         Fire(landing);
         end=Time.time+.2f;
@@ -375,17 +372,17 @@ public static class WeaponCyclePlayCheck
         Check(Object.FindObjectsByType<LineRenderer>(FindObjectsSortMode.None).Any(line=>line.name=="蓄力激光"),"impact produced free laser");
         end=Time.time+.65f;
         while(Time.time<end) yield return null;
-        Check(game.Gun.Ammo==ammo-1 && !game.Gun.Channeling,"free relay ticks");
+        Check(game.Gun.Ammo==ammo-2 && !game.Gun.Channeling,"free relay ticks");
         Fire(landing);
         end=Time.time+.65f;
         while(Time.time<end) yield return null;
-        Check(game.Gun.Ammo==ammo-6,"ordinary right laser pays five ticks");
+        Check(game.Gun.Ammo==ammo-4 && !game.Gun.Channeling,"relayed right laser is removed from the cursor");
         game.Gun.StartReload();
         game.Gun.Tick(game.Gun.ReloadDuration);
         Check(game.Gun.Ammo==game.Gun.Capacity,"reload completes loop");
 
         foreach (var old in Object.FindObjectsByType<BattleEnemy>(FindObjectsSortMode.None))
-            if (old.Hp>0) old.Hit(old.MaxHp);
+            if (old.Hp>0) old.Hit(old.Hp);
         // Exercise each native projectile/beam path using the same gun and fresh stationary targets.
         foreach (var kind in new[]{Part.DewCore,Part.FocusCore,Part.SeedCore,Part.GrenadeCore,Part.HornCore})
         {
@@ -399,19 +396,21 @@ public static class WeaponCyclePlayCheck
             Fire(aim);
             end=Time.time+2;
             while(foe.Hp==before && Time.time<end) yield return null;
-            float coefficient=kind switch { Part.FocusCore=>.3f, Part.SeedCore=>.8f,
-                Part.GrenadeCore=>.85f, Part.HornCore=>.7f, _=>1f };
-            Check(Mathf.Abs(before-foe.Hp-18*coefficient)<.01f,"native impact "+kind+" damage "+(before-foe.Hp));
+            float coefficient=game.Catalog.GetAmmo(kind, 1).DamageMultiplier;
+            float hits = (before - foe.Hp) / (18f * coefficient);
+            Check(kind == Part.SeedCore ? hits >= .99f && hits <= 6.01f &&
+                Mathf.Abs(hits - Mathf.Round(hits)) < .001f : Mathf.Abs(hits - 1f) < .001f,
+                "native impact " + kind + " damage " + (before - foe.Hp));
             if (kind==Part.FocusCore)
             {
                 Check(FocusImpactAt(foe.Aim,foe.GetComponent<BoxCollider>().bounds.extents.magnitude+.2f,false),
                     "ordinary focus uses its original spark and ring colour after magnetic impacts");
-                for(int i=1;i<8;i++) { Fire(aim); yield return null; }
-                Check(Mathf.Abs(before-foe.Hp-18*(8*.3f+3))<.001f,"focus eighth hit");
+                for(int i=1;i<4;i++) { Fire(foe.Aim); yield return null; }
+                Check(Mathf.Abs(before-foe.Hp-18*(4*.4f+2))<.001f,"focus fourth hit");
                 var mark=GameObject.Find("Focus progress sprite");
                 Check(mark && mark.TryGetComponent(out UnityEngine.UI.RawImage ring) && ring.texture &&
                     ring.texture.name=="Battle_atlas_FocusProgress","focus progress rendered from the 2D atlas");
-                VerifyFocusTransfer(foe, point);
+                VerifyFocusIsolation(foe, point);
                 continue;
             }
             foe.Hit(foe.Hp);
@@ -444,7 +443,7 @@ public static class WeaponCyclePlayCheck
         Check(Vector3.Distance(mid,link.GetPosition(link.positionCount/2))>.0001f,"magnetic line moves between fixed targets");
         foreach (var old in Object.FindObjectsByType<BattleEnemy>(FindObjectsSortMode.None))
             if (old.Hp>0) old.Hit(old.Hp);
-        while (link) yield return null;
+        while (link && link.gameObject.activeSelf) yield return null;
         // Fire through the same projectile collision path as player input, on the arena mesh.
         var floorA = (Vector3)Call("GroundBelow", landing - game.transform.right * 1.6f);
         var floorB = (Vector3)Call("GroundBelow", landing + game.transform.right * 1.6f);
@@ -471,12 +470,16 @@ public static class WeaponCyclePlayCheck
         while (crossing.Hp == before && Time.time < end) yield return null;
         Check(crossing.Hp < before, "Terrain arc damages a crossing enemy");
         crossing.Hit(crossing.Hp);
-        while (terrainArc) yield return null;
+        while (terrainArc && terrainArc.activeSelf) yield return null;
+        end = Time.time + 3f;
+        while (Time.time < end) yield return null;
 
         foreach (bool floorFirst in new[] { true, false })
         {
-            var host = (BattleEnemy)Call("SpawnAt",game.roster[0],false,point);
+            var host = (BattleEnemy)Call("SpawnAt",walkingKind,false,point);
             typeof(BattleEnemy).GetField("speed",Methods).SetValue(host,0f);
+            yield return null;
+            Physics.SyncTransforms();
             Physics.SyncTransforms();
             Fire(floorFirst ? floorA : host.Aim);
             end = Time.time + .3f;
@@ -485,36 +488,15 @@ public static class WeaponCyclePlayCheck
             end = Time.time + .5f;
             while (!GameObject.Find("磁力线") && Time.time < end) yield return null;
             var mixedArc = GameObject.Find("磁力线");
-            Check(mixedArc, "Terrain/enemy pairing in either impact order");
+            Check(mixedArc, $"Terrain/enemy pairing, ground first={floorFirst} ammo={game.Gun.Ammo} hp={host.Hp}");
             host.Hit(host.Hp);
             yield return null;
             yield return null;
-            Check(!mixedArc, "Mixed link retires with its enemy");
+            Check(!mixedArc || !mixedArc.activeSelf, "Mixed link retires with its enemy");
+            end = Time.time + 5f;
+            while (Time.time < end) yield return null;
         }
 
-        // Measure each tier from actual impact and keep an eligible target alive for the whole lifetime.
-        foreach(int tier in new[]{2,3})
-        {
-            Equip(Part.Palu);
-            typeof(ChainItem).GetProperty("Level").SetValue(game.Run.Equipment[0],tier);
-            game.Gun.Refresh();
-            var dummy=(BattleEnemy)Call("SpawnAt",game.roster[0],false,landing+front*2);
-            typeof(BattleEnemy).GetField("speed",Methods).SetValue(dummy,0f);
-            typeof(BattleEnemy).GetProperty("Hp").SetValue(dummy,1000f);
-            Physics.SyncTransforms();
-            Fire(landing);
-            end=Time.time+2;
-            while(!GameObject.Find("帕鲁") && Time.time<end) yield return null;
-            var ally=GameObject.Find("帕鲁");
-            Check(ally,"summon landed tier "+tier);
-            float lifetime=tier==2 ? 10 : 15;
-            float spawned=Time.time;
-            while(Time.time<spawned+lifetime-.2f) yield return null;
-            Check(ally && 1000f-dummy.Hp>10*18*(tier==2 ? .54f : .72f),"summon keeps firing tier "+tier);
-            while(Time.time<spawned+lifetime+.2f) yield return null;
-            Check(!ally,"summon lifetime tier "+tier);
-            dummy.Hit(dummy.Hp);
-        }
         foreach (int tier in new[]{1,2,3})
         {
             Equip(Part.GrenadeCore);
@@ -522,7 +504,7 @@ public static class WeaponCyclePlayCheck
             game.Gun.Refresh();
             Fire(sky);
             var shell=Object.FindAnyObjectByType<WaterGrenade>();
-            Check(shell && Mathf.Approximately((float)typeof(WaterGrenade).GetField("blastRadius",Methods).GetValue(shell),5.5f),
+            Check(shell && Mathf.Approximately((float)typeof(WaterGrenade).GetField("blastRadius",Methods).GetValue(shell),5f),
                 "grenade base radius tier "+tier);
             end=Time.time+3.2f;
             while(Time.time<end) yield return null;
@@ -534,6 +516,7 @@ public static class WeaponCyclePlayCheck
         var selected=game.Offers[1];
         game.Choose(1);
         Check(!game.Playing && game.Run.Bag[14]==null,"first chest pick remains pending");
+        VerifyDescriptions(true);
         game.Choose(4);
         Call("ConfirmChest");
         Check(game.Playing && game.Run.Bag[14].Kind==selected,"confirmation grants both picks");

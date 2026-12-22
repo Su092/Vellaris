@@ -15,7 +15,7 @@ namespace S.UI
         [SerializeField] Sprite panelTrack;
         [SerializeField] Sprite[] tabIcons;
         [SerializeField] Material settingArrow;
-        [SerializeField] Sprite[] trialIcons;
+        [SerializeField] S.Battle.UI.BattleItemChoiceView trialLibrary;
         Button play, closeButton, resume, select;
         SaveMenu saves;
         TrialMenu trials;
@@ -39,7 +39,7 @@ namespace S.UI
             }
             resume.interactable = SaveSlots.Latest >= 0;
             closeButton = ProgressionPanel.CloseButton(play.GetComponentInParent<Canvas>().rootCanvas.transform, Quit);
-            trials = new TrialMenu(play, trialIcons, OpenTrials, CloseTrials, SelectTrial, EnterRange);
+            trials = new TrialMenu(play, trialLibrary, OpenTrials, CloseTrials, SelectTrial, EnterRange);
         }
 
         Button AddEntry(string caption, UnityEngine.Events.UnityAction click)

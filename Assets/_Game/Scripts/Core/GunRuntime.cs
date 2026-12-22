@@ -30,7 +30,34 @@ namespace S.Core
         public int Level, Pierce, Pellets, Burst;
         public float Damage, Speed, Radius, Range, RangeBonus, Area, Duration, Spread, OrbitSpeed;
         public float Life, BeamFraction, SidePelletScale;
-        public int SummonPellets;
+        internal ShotEffects Effects;
+        internal bool Fragment, Returned, Prepaid, FixedAim;
+        internal ShotProgress Progress;
+        internal object TrailKey;
+        internal void StartFlight()
+        {
+            Progress = ReturnDamage > 0f || Links?.Length > 0 ? new ShotProgress() : null;
+            TrailKey = Effects?.TrailRatio > 0f ? new object() : null;
+        }
+
+        internal float FromBase(float ratio)
+        {
+            float scale = GameDataCatalog.Current.GetAmmo(Kind, Level).DamageMultiplier;
+            return Damage * ratio / scale;
+        }
+
+        float pierceBonus;
+        internal void AfterPierce()
+        {
+            float bonus = Effects?.PierceBonus ?? 0f;
+            if (bonus <= 0f) return;
+            // Each enemy adds a share of the shot's unpierced damage, including for unlimited waves.
+            Damage *= (1f + pierceBonus + bonus) / (1f + pierceBonus);
+            pierceBonus += bonus;
+        }
+        internal int ChildIndex, StoredIndex;
+        internal float BaseDamage;
+        internal bool IsBeam => Kind == Part.ChargeLaser || Kind == Part.FocusCore;
         public bool Positive;
         public float Lightning, Blast, Burn, Freeze, Plague, ReturnDamage;
         public ShotLink[] Links;
@@ -39,7 +66,6 @@ namespace S.Core
         {
             var pellet = this;
             if (index > 0) pellet.Damage *= SidePelletScale;
-            if (Kind == Part.Palu) pellet.SummonPellets = Pellets;
             pellet.Pellets = 1;
             return pellet;
         }
@@ -55,7 +81,7 @@ namespace S.Core
                     ref readonly var ammo = ref catalog.GetAmmo(Part.FocusCore, lv);
                     if (ammo.DamageMultiplier > 0f) return sp.PrimaryRatio / ammo.DamageMultiplier;
                 }
-                return (3f + .5f * (lv - 1)) / (.3f + .1f * (lv - 1));
+                return 0f;
             }
         }
 
@@ -64,22 +90,25 @@ namespace S.Core
             get
             {
                 int lv = Math.Clamp(Level, 1, 3);
-                int baseTicks = 5;
-                float extra = 30f;
-                if (GameDataCatalog.Current.TryGetSpecialAmmo(Part.ChargeLaser, lv, out var sp) && sp.MaxCount > 0)
-                {
-                    baseTicks = sp.MaxCount;
-                    extra = sp.ExtraParam;
-                }
-                return (int)Math.Floor(baseTicks + extra * BeamFraction + .00001f);
+                if (!GameDataCatalog.Current.TryGetSpecialAmmo(Part.ChargeLaser, lv, out var sp)) return 1;
+                return Math.Max(1, (int)Math.Floor((sp.MaxCount + sp.ExtraParam * BeamFraction)
+                    * Math.Max(1f, Duration) + .00001f));
             }
         }
+    }
+
+    internal sealed class ShotProgress
+    {
+        public int Impacts;
+        public bool Returned;
     }
 
     public sealed class ShotLink
     {
         public Shot Right;
-        public float DamageScale = 1f, KillChance;
+        public float DamageScale = 1f;
+        public int BossThreshold, ImpactLimit;
+        public bool OnKill => BossThreshold > 0;
     }
 
     public sealed class GunRuntime
@@ -128,7 +157,16 @@ namespace S.Core
             CompileInternal(fillAmmo: true);
         }
 
-        public static int AmmoCost(float cost) => (int)Math.Floor(Math.Round((double)cost, 5) + .4);
+        public static int AmmoCost(float cost) => Math.Max(1, (int)Math.Ceiling(Math.Round((double)cost, 5)));
+        internal WeaponEffects Effects => state.Effects;
+        internal int StoredCount => state.StoredCount;
+        internal void SetStationary(bool stationary) => state.Stationary = stationary;
+        internal void Stow() => state.Stow();
+        internal void Draw() => state.Draw();
+        internal void TickReserve(float dt) => state.TickReserve(dt);
+        internal int TakeFireworks() => state.TakeFireworks();
+        internal void Recover(int amount) => state.Recover(amount);
+        internal bool LuckyRefund(int amount, float interval) => state.LuckyRefund(amount, interval);
 
         public void Refresh() => CompileInternal(fillAmmo: false);
 
@@ -136,8 +174,8 @@ namespace S.Core
         {
             state.CancelCharge();
             LoadoutCompiler.Compile(GameDataCatalog.Current, frame, in stats, equipment, resolvedSlots,
-                copySources, rounds, affectedSlots, out int capacity, out float reloadSpeed, out float fireRate);
-            state.ApplyCompiledStats(capacity, reloadSpeed, fireRate, fillAmmo);
+                copySources, rounds, affectedSlots, out var compiled);
+            state.ApplyCompiledStats(compiled, fillAmmo);
         }
 
         internal WeaponStateMachine.Snapshot Capture() => state.Capture();

@@ -181,10 +181,9 @@ namespace S.Battle
                 transform, white, black, waterDrop.flight,
                 heartCandyMaterial, heartCandyMesh, crystal, dewPearlMesh);
             Scheduler = new BattleScheduler(
-                (s, orig, d, muz) => Volley(s, muz ? MuzzlePosition : orig, d, muz, false),
-                (s, orig, d) => specialAmmo.TraceLaserPulse(s, orig, d),
-                (s, center, phase, idx, total) => Combat.EmitGravityRainStep(s, center, phase, idx, total));
-            Combat = new CombatResolver(this, ObjectFactory, Scheduler);
+                (s, orig, d, muz) => Volley(s, muz && !s.Prepaid ? MuzzlePosition : orig, d, muz, false),
+                (s, orig, d) => specialAmmo.TraceLaserPulse(s, orig, d));
+            Combat = new CombatResolver(this, ObjectFactory);
 
             if (!practiceRange) context = RunContext.Receive(mapId);
             else if (RunContext.Unclaimed != null) throw new InvalidOperationException("练习场不能接收战斗关卡");
@@ -336,8 +335,12 @@ namespace S.Battle
 
             grace -= dt;
             TickHealthRegen(dt);
+            foreach (var config in weaponConfigs.Values)
+                if (config.gun != Gun) config.gun.TickReserve(dt);
+            Combat.Tick(dt);
             Gun.Tick(dt);
             if (input.ReloadDown) Gun.StartReload();
+            UpdateWeaponEffects();
 
             if (practiceRange || Safe) return;
             if (useEnemyFlowField && area)
@@ -367,6 +370,7 @@ namespace S.Battle
             if (!Playing || UIPointer || Clearing)
             {
                 Gun.CancelCharge();
+                DrawStoredShots(0);
                 playerView.UpdateCharge();
                 AmmoArt.UpdateCharge(0f, Vector3.zero, Vector3.forward);
                 StopBeam();
@@ -382,6 +386,7 @@ namespace S.Battle
             Vector3 direction = charge > 0f ? Aim(MuzzlePosition, 30f) : Vector3.forward;
             AmmoArt.UpdateModifierReady(modifier, MuzzlePosition, direction);
             AmmoArt.UpdateCharge(charge, MuzzlePosition, direction);
+            DrawStoredShots(Gun.StoredCount);
             if (fired)
                 FireGroup(shot, null);
             else if (held && Gun.Mode == AttackMode.FullAuto && Gun.ReloadLeft <= 0f && beam && beam.gameObject.activeSelf)
@@ -404,19 +409,26 @@ namespace S.Battle
 
         void FireGroup(Shot shot, Vector3? target)
         {
-            var primary = RoundFor(shot.Kind);
-            bool focused = !target.HasValue && Gun.Mode == AttackMode.FullAuto &&
-                primary && primary.pattern == InstrumentPattern.Focus;
-            playerView.PlayShot(shot.Kind == Part.ChargeLaser || focused);
-            var origin = MuzzlePosition;
-            var dir = target.HasValue ? (target.Value - origin).normalized : Aim(origin, shot.Range);
+            bool paying = Gun.Channeling;
             StopBeamUnlessFocus(shot);
-            if (shot.Kind == Part.ChargeLaser)
-                specialAmmo.BeginLaser(shot, origin, dir, true, Gun, !target.HasValue);
-            else
-                Emit(shot, origin, dir, true, !target.HasValue && Gun.Mode == AttackMode.FullAuto);
-            foreach (var extra in Gun.ExtraShots)
-                Emit(extra, origin, dir, true, false);
+            playerView.PlayShot(shot.Kind == Part.ChargeLaser || !target.HasValue &&
+                Gun.Mode == AttackMode.FullAuto && shot.Kind == Part.FocusCore);
+            FireOne(shot, true);
+            foreach (var extra in Gun.ExtraShots) FireOne(extra, false);
+
+            void FireOne(Shot current, bool primary)
+            {
+                bool stored = current.Prepaid && current.StoredIndex < storedMarkers.Count;
+                var origin = stored ? storedMarkers[current.StoredIndex].position : MuzzlePosition;
+                var dir = target.HasValue ? (target.Value - origin).normalized : Aim(origin, current.Range);
+                current.FixedAim = target.HasValue;
+                if (current.Kind == Part.ChargeLaser)
+                {
+                    specialAmmo.BeginLaser(current, origin, dir, true, paying ? Gun : null, !target.HasValue && !stored);
+                    paying = false;
+                }
+                else Emit(current, origin, dir, true, primary && !stored && !target.HasValue && Gun.Mode == AttackMode.FullAuto);
+            }
         }
 
         void StopBeamUnlessFocus(Shot shot)
@@ -442,7 +454,7 @@ namespace S.Battle
             Launch(shot.ForPellet(0), origin, dir, muzzle, sustain);
             if (shot.Pellets != 3) return;
             var side = shot.ForPellet(1);
-            float angle = 20f * shot.Spread;
+            float angle = (shot.Effects?.SpreadDegrees ?? 20f) * shot.Spread;
             Launch(side, origin, Quaternion.AngleAxis(-angle, Vector3.up) * dir, muzzle, false);
             Launch(side, origin, Quaternion.AngleAxis(angle, Vector3.up) * dir, muzzle, false);
         }
@@ -452,13 +464,21 @@ namespace S.Battle
 
         void Launch(Shot shot, Vector3 origin, Vector3 direction, bool muzzle, bool sustain)
         {
+            shot.StartFlight();
             if (shot.Kind == Part.Magnet) shot.Positive = specialAmmo.NextPole();
             var round = RoundFor(shot.Kind);
+            // Lift wide rounds clear of the floor without allowing the muzzle to pass through cover.
+            if (muzzle && shot.Kind == Part.Bubble &&
+                Physics.Raycast(origin, Vector3.down, out var floor, shot.Radius + .04f, MapMask, QueryTriggerInteraction.Ignore))
+            {
+                float rise = (shot.Radius + .04f) / Mathf.Max(.5f, floor.normal.y) - floor.distance;
+                if (rise > 0f) origin += Vector3.up * rise;
+            }
             if (muzzle && !(round is WaterGrenadeRound) &&
                 Physics.Linecast(PlayerAimPosition, origin, out var cover, MapMask, QueryTriggerInteraction.Ignore))
             {
                 if (round) round.ImpactAt(this, shot, cover, direction);
-                else if (shot.Kind != Part.Gravity && (shot.Kind != Part.Palu || cover.normal.y <= .45f))
+                else if (shot.Kind != Part.Gravity)
                     SplashAt(cover, direction, shot.Radius, true);
                 Contact(shot, null, cover.point, cover.normal, direction, shot.Damage);
                 return;
@@ -468,6 +488,7 @@ namespace S.Battle
                     MapMask, QueryTriggerInteraction.Ignore))
                 return;
 
+            if (!shot.Fragment && LaunchCore(shot, origin, direction, muzzle)) return;
             if (round is WaterGrenadeRound grenade)
                 Grenades.Get().Launch(this, grenade, shot, origin, direction, muzzle);
             else if (round && round.pattern == InstrumentPattern.Focus)
@@ -479,11 +500,11 @@ namespace S.Battle
                 }
                 var pulse = sustain ? beam : ObjectFactory.AcquireBeamPulse(.07f);
                 if (sustain) { beamRound = round; beamShot = shot; }
-                pulse.Trace(this, round, shot, origin, direction, true, sustain);
+                pulse.Trace(this, round, shot, origin, direction, true, muzzle && !shot.FixedAim && !shot.Returned);
             }
             else if (round is WaterDropRound drop)
                 BattleProjectile.Launch(this, origin, direction, shot, true, drop);
-            else if (round)
+            else if (round && round.pattern == InstrumentPattern.Horn)
                 InstrumentShots.Get().Launch(this, round, shot, origin, direction);
             else
                 BattleProjectile.Launch(this, origin, direction, shot, true);
@@ -818,12 +839,13 @@ namespace S.Battle
         {
             var frame = prefab.Frame;
             var config = weaponConfigs[frame];
-            Gun.CancelCharge();
+            Gun.Stow();
             if (Gun.Channeling) specialAmmo.CancelChannel();
             StopBeam();
             playerView.EquipWeapon(prefab);
             Run.EquipRack(config.rack, frame);
             Gun = config.gun;
+            Gun.Draw();
         }
 
         internal bool MovePart(int from, int to)

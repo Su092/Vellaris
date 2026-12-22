@@ -102,7 +102,6 @@ namespace S.Battle
                 driftRadius = Mathf.Min(.18f, .35f * Mathf.Min(extents.x, Mathf.Min(extents.y, extents.z)));
             }
             locked = target;
-            if (shot.Trajectory == Part.Guidance) dir = session.Aim(origin, length);
             if (shot.Trajectory == Part.Orbit)
                 dir = Quaternion.AngleAxis(Time.time * shot.OrbitSpeed / PartFlight.OrbitRadius * Mathf.Rad2Deg, Vector3.up) * session.transform.forward;
             if (shot.Trajectory == Part.Homing)
@@ -118,40 +117,35 @@ namespace S.Battle
                 if (locked) dir = (TrackingPoint(session, origin, length) - origin).normalized;
             }
 
-            bool burst = false;
-            RaycastHit hit;
-            bool contact = Physics.Raycast(origin, dir, out hit, length, HitMask, QueryTriggerInteraction.Ignore);
-            if (contact && shot.Pierce > 0)
+            using (var scope = PhysicsQueryService.SphereCastSorted(origin, shot.Radius, dir, length, HitMask))
             {
-                using var scope = PhysicsQueryService.RaycastSorted(origin, dir, length, HitMask);
                 int left = shot.Pierce;
                 for (int i = 0; i < scope.Count; i++)
                 {
-                    hit = scope.Buffer[i];
-                    if (!hit.collider.TryGetComponent<BattleEnemy>(out var through) || left-- == 0 || i == scope.Count - 1) break;
+                    var hit = scope.Buffer[i];
+                    hit.collider.TryGetComponent<BattleEnemy>(out var actor);
+                    if (actor && actor.IsDead) continue;
                     if (pulse)
                     {
-                        bool extra = through.CountFocusHit();
-                        session.Contact(shot, through, hit.point, hit.normal, dir, shot.Damage * (extra ? 1f + shot.FocusBurstRatio : 1f));
-                        if (extra) session.InstrumentImpacts.Get().Play(session, round, hit.point, hit.normal, 1.4f, through);
+                        session.Contact(shot, actor, hit.point, hit.normal, dir, shot.Damage);
+                        session.InstrumentImpacts.Get().Play(session, round, hit.point, hit.normal, 1f, actor);
                     }
+                    if (!actor || left-- <= 0)
+                    {
+                        length = hit.distance;
+                        break;
+                    }
+                    shot.AfterPierce();
                 }
             }
-
-            BattleEnemy actor = null;
-            if (contact)
+            if (pulse)
             {
-                length = hit.distance;
-                hit.collider.TryGetComponent(out actor);
+                var end = origin + dir * length;
+                session.Combat.LeaveTrail(shot, origin, end);
+                session.Combat.ReturnOnce(shot, end, -dir);
             }
-            if (pulse && contact)
-            {
-                burst = actor && actor.Hp > 0f && actor.CountFocusHit();
-                session.Contact(shot, actor, hit.point, hit.normal, dir, shot.Damage * (burst ? 1f + shot.FocusBurstRatio : 1f));
-                session.InstrumentImpacts.Get().Play(session, round, hit.point, hit.normal, burst ? 1.4f : 1f, actor);
-            }
-            float baseSize = GameDataCatalog.Current.GetAmmo(Part.DewCore, 1).BaseRadius;
-            float width = round.size * shot.Radius / baseSize * (burst ? .72f : 1f);
+            float baseSize = GameDataCatalog.Current.GetAmmo(Part.FocusCore, shot.Level).BaseRadius;
+            float width = round.size * shot.Radius / baseSize;
             transform.SetPositionAndRotation(origin, Quaternion.LookRotation(dir));
             transform.localScale = new Vector3(width, width, length);
         }

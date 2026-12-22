@@ -1,98 +1,137 @@
-id	level	stackMode	damageMul	speedMul	radiusMul	areaMul	durationMul	lifetimeMul	rangeBonusAdd	spreadMul	magazineMul	reloadSpeedMul	fireRateMul	costMul	fixedCost	throttleScale	pellets	sidePelletScale	burstCount	pierceAdd	trajectoryId	orbitSpeed	chargeBonus	chargeTickFee	lightningRatio	blastRatio	burnRatio	freezeRatio	plagueMaxHpRatio	returnRatio	relayValue
-# 非弹芯配件编号，对应 Parts.id，与等级共同唯一	配件等级（1～3）	叠加标记（Multiply 相乘、Add 相加、FirstWins 取首项、LastWins 取末项），实际按代码执行	伤害倍率，1 不变，1.2 表示增加 20%	飞行速度倍率，1 不变	弹体基础半径倍率，1 不变	范围效果倍率，同时影响弹体半径	灼烧、冰冻、召唤等效果持续时间倍率	弹体寿命倍率，同时影响射程，1 不变	额外射程比例，0.35 表示增加 35%，也延长飞行寿命	散布角度倍率，越小越集中	弹匣容量倍率，1.2 表示增加 20%	换弹速度倍率，换弹时间除以此值	攻击频率倍率，越大攻击间隔越短	基础耗弹倍率，0.8 表示节省 20%	固定耗弹开关，0 关闭，正数固定为 1 发	节流生效后的伤害倍率，0.5 表示保留一半	单次齐射弹数，1 为单发，3 为中间一枚加两侧各一枚	散射两侧子弹相对主弹的伤害倍率	一次连发的总次数（含首发），大于 1 时耗弹翻倍	额外可穿透的目标数量，0 不增加	弹道配件编号，如 Homing 追踪、Guidance 引导、Orbit 环绕，- 为普通弹道	环绕弹沿轨迹移动的速度（米/秒）	满蓄额外伤害比例，1.5 表示总伤害为 2.5 倍	普通蓄力每 0.1 秒扣除的耗弹比例，0.2 表示基础消耗的 20%	跳电伤害占本次命中伤害的比例	爆炸伤害占本次命中伤害的比例	每次灼烧伤害占本次命中伤害的比例	冰霜叠满时的额外伤害倍率	每层疫病每次扣除目标最大生命的比例，0.001 表示 0.1%	回旋返射弹相对原弹的伤害倍率	联动数值，谢幕礼为伤害倍率，狩为触发概率，双发为耗弹倍率，轮奏为合计伤害倍率
-Amplifier	1	Multiply	1.15	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Amplifier	2	Multiply	1.2	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Amplifier	3	Multiply	1.25	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Accelerator	1	Multiply	1	1.3	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Accelerator	2	Multiply	1	1.45	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Accelerator	3	Multiply	1	1.6	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Caliber	1	Multiply	1	1	1.2	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Caliber	2	Multiply	1	1	1.35	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Caliber	3	Multiply	1	1	1.5	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-LongRange	1	Add	1	1	1	1	1	1	0.35	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-LongRange	2	Add	1	1	1	1	1	1	0.525	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-LongRange	3	Add	1	1	1	1	1	1	0.7	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Magazine	1	Multiply	1	1	1	1	1	1	0	1	1.2	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Magazine	2	Multiply	1	1	1	1	1	1	0	1	1.3	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Magazine	3	Multiply	1	1	1	1	1	1	0	1	1.4	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-QuickReload	1	Multiply	1	1	1	1	1	1	0	1	1	1.1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-QuickReload	2	Multiply	1	1	1	1	1	1	0	1	1	1.2	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-QuickReload	3	Multiply	1	1	1	1	1	1	0	1	1	1.3	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Scatter	1	FirstWins	1	1	1	1	1	1	0	1	1	1	1	1.45	0	1	3	0.45	1	0	-	0	0	0	0	0	0	0	0	0	0
-Scatter	2	FirstWins	1	1	1	1	1	1	0	1	1	1	1	1.35	0	1	3	0.5	1	0	-	0	0	0	0	0	0	0	0	0	0
-Scatter	3	FirstWins	1	1	1	1	1	1	0	1	1	1	1	1.25	0	1	3	0.55	1	0	-	0	0	0	0	0	0	0	0	0	0
-Charge	1	LastWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	1.5	0.2	0	0	0	0	0	0	0
-Charge	2	LastWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	1.8	0.18	0	0	0	0	0	0	0
-Charge	3	LastWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	2.5	0.16	0	0	0	0	0	0	0
-Echo	1	LastWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Echo	2	LastWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Echo	3	LastWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-TwinCast	1	FirstWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	1.5
-TwinCast	2	FirstWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	1.35
-TwinCast	3	FirstWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	1.2
-Alternation	1	FirstWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0.8
-Alternation	2	FirstWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0.9
-Alternation	3	FirstWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	1.1
-Homing	1	FirstWins	0.7	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	Homing	0	0	0	0	0	0	0	0	0	0
-Homing	2	FirstWins	0.8	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	Homing	0	0	0	0	0	0	0	0	0	0
-Homing	3	FirstWins	0.9	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	Homing	0	0	0	0	0	0	0	0	0	0
-Guidance	1	FirstWins	1	1	1	1	1	1	0	1	1	1	1	1.15	0	1	1	1	1	0	Guidance	0	0	0	0	0	0	0	0	0	0
-Guidance	2	FirstWins	1	1	1	1	1	1	0	1	1	1	1	1.1	0	1	1	1	1	0	Guidance	0	0	0	0	0	0	0	0	0	0
-Guidance	3	FirstWins	1	1	1	1	1	1	0	1	1	1	1	1.05	0	1	1	1	1	0	Guidance	0	0	0	0	0	0	0	0	0	0
-Pierce	1	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	1	-	0	0	0	0	0	0	0	0	0	0
-Pierce	2	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	2	-	0	0	0	0	0	0	0	0	0	0
-Pierce	3	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	3	-	0	0	0	0	0	0	0	0	0	0
-Lightning	1	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0.5	0	0	0	0	0	0
-Lightning	2	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0.65	0	0	0	0	0	0
-Lightning	3	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0.8	0	0	0	0	0	0
-ReturnShot	1	LastWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0.6	0
-ReturnShot	2	LastWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0.7	0
-ReturnShot	3	LastWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0.8	0
-Orbit	1	FirstWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	Orbit	6	0	0	0	0	0	0	0	0	0
-Orbit	2	FirstWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	Orbit	10	0	0	0	0	0	0	0	0	0
-Orbit	3	FirstWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	Orbit	15	0	0	0	0	0	0	0	0	0
-Blast	1	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0.3	0	0	0	0	0
-Blast	2	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0.4	0	0	0	0	0
-Blast	3	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0.5	0	0	0	0	0
-Burn	1	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0.08	0	0	0	0
-Burn	2	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0.14	0	0	0	0
-Burn	3	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0.2	0	0	0	0
-Freeze	1	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	1.5	0	0	0
-Freeze	2	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	1.8	0	0	0
-Freeze	3	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	2.1	0	0	0
-Plague	1	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0.001	0	0
-Plague	2	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0.002	0	0
-Plague	3	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0.003	0	0
-Overload	1	Multiply	1.25	1	1	1	1	1	0	1	1	1	1	1.3	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Overload	2	Multiply	1.4	1	1	1	1	1	0	1	1	1	1	1.3	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Overload	3	Multiply	1.6	1	1	1	1	1	0	1	1	1	1	1.3	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Throttle	1	LastWins	1	1	1	1	1	1	0	1	1	1	1	1	1	0.5	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Throttle	2	LastWins	1	1	1	1	1	1	0	1	1	1	1	1	1	0.6	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Throttle	3	LastWins	1	1	1	1	1	1	0	1	1	1	1	1	1	0.7	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Area	1	Multiply	1	1	1	1.3	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Area	2	Multiply	1	1	1	1.6	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Area	3	Multiply	1	1	1	1.9	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Concentration	1	Multiply	1	1	1	1	1	1	0	0.7	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Concentration	2	Multiply	1	1	1	1	1	1	0	0.6	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Concentration	3	Multiply	1	1	1	1	1	1	0	0.4	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Duration	1	Multiply	1	1	1	1	1.2	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Duration	2	Multiply	1	1	1	1	1.4	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Duration	3	Multiply	1	1	1	1	1.6	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Burst	1	LastWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	2	0	-	0	0	0	0	0	0	0	0	0	0
-Burst	2	LastWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	3	0	-	0	0	0	0	0	0	0	0	0	0
-Burst	3	LastWins	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	4	0	-	0	0	0	0	0	0	0	0	0	0
-ImpactRelay	1	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0.85
-ImpactRelay	2	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	1
-ImpactRelay	3	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	1.15
-KillRelay	1	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0.6
-KillRelay	2	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0.7
-KillRelay	3	Add	1	1	1	1	1	1	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0.8
-FireRate	1	Multiply	1	1	1	1	1	1	0	1	1	1	1.15	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-FireRate	2	Multiply	1	1	1	1	1	1	0	1	1	1	1.3	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-FireRate	3	Multiply	1	1	1	1	1	1	0	1	1	1	1.45	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Economy	1	Multiply	0.8	1	1	1	1	1	0	1	1	1	1	0.85	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Economy	2	Multiply	0.9	1	1	1	1	1	0	1	1	1	1	0.7	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Economy	3	Multiply	1	1	1	1	1	1	0	1	1	1	1	0.5	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Lifetime	1	Multiply	1	1	1	1	1	1.4	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Lifetime	2	Multiply	1	1	1	1	1	1.6	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
-Lifetime	3	Multiply	1	1	1	1	1	1.9	0	1	1	1	1	1	0	1	1	1	1	0	-	0	0	0	0	0	0	0	0	0	0
+id	level	stackMode	damageMul	costMul	costAdd	count	chance	bonus	value	radius	duration	interval	limit	usage
+# 插件	等级	同名叠加规则	独立伤害乘数	耗弹乘数	耗弹加减	次数或数量	概率	效果比例	附加值	作用半径（米）	持续时间（秒）	间隔（秒）	上限	用途说明，比例 0.2 表示 20%
+Scatter	1	Highest	0.7	1	0	3	0	0	20	0	0	0	0	每次发射总数、单发倍率、两侧偏角
+Scatter	2	Highest	0.85	1	0	3	0	0	20	0	0	0	0	每次发射总数、单发倍率、两侧偏角
+Scatter	3	Highest	1	1	0	3	0	0	20	0	0	0	0	每次发射总数、单发倍率、两侧偏角
+Burst	1	Highest	0.8	1	1	2	0	0	0	0	0	0	0	一次攻击总波数，每波倍率，整次额外耗弹
+Burst	2	Highest	0.8	1	1	3	0	0	0	0	0	0	0	一次攻击总波数，每波倍率，整次额外耗弹
+Burst	3	Highest	0.8	1	1	4	0	0	0	0	0	0	0	一次攻击总波数，每波倍率，整次额外耗弹
+Pierce	1	Add	1	1	0	1	0	0.15	0	0	0	0	0	额外穿透次数，每穿一敌增伤
+Pierce	2	Add	1	1	0	2	0	0.15	0	0	0	0	0	额外穿透次数，每穿一敌增伤
+Pierce	3	Add	1	1	0	3	0	0.15	0	0	0	0	0	额外穿透次数，每穿一敌增伤
+Homing	1	Highest	1	1	0	0	0	0.15	0	0	0	0	0	追踪弹速加成
+Homing	2	Highest	1	1	0	0	0	0.25	0	0	0	0	0	追踪弹速加成
+Homing	3	Highest	1	1	0	0	0	0.4	0	0	0	0	0	追踪弹速加成
+Orbit	1	Highest	1	1	0	0	0	0	20	0	0	0	0	绕行速度（米每秒）
+Orbit	2	Highest	1	1	0	0	0	0	30	0	0	0	0	绕行速度（米每秒）
+Orbit	3	Highest	1	1	0	0	0	0	45	0	0	0	0	绕行速度（米每秒）
+Encore	1	Independent	1	1	0	0	0.35	0	0	0	0	0	0	免耗弹并额外重播一次的概率
+Encore	2	Independent	1	1	0	0	0.55	0	0	0	0	0	0	免耗弹并额外重播一次的概率
+Encore	3	Independent	1	1	0	0	0.75	0	0	0	0	0	0	免耗弹并额外重播一次的概率
+Trail	1	Add	1	1	0	0	0	0.25	0	0.28	2.5	0.5	0	尾迹伤害比例、留存秒数、跳伤间隔、宽度半径
+Trail	2	Add	1	1	0	0	0	0.38	0	0.28	2.5	0.5	0	尾迹伤害比例、留存秒数、跳伤间隔、宽度半径
+Trail	3	Add	1	1	0	0	0	0.55	0	0.28	2.5	0.5	0	尾迹伤害比例、留存秒数、跳伤间隔、宽度半径
+ReturnShot	1	Highest	0.5	1	0	0	0	0	0	0	0	0	0	返射弹倍率
+ReturnShot	2	Highest	0.6	1	0	0	0	0	0	0	0	0	0	返射弹倍率
+ReturnShot	3	Highest	0.8	1	0	0	0	0	0	0	0	0	0	返射弹倍率
+Blast	1	Add	1	1	0	0	0	0.4	0	2.5	0	0	0	命中爆炸倍率、半径
+Blast	2	Add	1	1	0	0	0	0.6	0	2.5	0	0	0	命中爆炸倍率、半径
+Blast	3	Add	1	1	0	0	0	0.8	0	2.5	0	0	0	命中爆炸倍率、半径
+Overload	1	Multiply	1.5	1.45	0	0	0	0	0	0	0	0	0	最终伤害乘数、耗弹乘数
+Overload	2	Multiply	1.75	1.35	0	0	0	0	0	0	0	0	0	最终伤害乘数、耗弹乘数
+Overload	3	Multiply	2	1.2	0	0	0	0	0	0	0	0	0	最终伤害乘数、耗弹乘数
+Throttle	1	Add	1	1	-1	0	0.05	0.1	0	0	0	0	0	耗弹修正、击败回弹概率、按弹匣上限恢复比例
+Throttle	2	Add	1	1	-2	0	0.08	0.15	0	0	0	0	0	耗弹修正、击败回弹概率、按弹匣上限恢复比例
+Throttle	3	Add	1	1	-3	0	0.12	0.2	0	0	0	0	0	耗弹修正、击败回弹概率、按弹匣上限恢复比例
+Knockback	1	Add	1	1	0	0	0	0.6	0.8	1.8	0	0	0	碰撞伤害倍率、击退加成、基础击退参考距离
+Knockback	2	Add	1	1	0	0	0	0.9	0.8	1.8	0	0	0	碰撞伤害倍率、击退加成、基础击退参考距离
+Knockback	3	Add	1	1	0	0	0	1.3	0.8	1.8	0	0	0	碰撞伤害倍率、击退加成、基础击退参考距离
+Pull	1	Highest	1	1	0	0	0	0	12	3.5	0	0.4	0	牵引半径、单体冷却、牵引速度
+Pull	2	Highest	1	1	0	0	0	0	12	4.5	0	0.4	0	牵引半径、单体冷却、牵引速度
+Pull	3	Highest	1	1	0	0	0	0	12	6	0	0.4	0	牵引半径、单体冷却、牵引速度
+TwinCast	1	Pair	1	0.8	0	0	0	0	0	0	0	0	0	两枚核心合计耗弹倍率
+TwinCast	2	Pair	1	0.7	0	0	0	0	0	0	0	0	0	两枚核心合计耗弹倍率
+TwinCast	3	Pair	1	0.55	0	0	0	0	0	0	0	0	0	两枚核心合计耗弹倍率
+ImpactRelay	1	Chain	0.75	1	1	4	0	0	0	0	0	0	0	右弹倍率、左弹耗弹增加、每枚母弹触发上限
+ImpactRelay	2	Chain	1	1	1	4	0	0	0	0	0	0	0	右弹倍率、左弹耗弹增加、每枚母弹触发上限
+ImpactRelay	3	Chain	1.25	1	1	4	0	0	0	0	0	0	0	右弹倍率、左弹耗弹增加、每枚母弹触发上限
+KillRelay	1	Chain	1.2	1	0	5	0	0	0	0	0	0	0	右弹倍率、首领命中次数
+KillRelay	2	Chain	1.5	1	0	5	0	0	0	0	0	0	0	右弹倍率、首领命中次数
+KillRelay	3	Chain	1.9	1	0	5	0	0	0	0	0	0	0	右弹倍率、首领命中次数
+Echo	1	Chain	1	1	0	0	0	0	0	0	0	0	0	左侧紧邻槽复制，等级取自己
+Echo	2	Chain	1	1	0	0	0	0	0	0	0	0	0	左侧紧邻槽复制，等级取自己
+Echo	3	Chain	1	1	0	0	0	0	0	0	0	0	0	左侧紧邻槽复制，等级取自己
+Rest	1	Add	1	1	0	5	0	0.25	0	0	0	0	0	单空格加成、计数上限
+Rest	2	Add	1	1	0	5	0	0.35	0	0	0	0	0	单空格加成、计数上限
+Rest	3	Add	1	1	0	5	0	0.5	0	0	0	0	0	单空格加成、计数上限
+Promote	1	Add	1	1	0	1	0	0.3	0.45	0	0	0	0	提升等级、满级核心独立增伤、满级插件增幅
+Promote	2	Add	1	1	0	1	0	0.4	0.6	0	0	0	0	提升等级、满级核心独立增伤、满级插件增幅
+Promote	3	Add	1	1	0	1	0	0.55	0.8	0	0	0	0	提升等级、满级核心独立增伤、满级插件增幅
+Volley	1	Highest	1	1	0	6	0	0.15	0	0	0.16	0	0	最大蓄弹轮数、齐射增伤、长按判定秒数
+Volley	2	Highest	1	1	0	9	0	0.25	0	0	0.16	0	0	最大蓄弹轮数、齐射增伤、长按判定秒数
+Volley	3	Highest	1	1	0	12	0	0.4	0	0	0.16	0	0	最大蓄弹轮数、齐射增伤、长按判定秒数
+Burn	1	Add	1	1	0	0	0	0.2	0	0	0	0	0	每跳伤害占命中伤害的比例，时长和周期见状态表
+Burn	2	Add	1	1	0	0	0	0.3	0	0	0	0	0	每跳伤害占命中伤害的比例，时长和周期见状态表
+Burn	3	Add	1	1	0	0	0	0.45	0	0	0	0	0	每跳伤害占命中伤害的比例，时长和周期见状态表
+Freeze	1	Add	1	1	0	0	0	1.5	0	0	0	0	0	冰冻时的额外伤害倍率
+Freeze	2	Add	1	1	0	0	0	2	0	0	0	0	0	冰冻时的额外伤害倍率
+Freeze	3	Add	1	1	0	0	0	2.6	0	0	0	0	0	冰冻时的额外伤害倍率
+Lightning	1	Add	1	1	0	1	0	0.55	0	6	0	0	0	连锁目标数、相对伤害、索敌半径
+Lightning	2	Add	1	1	0	2	0	0.7	0	6	0	0	0	连锁目标数、相对伤害、索敌半径
+Lightning	3	Add	1	1	0	3	0	0.9	0	6	0	0	0	连锁目标数、相对伤害、索敌半径
+Plague	1	Add	1	1	0	0	0	0.15	0.5	3.5	0	0	0	每层每秒基础伤害倍率、传播半径、传播比例
+Plague	2	Add	1	1	0	0	0	0.25	0.5	3.5	0	0	0	每层每秒基础伤害倍率、传播半径、传播比例
+Plague	3	Add	1	1	0	0	0	0.35	0.5	3.5	0	0	0	每层每秒基础伤害倍率、传播半径、传播比例
+Wildfire	1	Add	1	1	0	0	0	0.3	1.1	3.5	0	0	0	灼烧增幅、死亡爆炸基础倍率、爆炸半径
+Wildfire	2	Add	1	1	0	0	0	0.5	1.5	3.5	0	0	0	灼烧增幅、死亡爆炸基础倍率、爆炸半径
+Wildfire	3	Add	1	1	0	0	0	0.75	2.2	3.5	0	0	0	灼烧增幅、死亡爆炸基础倍率、爆炸半径
+Icicle	1	Add	1	1	0	4	0	0.8	36	0	0.6	0	0	解冻冰锥数量、基础倍率、飞速、秒数
+Icicle	2	Add	1	1	0	6	0	0.8	36	0	0.6	0	0	解冻冰锥数量、基础倍率、飞速、秒数
+Icicle	3	Add	1	1	0	8	0	0.8	36	0	0.6	0	0	解冻冰锥数量、基础倍率、飞速、秒数
+Conductor	1	Add	1	1	0	1	0	0.25	0	6	0	0	0	光束与闪电增伤、额外跳数、搜索半径
+Conductor	2	Add	1	1	0	1	0	0.45	0	6	0	0	0	光束与闪电增伤、额外跳数、搜索半径
+Conductor	3	Add	1	1	0	1	0	0.7	0	6	0	0	0	光束与闪电增伤、额外跳数、搜索半径
+Bounce	1	Add	1	1	0	1	0	0	0	8	0	0	0	弹射次数、搜索半径
+Bounce	2	Add	1	1	0	2	0	0	0	8	0	0	0	弹射次数、搜索半径
+Bounce	3	Add	1	1	0	3	0	0	0	8	0	0	0	弹射次数、搜索半径
+Amplifier	1	Add	1	1	0	0	0	0.2	0	0	0	0	0	全枪伤害
+Amplifier	2	Add	1	1	0	0	0	0.35	0	0	0	0	0	全枪伤害
+Amplifier	3	Add	1	1	0	0	0	0.5	0	0	0	0	0	全枪伤害
+FireRate	1	Add	1	1	0	0	0	0.2	0	0	0	0	0	射速
+FireRate	2	Add	1	1	0	0	0	0.35	0	0	0	0	0	射速
+FireRate	3	Add	1	1	0	0	0	0.55	0	0	0	0	0	射速
+Magazine	1	Add	1	1	0	0	0	0.35	0	0	0	0	0	弹匣容量
+Magazine	2	Add	1	1	0	0	0	0.6	0	0	0	0	0	弹匣容量
+Magazine	3	Add	1	1	0	0	0	0.9	0	0	0	0	0	弹匣容量
+Caliber	1	Add	1	1	0	0	0	0.3	0	0	0	0	0	体积与范围
+Caliber	2	Add	1	1	0	0	0	0.5	0	0	0	0	0	体积与范围
+Caliber	3	Add	1	1	0	0	0	0.75	0	0	0	0	0	体积与范围
+Duration	1	Add	1	1	0	0	0	0.35	0	0	0	0	0	时间
+Duration	2	Add	1	1	0	0	0	0.6	0	0	0	0	0	时间
+Duration	3	Add	1	1	0	0	0	0.9	0	0	0	0	0	时间
+QuickReload	1	Add	1	1	0	0	0	0.2	0	0	0	0	0	换弹速度
+QuickReload	2	Add	1	1	0	0	0	0.3	0	0	0	0	0	换弹速度
+QuickReload	3	Add	1	1	0	0	0	0.45	0	0	0	0	0	换弹速度
+Lucky	1	Add	1	1	0	0	0.15	0	0.2	0	0	0	0	幸运一击概率、冻结额外概率
+Lucky	2	Add	1	1	0	0	0.25	0	0.2	0	0	0	0	幸运一击概率、冻结额外概率
+Lucky	3	Add	1	1	0	0	0.35	0	0.2	0	0	0	0	幸运一击概率、冻结额外概率
+Critical	1	Add	1	1	0	1	0	0.4	0	0	0	0.2	0	幸运伤害加成、回弹数、回弹冷却
+Critical	2	Add	1	1	0	1	0	0.75	0	0	0	0.2	0	幸运伤害加成、回弹数、回弹冷却
+Critical	3	Add	1	1	0	1	0	1.2	0	0	0	0.2	0	幸运伤害加成、回弹数、回弹冷却
+FarShot	1	Add	1	1	0	0	0	0.45	6	18	0	0	0	远距最大增伤、饱和距离、起算距离
+FarShot	2	Add	1	1	0	0	0	0.7	6	18	0	0	0	远距最大增伤、饱和距离、起算距离
+FarShot	3	Add	1	1	0	0	0	1	6	18	0	0	0	远距最大增伤、饱和距离、起算距离
+Guard	1	Add	1	1	0	0	0	0.4	0.2	8	0	0	0.4	近距增伤、距离、近战减伤、减伤上限
+Guard	2	Add	1	1	0	0	0	0.65	0.2	8	0	0	0.4	近距增伤、距离、近战减伤、减伤上限
+Guard	3	Add	1	1	0	0	0	0.95	0.2	8	0	0	0.4	近距增伤、距离、近战减伤、减伤上限
+Overflow	1	Add	1	1	0	3	0	0.4	0	0	0	0	0	换弹后免耗次数、增伤
+Overflow	2	Add	1	1	0	4	0	0.6	0	0	0	0	0	换弹后免耗次数、增伤
+Overflow	3	Add	1	1	0	5	0	0.85	0	0	0	0	0	换弹后免耗次数、增伤
+Fireworks	1	Add	1	1	0	4	0	1.2	42	0	2	0	0	换弹追踪弹数、单发基础倍率、飞速、寿命
+Fireworks	2	Add	1	1	0	6	0	1.2	42	0	2	0	0	换弹追踪弹数、单发基础倍率、飞速、寿命
+Fireworks	3	Add	1	1	0	8	0	1.2	42	0	2	0	0	换弹追踪弹数、单发基础倍率、飞速、寿命
+ShortMag	1	Multiply	1.3	1	0	0	0	0.6	0.5	0	0	0	0	独立增伤、换弹加成、弹容倍率
+ShortMag	2	Multiply	1.45	1	0	0	0	0.6	0.5	0	0	0	0	独立增伤、换弹加成、弹容倍率
+ShortMag	3	Multiply	1.65	1	0	0	0	0.6	0.5	0	0	0	0	独立增伤、换弹加成、弹容倍率
+Refill	1	Highest	1	1	0	0	0	0.3	0	0	4	2	0	切出增伤持续时间、后台装填秒数、伤害加成
+Refill	2	Highest	1	1	0	0	0	0.5	0	0	4	1.4	0	切出增伤持续时间、后台装填秒数、伤害加成
+Refill	3	Highest	1	1	0	0	0	0.8	0	0	4	0.8	0	切出增伤持续时间、后台装填秒数、伤害加成
+SwitchRate	1	Add	1	1	0	0	0	0.25	0	0	6	0	0	切出射速持续时间、射速加成
+SwitchRate	2	Add	1	1	0	0	0	0.4	0	0	6	0	0	切出射速持续时间、射速加成
+SwitchRate	3	Add	1	1	0	0	0	0.6	0	0	6	0	0	切出射速持续时间、射速加成
+Momentum	1	Add	1	1	0	0	0	0.15	0	0	2.5	0	0	命中移速持续时间、移速加成
+Momentum	2	Add	1	1	0	0	0	0.25	0	0	2.5	0	0	命中移速持续时间、移速加成
+Momentum	3	Add	1	1	0	0	0	0.35	0	0	2.5	0	0	命中移速持续时间、移速加成
+Steady	1	Add	1	1	0	0	0.3	0.15	0	0	0	0	0.8	站定免费概率、站定增伤、免耗概率上限
+Steady	2	Add	1	1	0	0	0.45	0.25	0	0	0	0	0.8	站定免费概率、站定增伤、免耗概率上限
+Steady	3	Add	1	1	0	0	0.6	0.35	0	0	0	0	0.8	站定免费概率、站定增伤、免耗概率上限

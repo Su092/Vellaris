@@ -7,339 +7,330 @@ namespace S.Core.Weapons
     internal sealed class CompiledRound
     {
         public Shot Shot;
-        public float Cost, Delay, ChargeBonus, ChargeFee, PairScale;
+        public float Cost, Delay, PairScale = 1f;
         public int Pair = -1;
-        public bool Alternate, UseSecond, Skip, FixedCost;
+        public bool Skip;
     }
 
     internal static class LoadoutCompiler
     {
-        public static void Compile(
-            IGameDataCatalog catalog,
-            Part frame,
-            in GunStats stats,
-            ChainItem[] equipment,
-            ChainItem[] resolvedSlots,
-            int[] copySources,
-            CompiledRound[] rounds,
-            bool[,] affectedSlots,
-            out int capacity,
-            out float reloadSpeed,
-            out float fireRate)
+        public static void Compile(IGameDataCatalog db, Part frame, in GunStats stats, ChainItem[] equipment,
+            ChainItem[] slots, int[] copies, CompiledRound[] rounds, bool[,] affected, out WeaponEffects compiled)
         {
-            Array.Clear(affectedSlots, 0, affectedSlots.Length);
-            int slotCount = resolvedSlots.Length;
-
-            // Stage 1: Left-to-right Echo copy expansion.
-            int previous = -1;
-            for (int i = 0; i < slotCount; i++)
+            int n = rounds.Length, empty = 0;
+            var strength = new float[n];
+            Array.Clear(affected, 0, affected.Length);
+            Array.Clear(rounds, 0, n);
+            // Resolve copies without modifying the inventory. A gap is not a valid left neighbour.
+            for (int i = 0; i < n; i++)
             {
                 var item = equipment[i];
-                copySources[i] = -1;
-                resolvedSlots[i] = item;
-                if (item == null) continue;
-                ref readonly var meta = ref catalog.GetPart(item.Kind);
-                if (meta.LogicScope == PartLogicScope.CopyLeftSlot)
+                copies[i] = -1;
+                strength[i] = 1f;
+                if (item == null) empty++;
+                if (item?.Kind == Part.Echo)
                 {
-                    var source = previous < 0 ? null : resolvedSlots[previous];
-                    copySources[i] = source == null ? -1 : previous;
-                    resolvedSlots[i] = source == null ? null : new ChainItem(source.Kind) { Level = item.Level };
+                    int level = item.Level;
+                    var left = i > 0 ? slots[i - 1] : null;
+                    item = left == null ? null : new ChainItem(left.Kind) { Level = level };
+                    if (item != null) { copies[i] = i - 1; affected[i, i - 1] = true; }
                 }
-                previous = i;
+                slots[i] = item;
             }
 
-            float cap = stats.Magazine;
-            reloadSpeed = 1f;
-            fireRate = 1f;
-
-            // Stage 2 & 3: Right-to-left bullet build & downstream relay capture.
-            var linkBuffer = new List<ShotLink>(4);
-            for (int i = rounds.Length - 1; i >= 0; --i)
+            bool Bullet(int i) => i >= 0 && i < n && slots[i] != null && db.GetPart(slots[i].Kind).IsBullet;
+            int Next(int from, bool unpaired = false)
             {
-                var original = equipment[i];
-                if (original?.InheritedKind is Part donor && catalog.GetPart(donor).LogicScope == PartLogicScope.WholeGunWeapon)
-                {
-                    ref readonly var bonus = ref catalog.GetPartEffect(donor, original.InheritedLevel);
-                    cap *= Half(bonus.MagazineMul);
-                    reloadSpeed *= Half(bonus.ReloadSpeedMul);
-                    fireRate *= Half(bonus.FireRateMul);
-                }
-                var item = resolvedSlots[i];
-                rounds[i] = item != null && catalog.GetPart(item.Kind).IsBullet
-                    ? BuildBulletRound(catalog, frame, in stats, equipment, resolvedSlots, rounds.Length, affectedSlots, i, item.Level)
-                    : null;
-
-                if (item == null) continue;
-                ref readonly var itemMeta = ref catalog.GetPart(item.Kind);
-                if (!itemMeta.IsBullet && itemMeta.LogicScope == PartLogicScope.WholeGunWeapon)
-                {
-                    ref readonly var weaponFx = ref catalog.GetPartEffect(item.Kind, item.Level);
-                    cap *= weaponFx.MagazineMul;
-                    reloadSpeed *= weaponFx.ReloadSpeedMul;
-                    fireRate *= weaponFx.FireRateMul;
-                }
-
-                var r = rounds[i];
-                if (r == null) continue;
-                affectedSlots[i, i] = true;
-
-                int next = FindBullet(catalog, resolvedSlots, rounds.Length, i, 1);
-                int end = next < 0 ? rounds.Length : next;
-                linkBuffer.Clear();
-                for (int j = i + 1; j < end; j++)
-                {
-                    var mod = resolvedSlots[j];
-                    if (mod == null || next < 0) continue;
-                    ref readonly var modMeta = ref catalog.GetPart(mod.Kind);
-                    if (modMeta.LogicScope != PartLogicScope.RelayLeftToRight) continue;
-                    ref readonly var fx = ref catalog.GetPartEffect(mod.Kind, mod.Level);
-                    if (mod.Kind == Part.ImpactRelay)
-                    {
-                        affectedSlots[j, i] = affectedSlots[j, next] = true;
-                        linkBuffer.Add(new ShotLink { Right = rounds[next].Shot, DamageScale = fx.RelayValue });
-                    }
-                    else if (mod.Kind == Part.KillRelay)
-                    {
-                        affectedSlots[j, i] = affectedSlots[j, next] = true;
-                        rounds[next].Skip = true;
-                        linkBuffer.Add(new ShotLink { Right = rounds[next].Shot, KillChance = fx.RelayValue });
-                    }
-                }
-                r.Shot.Links = linkBuffer.Count == 0 ? Array.Empty<ShotLink>() : linkBuffer.ToArray();
+                for (int i = from + 1; i < n; i++)
+                    if (Bullet(i) && (!unpaired || (!rounds[i].Skip && rounds[i].Pair < 0))) return i;
+                return -1;
             }
 
-            // Stage 4: Left-to-right dual-bullet pairing (TwinCast / Alternation).
-            for (int i = 0; i < rounds.Length; i++)
+            for (int i = n - 1; i > 0; i--)
             {
-                var mod = resolvedSlots[i];
-                if (mod == null) continue;
-                ref readonly var modMeta = ref catalog.GetPart(mod.Kind);
-                if (modMeta.LogicScope != PartLogicScope.PairRightTwo) continue;
-                int a = FindBullet(catalog, resolvedSlots, rounds.Length, i, 1);
-                int b = a < 0 ? -1 : FindBullet(catalog, resolvedSlots, rounds.Length, a, 1);
-                if (b < 0 || rounds[a].Skip || rounds[a].Pair >= 0 || rounds[b].Skip) continue;
+                if (slots[i]?.Kind != Part.Promote || slots[i - 1] == null) continue;
+                var target = slots[i - 1];
+                ref readonly var boost = ref db.GetPartEffect(Part.Promote, slots[i].Level);
+                if (target.Level < 3)
+                    slots[i - 1] = new ChainItem(target.Kind) { Level = Math.Min(3, target.Level + boost.Count) };
+                else strength[i - 1] += (Bullet(i - 1) ? boost.Bonus : boost.Value) * strength[i];
+                affected[i, i - 1] = true;
+            }
 
-                ref readonly var fx = ref catalog.GetPartEffect(mod.Kind, mod.Level);
-                affectedSlots[i, a] = affectedSlots[i, b] = true;
+            var gun = compiled = new WeaponEffects();
+            bool Highest(int index, int target)
+            {
+                var here = slots[index];
+                if (db.GetPartEffect(here.Kind, here.Level).StackMode != PartStackMode.Highest) return true;
+                for (int j = 0; j < n; j++)
+                {
+                    if (j == index || slots[j]?.Kind != here.Kind || !Applies(j, target, here.Kind)) continue;
+                    int compare = slots[j].Level.CompareTo(here.Level);
+                    if (compare == 0) compare = strength[j].CompareTo(strength[index]);
+                    if (compare > 0 || compare == 0 && j < index) return false;
+                }
+                return true;
+            }
+
+            bool Applies(int source, int target, Part kind)
+            {
+                switch (db.GetPart(kind).LogicScope)
+                {
+                    case PartLogicScope.RightBullet: return Next(source) == target;
+                    case PartLogicScope.AdjacentRight: return source + 1 == target;
+                    case PartLogicScope.RightTwoBullets:
+                        int first = Next(source);
+                        return first == target || first >= 0 && Next(first) == target;
+                    case PartLogicScope.WholeGunBullets: return true;
+                    case PartLogicScope.WholeGunWeapon: return target == -1;
+                    default: return false;
+                }
+            }
+
+            for (int i = 0; i < n; i++)
+            {
+                var item = slots[i];
+                if (item != null && !Bullet(i) && Applies(i, -1, item.Kind) && Highest(i, -1))
+                    ApplyWeapon(gun, db.GetPartEffect(item.Kind, item.Level), strength[i]);
+                if (item?.Kind == Part.Guard)
+                {
+                    ref readonly var guard = ref db.GetPartEffect(item.Kind, item.Level);
+                    gun.Reduction = Math.Min(guard.Limit, gun.Reduction + guard.Value * strength[i]);
+                }
+                if (equipment[i]?.InheritedKind is Part donor && db.GetPart(donor).LogicScope == PartLogicScope.WholeGunWeapon)
+                    ApplyWeapon(gun, db.GetPartEffect(donor, equipment[i].InheritedLevel), .5f);
+            }
+
+            // Build children first so the right-side shot snapshot already contains its own links.
+            for (int i = n - 1; i >= 0; i--)
+            {
+                if (!Bullet(i)) continue;
+                var item = slots[i];
+                ref readonly var ammo = ref db.GetAmmo(item.Kind, item.Level);
+                var r = rounds[i] = new CompiledRound { Cost = ammo.AmmoCost, Delay = 1f / stats.Rate };
+                ref var shot = ref r.Shot;
+                shot.SourceFrame = frame;
+                shot.Kind = item.Kind;
+                shot.Level = item.Level;
+                shot.BaseDamage = stats.Damage;
+                shot.Damage = stats.Damage * ammo.DamageMultiplier * strength[i] * gun.DamageScale;
+                shot.Speed = ammo.Speed;
+                shot.Area = shot.Duration = shot.Spread = shot.SidePelletScale = 1f;
+                shot.Burst = shot.Pellets = 1;
+                shot.Effects = new ShotEffects();
+                affected[i, i] = true;
+                float costMul = 1f;
+                for (int j = 0; j < n; j++)
+                {
+                    var mod = slots[j];
+                    if (mod != null && !Bullet(j) && Applies(j, i, mod.Kind) && Highest(j, i))
+                    {
+                        ApplyShot(r, db.GetPartEffect(mod.Kind, mod.Level), strength[j], empty, ref costMul);
+                        affected[j, i] = true;
+                    }
+                    // Fusion grants half of the donor's continuous bonus, never a recursive slot.
+                    if (!(equipment[j]?.InheritedKind is Part donor)) continue;
+                    if (Bullet(j) ? i != j : !Applies(j, i, donor) && Next(j) != i) continue;
+                    if (db.GetPart(donor).IsBullet)
+                        shot.Damage += .5f * stats.Damage * db.GetAmmo(donor, equipment[j].InheritedLevel).DamageMultiplier;
+                    else if (db.GetPart(donor).LogicScope != PartLogicScope.WholeGunWeapon)
+                        ApplyShot(r, db.GetPartEffect(donor, equipment[j].InheritedLevel), .5f, empty, ref costMul);
+                    affected[j, i] = true;
+                }
+
+                int next = Next(i);
+                List<ShotLink> links = null;
+                for (int j = i + 1; j < next; j++)
+                {
+                    var mod = slots[j];
+                    if (mod == null || db.GetPart(mod.Kind).LogicScope != PartLogicScope.RelayLeftToRight) continue;
+                    ref readonly var fx = ref db.GetPartEffect(mod.Kind, mod.Level);
+                    bool kill = mod.Kind == Part.KillRelay;
+                    affected[j, i] = affected[j, next] = true;
+                    rounds[next].Skip = true;
+                    r.Cost += fx.CostAdd;
+                    (links ??= new List<ShotLink>()).Add(new ShotLink
+                    {
+                        Right = rounds[next].Shot, DamageScale = fx.DamageMul * strength[j],
+                        BossThreshold = kill ? fx.Count : 0, ImpactLimit = kill ? 0 : fx.Count
+                    });
+                }
+                shot.Links = links?.ToArray() ?? Array.Empty<ShotLink>();
+                r.Cost = Math.Max(1f, r.Cost * costMul);
+                shot.Damage *= 1f + shot.Effects.GenericBonus;
+                if (shot.IsBeam) shot.Damage *= 1f + shot.Effects.BeamBonus;
+                shot.RangeBonus = shot.Duration - 1f;
+                shot.Life = ammo.Lifetime * shot.Duration;
+                shot.Range = ammo.Speed > 0f ? shot.Speed * shot.Life : ammo.DefaultRange * shot.Duration;
+                shot.Radius = ammo.BaseRadius * shot.Area;
+                gun.Duration = Math.Max(gun.Duration, shot.Duration);
+                gun.Area = Math.Max(gun.Area, shot.Area);
+            }
+
+            for (int i = 0; i < n; i++)
+            {
+                if (slots[i]?.Kind != Part.TwinCast) continue;
+                int a = Next(i, true), b = a < 0 ? -1 : Next(a, true);
+                if (b < 0) continue;
+                affected[i, a] = affected[i, b] = true;
                 rounds[a].Pair = b;
+                rounds[a].PairScale = Math.Max(0f, 1f - (1f - db.GetPartEffect(Part.TwinCast, slots[i].Level).CostMul) * strength[i]);
                 rounds[b].Skip = true;
-                rounds[a].Alternate = mod.Kind == Part.Alternation;
-                rounds[a].PairScale = fx.RelayValue;
             }
-
-            capacity = (int)Math.Round(cap);
+            gun.Capacity = Math.Max(1, (int)Math.Round(stats.Magazine * gun.Magazine * gun.CapacityScale));
+            foreach (var round in rounds)
+                if (round != null && !round.Skip)
+                    gun.Capacity = Math.Max(gun.Capacity, GunRuntime.AmmoCost((round.Cost +
+                        (round.Pair < 0 ? 0f : rounds[round.Pair].Cost)) * round.PairScale));
         }
 
-        static int FindBullet(IGameDataCatalog catalog, ChainItem[] slots, int length, int from, int step)
-        {
-            for (int i = from + step; i >= 0 && i < length; i += step)
-                if (slots[i] != null && catalog.GetPart(slots[i].Kind).IsBullet) return i;
-            return -1;
-        }
+        static int ScaledCount(int value, float strength) =>
+            Math.Max(1, (int)Math.Round(value * strength, MidpointRounding.AwayFromZero));
 
-        static float Half(float multiplier) => 1f + (multiplier - 1f) * .5f;
-
-        // Continuous bonuses and penalties retain half their delta. Discrete mechanics yield
-        // one related stat instead of creating another slot, firing sequence or recursive link.
-        static void Inherit(IGameDataCatalog catalog, Part donor, int level, float baseDamage,
-            ref Shot shot, ref float cost)
+        static void ApplyWeapon(WeaponEffects gun, in PartEffectRow fx, float strength)
         {
-            if (catalog.GetPart(donor).IsBullet)
+            float bonus = fx.Bonus * strength;
+            switch (fx.Part)
             {
-                shot.Damage += .5f * baseDamage * catalog.GetAmmo(donor, level).DamageMultiplier;
-                return;
-            }
-            ref readonly var fx = ref catalog.GetPartEffect(donor, level);
-            switch (donor)
-            {
-                case Part.Echo:
-                case Part.TwinCast:
-                case Part.Alternation:
-                case Part.ImpactRelay:
-                case Part.KillRelay:
-                    shot.Damage *= 1f + .08f * level;
-                    return;
-                case Part.Scatter: shot.Damage *= 1f + fx.SidePelletScale; break;
-                case Part.Charge: shot.Damage *= 1f + fx.ChargeBonus * .1f; break;
-                case Part.Burst: shot.Damage *= 1f + (fx.BurstCount - 1) * .12f; break;
-                case Part.Throttle: cost *= .8f; break;
-                case Part.Homing:
-                case Part.Guidance:
-                case Part.Orbit:
-                    if (shot.Trajectory == default)
-                    {
-                        shot.Trajectory = donor;
-                        shot.OrbitSpeed = fx.OrbitSpeed * .5f;
-                    }
-                    else shot.RangeBonus += .1f * level;
+                case Part.FireRate: gun.FireRate += bonus; break;
+                case Part.Magazine: gun.Magazine += bonus; break;
+                case Part.QuickReload: gun.ReloadSpeed += bonus; break;
+                case Part.ShortMag:
+                    gun.CapacityScale *= 1f + (fx.Value - 1f) * Math.Min(1f, strength);
+                    gun.ReloadSpeed += bonus;
+                    gun.DamageScale *= 1f + (fx.DamageMul - 1f) * strength;
+                    break;
+                case Part.Overflow:
+                    gun.FreeCount += ScaledCount(fx.Count, strength);
+                    gun.FreeBonus += bonus;
+                    break;
+                case Part.Fireworks:
+                    gun.Fireworks += ScaledCount(fx.Count, strength);
+                    gun.FireworkRatio = fx.Bonus;
+                    gun.FireworkSpeed = fx.Value;
+                    gun.FireworkLife = fx.Duration;
+                    break;
+                case Part.Refill:
+                    gun.ReserveSeconds = fx.Interval;
+                    gun.SwapSeconds = fx.Duration;
+                    gun.SwapBonus = bonus;
+                    break;
+                case Part.SwitchRate:
+                    gun.SwapRate += bonus;
+                    gun.SwapRateSeconds = fx.Duration;
+                    break;
+                case Part.Steady:
+                    gun.StandingBonus += bonus;
+                    gun.StandingChance = Math.Min(fx.Limit, gun.StandingChance + fx.Chance * strength);
+                    break;
+                case Part.Volley:
+                    gun.Storage = ScaledCount(fx.Count, strength);
+                    gun.StoreBonus = bonus;
+                    gun.StoreDelay = fx.Duration;
                     break;
             }
-            shot.Damage *= Half(fx.DamageMul);
-            shot.Speed *= Half(fx.SpeedMul);
-            shot.Radius *= Half(fx.RadiusMul);
-            shot.Area *= Half(fx.AreaMul);
-            shot.Duration *= Half(fx.DurationMul);
-            shot.Spread *= Half(fx.SpreadMul);
-            shot.RangeBonus = (1f + shot.RangeBonus) * Half(fx.LifetimeMul) - 1f + .5f * fx.RangeBonusAdd;
-            cost *= Half(fx.CostMul);
-            shot.Pierce += (fx.PierceAdd + 1) / 2;
-            shot.Lightning += .5f * fx.LightningRatio;
-            shot.Blast += .5f * fx.BlastRatio;
-            shot.Burn += .5f * fx.BurnRatio;
-            shot.Freeze += .5f * fx.FreezeRatio;
-            shot.Plague += .5f * fx.PlagueMaxHpRatio;
-            shot.ReturnDamage += .5f * fx.ReturnRatio;
         }
 
-        static CompiledRound BuildBulletRound(
-            IGameDataCatalog catalog,
-            Part frame,
-            in GunStats stats,
-            ChainItem[] equipment,
-            ChainItem[] slots,
-            int length,
-            bool[,] affectedSlots,
-            int index,
-            int level)
+        static void ApplyShot(CompiledRound round, in PartEffectRow fx, float strength, int empty, ref float costMul)
         {
-            Part kind = slots[index].Kind;
-            ref readonly var ammo = ref catalog.GetAmmo(kind, level);
-            var r = new CompiledRound { Cost = ammo.AmmoCost, Delay = 1f / stats.Rate };
-            ref Shot s = ref r.Shot;
-            s.SourceFrame = frame;
-            s.Kind = kind;
-            s.Level = level;
-            s.Damage = stats.Damage * ammo.DamageMultiplier;
-            s.Speed = ammo.Speed;
-            s.Radius = ammo.BaseRadius;
-            s.Area = s.Duration = s.Spread = 1f;
-            s.Pellets = s.Burst = 1;
-
-            float costMultiplier = 1f;
-            int chargeSource = -1, burstSource = -1, returnSource = -1, throttleSource = -1;
-            float throttleScale = 1f;
-
-            void ReplaceSource(ref int previousSource, int currentSource)
+            ref var s = ref round.Shot;
+            var f = s.Effects;
+            float bonus = fx.Bonus * strength;
+            int count = ScaledCount(fx.Count, strength);
+            float multiplier = 1f + (fx.DamageMul - 1f) * (fx.DamageMul > 1f ? strength : Math.Min(strength, 1f));
+            switch (fx.Part)
             {
-                if (previousSource >= 0) affectedSlots[previousSource, index] = false;
-                previousSource = currentSource;
+                case Part.Scatter:
+                    s.Pellets = fx.Count;
+                    f.SpreadDegrees = fx.Value;
+                    s.Damage *= multiplier * Math.Max(1f, strength);
+                    break;
+                case Part.Burst:
+                    s.Burst = 1 + ScaledCount(fx.Count - 1, strength);
+                    s.Damage *= multiplier;
+                    round.Cost += fx.CostAdd;
+                    break;
+                case Part.Pierce: s.Pierce += count; f.PierceBonus += bonus; break;
+                case Part.Homing:
+                    if (s.Trajectory == default) s.Trajectory = Part.Homing;
+                    s.Speed *= 1f + bonus;
+                    break;
+                case Part.Orbit: s.Trajectory = Part.Orbit; s.OrbitSpeed = fx.Value * strength; break;
+                case Part.Encore: (f.Encores ??= new List<float>()).Add(fx.Chance * strength); break;
+                case Part.Trail:
+                    f.TrailRatio += bonus;
+                    f.TrailRadius = fx.Radius;
+                    f.TrailLife = fx.Duration;
+                    f.TrailInterval = fx.Interval;
+                    break;
+                case Part.ReturnShot: s.ReturnDamage = fx.DamageMul * strength; break;
+                case Part.Blast: s.Blast += bonus; f.BlastRadius = fx.Radius; break;
+                case Part.Overload:
+                    s.Damage *= multiplier;
+                    costMul *= 1f + (fx.CostMul - 1f) * Math.Min(strength, 1f);
+                    break;
+                case Part.Throttle:
+                    round.Cost += fx.CostAdd * strength;
+                    f.RefundChance += fx.Chance * strength;
+                    f.RefundRatio += bonus;
+                    break;
+                case Part.Knockback:
+                    f.Knockback += fx.Value * strength;
+                    f.KnockbackDistance = fx.Radius;
+                    f.CollisionDamage += bonus;
+                    break;
+                case Part.Pull:
+                    f.PullRadius = fx.Radius * strength;
+                    f.PullSpeed = fx.Value;
+                    f.PullCooldown = fx.Interval;
+                    break;
+                case Part.Rest: f.GenericBonus += Math.Min(empty, fx.Count) * bonus; break;
+                case Part.Burn: s.Burn += bonus; break;
+                case Part.Freeze: s.Freeze += bonus; break;
+                case Part.Lightning:
+                    f.LightningHops += count;
+                    f.ChainRadius = fx.Radius;
+                    s.Lightning += bonus;
+                    break;
+                case Part.Plague:
+                    s.Plague += bonus;
+                    f.PoisonRadius = fx.Radius;
+                    f.PoisonShare = fx.Value;
+                    break;
+                case Part.Wildfire:
+                    f.BurnBonus += bonus;
+                    f.BurnBlast += fx.Value * strength;
+                    f.BurnRadius = fx.Radius;
+                    break;
+                case Part.Icicle:
+                    f.IceCount += count;
+                    f.IceRatio = fx.Bonus;
+                    f.IceSpeed = fx.Value;
+                    f.IceLife = fx.Duration;
+                    break;
+                case Part.Conductor:
+                    f.BeamBonus += bonus;
+                    f.BeamHops += count;
+                    f.ChainRadius = Math.Max(f.ChainRadius, fx.Radius);
+                    break;
+                case Part.Bounce: f.Bounces += count; f.BounceRadius = fx.Radius; break;
+                case Part.Amplifier: f.GenericBonus += bonus; break;
+                case Part.Caliber: s.Area += bonus; break;
+                case Part.Duration: s.Duration += bonus; break;
+                case Part.Lucky: f.CriticalChance += fx.Chance * strength; f.FrozenChance += fx.Value * strength; break;
+                case Part.Critical:
+                    f.CriticalBonus += bonus;
+                    f.CriticalRefund = fx.Count;
+                    f.RefundCooldown = fx.Interval;
+                    break;
+                case Part.FarShot: f.FarBonus += bonus; f.FarStart = fx.Value; f.FarEnd = fx.Radius; break;
+                case Part.Guard: f.NearBonus += bonus; f.NearRange = fx.Radius; break;
+                case Part.Momentum: f.MoveBonus += bonus; f.MoveTime = fx.Duration; break;
+                default:
+                    // A fused arrangement modifier has no second physical slot to link.
+                    f.GenericBonus += .08f * fx.Level;
+                    break;
             }
-
-            for (int i = 0; i < length; i++)
-            {
-                var mod = slots[i];
-                if (mod == null) continue;
-                ref readonly var meta = ref catalog.GetPart(mod.Kind);
-                if (meta.IsBullet) continue;
-
-                bool applies = meta.LogicScope switch
-                {
-                    PartLogicScope.WholeGunBullets => true,
-                    PartLogicScope.RightBullet => FindBullet(catalog, slots, length, i, 1) == index,
-                    PartLogicScope.BothAdjacentBullets => FindBullet(catalog, slots, length, i, 1) == index
-                                                       || FindBullet(catalog, slots, length, i, -1) == index,
-                    _ => false
-                };
-                if (!applies) continue;
-
-                ref readonly var fx = ref catalog.GetPartEffect(mod.Kind, mod.Level);
-                if (fx.TrajectoryPart != default)
-                {
-                    if (s.Trajectory != default) continue;
-                    s.Trajectory = fx.TrajectoryPart;
-                    s.OrbitSpeed = fx.OrbitSpeed;
-                    s.Damage *= fx.DamageMul;
-                    costMultiplier *= fx.CostMul;
-                    affectedSlots[i, index] = true;
-                    continue;
-                }
-
-                if (fx.Pellets > 1)
-                {
-                    if (s.Pellets != 1) continue;
-                    s.Pellets = fx.Pellets;
-                    s.SidePelletScale = fx.SidePelletScale;
-                    costMultiplier *= fx.CostMul;
-                    affectedSlots[i, index] = true;
-                    continue;
-                }
-
-                bool appliedAny = false;
-                if (fx.ChargeBonus > 0f)
-                {
-                    ReplaceSource(ref chargeSource, i);
-                    r.ChargeBonus = fx.ChargeBonus;
-                    r.ChargeFee = fx.ChargeTickFee;
-                    appliedAny = true;
-                }
-                if (fx.ReturnRatio > 0f)
-                {
-                    ReplaceSource(ref returnSource, i);
-                    s.ReturnDamage = fx.ReturnRatio;
-                    appliedAny = true;
-                }
-                if (fx.FixedCost > 0)
-                {
-                    ReplaceSource(ref throttleSource, i);
-                    r.FixedCost = true;
-                    throttleScale = fx.ThrottleScale;
-                    appliedAny = true;
-                }
-                if (fx.BurstCount > 1)
-                {
-                    ReplaceSource(ref burstSource, i);
-                    s.Burst = fx.BurstCount;
-                    appliedAny = true;
-                }
-
-                if (fx.DamageMul != 1f) { s.Damage *= fx.DamageMul; appliedAny = true; }
-                if (fx.SpeedMul != 1f) { s.Speed *= fx.SpeedMul; appliedAny = true; }
-                if (fx.RadiusMul != 1f) { s.Radius *= fx.RadiusMul; appliedAny = true; }
-                if (fx.AreaMul != 1f) { s.Area *= fx.AreaMul; appliedAny = true; }
-                if (fx.DurationMul != 1f) { s.Duration *= fx.DurationMul; appliedAny = true; }
-                if (fx.SpreadMul != 1f) { s.Spread *= fx.SpreadMul; appliedAny = true; }
-                if (fx.CostMul != 1f) { costMultiplier *= fx.CostMul; appliedAny = true; }
-                if (fx.PierceAdd != 0) { s.Pierce += fx.PierceAdd; appliedAny = true; }
-                if (fx.LightningRatio > 0f) { s.Lightning += fx.LightningRatio; appliedAny = true; }
-                if (fx.BlastRatio > 0f) { s.Blast += fx.BlastRatio; appliedAny = true; }
-                if (fx.BurnRatio > 0f) { s.Burn += fx.BurnRatio; appliedAny = true; }
-                if (fx.FreezeRatio > 0f) { s.Freeze += fx.FreezeRatio; appliedAny = true; }
-                if (fx.PlagueMaxHpRatio > 0f) { s.Plague += fx.PlagueMaxHpRatio; appliedAny = true; }
-                if (fx.RangeBonusAdd != 0f) { s.RangeBonus += fx.RangeBonusAdd; appliedAny = true; }
-                if (fx.LifetimeMul != 1f) { s.RangeBonus = (1f + s.RangeBonus) * fx.LifetimeMul - 1f; appliedAny = true; }
-
-                if (appliedAny) affectedSlots[i, index] = true;
-            }
-
-            if (r.ChargeBonus > 0f)
-            {
-                s.Burst = 1;
-                if (burstSource >= 0) affectedSlots[burstSource, index] = false;
-            }
-            // Read the physical slot once. Echo copies the main effect, never an extra inheritance.
-            for (int i = 0; i < length; i++)
-            {
-                var item = equipment[i];
-                if (!(item?.InheritedKind is Part donor)) continue;
-                var scope = catalog.GetPart(donor).LogicScope;
-                if (scope == PartLogicScope.WholeGunWeapon) continue;
-                if (catalog.GetPart(item.Kind).IsBullet)
-                {
-                    if (index != i) continue;
-                }
-                else if (scope == PartLogicScope.RightBullet && FindBullet(catalog, slots, length, i, 1) != index)
-                    continue;
-                else if (scope == PartLogicScope.BothAdjacentBullets && FindBullet(catalog, slots, length, i, 1) != index &&
-                         FindBullet(catalog, slots, length, i, -1) != index) continue;
-                Inherit(catalog, donor, item.InheritedLevel, stats.Damage, ref s, ref costMultiplier);
-                affectedSlots[i, index] = true;
-            }
-            s.Damage *= throttleScale;
-            r.Cost = r.FixedCost ? 1f : r.Cost * costMultiplier * (s.Burst > 1 ? 2f : 1f);
-            s.Life = ammo.Lifetime * (1f + s.RangeBonus);
-            s.Range = ammo.Speed == 0f ? ammo.DefaultRange * (1f + s.RangeBonus) : s.Speed * s.Life;
-            s.Radius *= s.Area;
-            return r;
         }
     }
 }

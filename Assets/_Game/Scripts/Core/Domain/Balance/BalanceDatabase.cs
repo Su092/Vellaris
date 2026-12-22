@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace S.Core.Balance
 {
     public sealed class BalanceDatabase : IGameDataCatalog
     {
-        const int MaxPartId = 64;
+        // Frames and retired save IDs leave gaps. The active item count is not an array bound.
+        static readonly int MaxPartId = Array.ConvertAll((Part[])Enum.GetValues(typeof(Part)), p => (int)p)
+            .Max() + 1;
         readonly List<Part> enabledFrames = new List<Part>();
         public IReadOnlyList<Part> EnabledFrames => enabledFrames;
         const int MaxTier = 4;
@@ -126,7 +129,7 @@ namespace S.Core.Balance
             {
                 string id = row.GetString("id");
                 if (TextsById.ContainsKey(id)) throw new FormatException($"[PartsText.tsv:{row.LineNumber}] 重复主键 '{id}'。");
-                TextsById.Add(id, new PartTextRow(id, row.GetString("verifyName"), row.GetString("tag"), row.GetString("template")));
+                TextsById.Add(id, new PartTextRow(id, row.GetString("verifyName"), row.GetString("tag"), row.GetString("template"), row.GetString("simpleTemplate")));
             }
 
             var available = new List<Part>();
@@ -140,7 +143,7 @@ namespace S.Core.Balance
                     row.GetEnum<PartRarity>("rarity"), row.GetBool("isBullet"), row.GetBool("isNativeCore"),
                     row.GetBool("inRewardPool"), row.GetEnum<PartLogicScope>("logicScope"),
                     row.GetEnum<PartUiScope>("uiScopeDots"), row.GetFlags<AmmoTags>("ammoTags"),
-                    row.GetString("iconKey"), row.GetString("textKey"));
+                    row.GetString("iconKey"), row.GetString("textKey"), row.GetString("designId"));
                 PartsById.Add(id, partRow);
                 int idx = (int)part;
                 row.Require((uint)idx < MaxPartId && !hasPartByEnum[idx], "id", "枚举越界或重复");
@@ -211,6 +214,7 @@ namespace S.Core.Balance
                 int level = row.GetInt("level");
                 if (level < 1 || level > 3 || hasAmmoByEnum[(int)part, level])
                     throw new FormatException($"[Ammo.tsv:{row.LineNumber}] 非法或重复等级 ({part}, L{level})。");
+                row.Require(GetPart(part).IsBullet, "id", "插件不得进入核心表");
                 string specialId = row.GetString("specialParamId");
                 row.Require(specialId == "-" || SpecialById.ContainsKey(specialId), "specialParamId", "关联项不存在");
                 var a = new AmmoRow(row.GetString("id"), part, level, row.GetFloat("damageMultiplier"),
@@ -232,19 +236,8 @@ namespace S.Core.Balance
                 int level = row.GetInt("level");
                 if (level < 1 || level > 3 || hasEffectByEnum[(int)part, level])
                     throw new FormatException($"[PartEffects.tsv:{row.LineNumber}] 非法或重复等级 ({part}, L{level})。");
-                string trajStr = row.GetString("trajectoryId");
-                Part trajPart = trajStr == "-" ? default : row.GetEnum<Part>("trajectoryId");
-                effectsByEnum[(int)part, level] = new PartEffectRow(row.GetString("id"), part, level,
-                    row.GetEnum<PartStackMode>("stackMode"), row.GetFloat("damageMul"), row.GetFloat("speedMul"),
-                    row.GetFloat("radiusMul"), row.GetFloat("areaMul"), row.GetFloat("durationMul"),
-                    row.GetFloat("lifetimeMul"), row.GetFloat("rangeBonusAdd"), row.GetFloat("spreadMul"),
-                    row.GetFloat("magazineMul"), row.GetFloat("reloadSpeedMul"), row.GetFloat("fireRateMul"),
-                    row.GetFloat("costMul"), row.GetInt("fixedCost"), row.GetFloat("throttleScale"),
-                    row.GetInt("pellets"), row.GetFloat("sidePelletScale"), row.GetInt("burstCount"),
-                    row.GetInt("pierceAdd"), trajStr, trajPart, row.GetFloat("orbitSpeed"),
-                    row.GetFloat("chargeBonus"), row.GetFloat("chargeTickFee"), row.GetFloat("lightningRatio"),
-                    row.GetFloat("blastRatio"), row.GetFloat("burnRatio"), row.GetFloat("freezeRatio"),
-                    row.GetFloat("plagueMaxHpRatio"), row.GetFloat("returnRatio"), row.GetFloat("relayValue"));
+                row.Require(!GetPart(part).IsBullet, "id", "核心不得进入插件表");
+                effectsByEnum[(int)part, level] = new PartEffectRow(part, level, row);
                 hasEffectByEnum[(int)part, level] = true;
             }
         }

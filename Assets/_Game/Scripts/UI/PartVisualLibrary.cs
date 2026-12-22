@@ -31,6 +31,15 @@ namespace S.Battle.UI
 
     internal static class PartVisualLibrary
     {
+        // Reused slots must also clear the previous sprite when the requested art is missing.
+        public static void BindIcon(Image target, IPartVisualProvider library, Part? part)
+        {
+            var sprite = part.HasValue ? library.IconFor(part.Value) : null;
+            target.sprite = sprite;
+            target.preserveAspect = true;
+            target.enabled = sprite != null;
+        }
+
         static readonly string[] TierNumerals = { "", "I", "II", "III" };
         public static string TierLabel(int level) => level < 1 ? string.Empty :
             level < TierNumerals.Length ? TierNumerals[level] : new string('I', level);
@@ -86,10 +95,10 @@ namespace S.Battle.UI
             return new PartDisplayInfo(PartRarity.Common, PartScope.WholeGun, "配件", "强化武器表现。");
         }
 
-        public static string GetHighlightedDescription(Part part, int level = 1)
+        public static string GetHighlightedDescription(Part part, int level = 1, bool detailed = true)
         {
             var textRow = GameDataCatalog.Current.GetPartText(part);
-            return textRow != null ? textRow.HighlightedDescription(level) : "强化武器表现。";
+            return textRow != null ? textRow.HighlightedDescription(level, detailed) : "强化武器表现。";
         }
     }
 }

@@ -69,8 +69,10 @@ public static class BattleArenaHudCheck
             var reticle = hud.transform.Find("Reticle").GetComponent<Image>();
             CheckAimArcs(reticle);
             var bindings = new SerializedObject(hud);
-            foreach (var field in new[] { "bulletIcon", "modifierIcon" })
-                Require(bindings.FindProperty(field).objectReferenceValue is Sprite, "Missing equipment sprite: " + field);
+            var slots = bindings.FindProperty("slotIcons");
+            Require(slots.arraySize == 3, "Expected three equipment slots");
+            for (int i = 0; i < slots.arraySize; i++)
+                Require(slots.GetArrayElementAtIndex(i).objectReferenceValue is Image, "Missing slot image " + i);
             var markers = bindings.FindProperty("markerTemplates");
             Require(markers.arraySize == 3, "Expected enemy, chest and upgrade markers");
             for (int i = 0; i < markers.arraySize; i++)

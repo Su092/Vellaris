@@ -8,7 +8,9 @@ namespace S.Core.Balance
         WholeGunWeapon,
         WholeGunBullets,
         RightBullet,
-        BothAdjacentBullets,
+        AdjacentRight,
+        RightTwoBullets,
+        UpgradeLeft,
         CopyLeftSlot,
         RelayLeftToRight,
         PairRightTwo
@@ -28,8 +30,10 @@ namespace S.Core.Balance
     {
         Multiply,
         Add,
-        FirstWins,
-        LastWins
+        Highest,
+        Independent,
+        Pair,
+        Chain
     }
 
     public enum EnemyArchetypeRole
@@ -113,7 +117,7 @@ namespace S.Core.Balance
 
     public readonly struct PartRow
     {
-        public readonly string Id, DisplayName, IconKey, TextKey;
+        public readonly string Id, DisplayName, IconKey, TextKey, DesignId;
         public readonly Part Part;
         public readonly int LegacyEnumId;
         public readonly PartRarity Rarity;
@@ -124,12 +128,12 @@ namespace S.Core.Balance
 
         public PartRow(string id, Part part, int legacyEnumId, string displayName, PartRarity rarity,
             bool isBullet, bool isNativeCore, bool inRewardPool, PartLogicScope logicScope,
-            PartUiScope uiScope, AmmoTags ammoTags, string iconKey, string textKey)
+            PartUiScope uiScope, AmmoTags ammoTags, string iconKey, string textKey, string designId)
         {
             Id = id; Part = part; LegacyEnumId = legacyEnumId; DisplayName = displayName;
             Rarity = rarity; IsBullet = isBullet; IsNativeCore = isNativeCore;
             InRewardPool = inRewardPool; LogicScope = logicScope; UiScope = uiScope;
-            AmmoTags = ammoTags; IconKey = iconKey; TextKey = textKey;
+            AmmoTags = ammoTags; IconKey = iconKey; TextKey = textKey; DesignId = designId;
         }
     }
 }

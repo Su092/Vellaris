@@ -178,24 +178,28 @@ namespace S.Battle.UI
                     target = slot.gameObject.AddComponent<PartSlotTarget>();
                 target.Bind(detail, item, index: i);
                 slots[i].target = target;
-                SetSlotImage(slot, template, "Part", item == null ? null : parts.IconFor(item.Kind));
-                SetSlotImage(slot, template, "Quality", item == null ? null : parts.FrameFor(item.Kind));
+                var icon = SlotImage(slot, template, "Part", item != null);
+                if (icon) PartVisualLibrary.BindIcon(icon, parts, item?.Kind);
+                var frame = SlotImage(slot, template, "Quality", item != null);
+                if (frame)
+                {
+                    frame.sprite = item == null ? null : parts.FrameFor(item.Kind);
+                    frame.enabled = frame.sprite;
+                }
             }
             detail.BindEquipment(game.GunFor(weapon), slots);
         }
 
-        static void SetSlotImage(Transform slot, Transform template, string name, Sprite sprite)
+        static Image SlotImage(Transform slot, Transform template, string name, bool required)
         {
             var child = slot.Find(name);
-            if (!child && !sprite) return;
+            if (!child && !required) return null;
             if (!child)
             {
                 child = Instantiate(template.Find(name), slot, false);
                 child.name = name;
             }
-            var image = child.GetComponent<Image>();
-            image.sprite = sprite;
-            image.enabled = sprite;
+            return child.GetComponent<Image>();
         }
 
         static void SetText(Transform parent, string path, string value) =>

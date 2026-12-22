@@ -58,7 +58,10 @@ public static class PreparationCheck
         Check(run.TryFuse(0, bag) && run.FusionCharges == 0 && run.At(bag) == null &&
             run.At(0).InheritedKind == Part.Amplifier, "Fusion commit");
         var gun = new GunRuntime(run.Equipment);
-        Check(gun.TryFire(out var shot) && Mathf.Approximately(shot.Damage, GunStats.For(Part.DewCore).Damage * 1.075f),
+        var db = S.Core.Balance.GameDataCatalog.Current;
+        float baseHit = GunStats.For(Part.DewCore).Damage * db.GetAmmo(Part.DewCore, 1).DamageMultiplier;
+        float halfBonus = db.GetPartEffect(Part.Amplifier, 1).Bonus * .5f;
+        Check(gun.TryFire(out var shot) && Mathf.Approximately(shot.Damage, baseHit * (1f + halfBonus)),
             "Half inherited stat");
         foreach (var donor in Parts.Available)
         {

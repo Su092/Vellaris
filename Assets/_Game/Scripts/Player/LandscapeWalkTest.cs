@@ -144,6 +144,11 @@ namespace S.Player
             }
             if (capsule.isGrounded && jumpDown)
                 verticalSpeed = Mathf.Sqrt(2 * rules.Gravity * PlayerDef.JumpHeight);
+            if (battle && battle.Gun != null)
+            {
+                battle.Gun.SetStationary(input.sqrMagnitude < .0001f && !jumpDown);
+                speed *= battle.MoveMultiplier;
+            }
             var delta = (transform.right * input.x + transform.forward * input.y) * (speed * dt);
             Vector3 position = transform.position;
             var target = new Vector2(position.x + delta.x, position.z + delta.z);

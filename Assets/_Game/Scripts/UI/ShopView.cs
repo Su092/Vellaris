@@ -291,7 +291,7 @@ namespace S.Battle.UI
                 var part = stock.Item(i);
                 offer.item = new ChainItem(part);
                 offer.frame.sprite = offer.target.ring.sprite = library.FrameFor(part);
-                offer.art.sprite = library.IconFor(part);
+                PartVisualLibrary.BindIcon(offer.art, library, part);
                 offer.target.Bind(detail, offer.item);
                 int price = stock.Price(i);
                 offer.price.text = price.ToString();

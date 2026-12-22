@@ -28,7 +28,11 @@ namespace S.Core
 
         // Save files use Part for weapon keys. These IDs are frames only, never inventory items.
         JellyfishFrame = 48, CrescentStaffFrame = 49, LilyBellStaffFrame = 50, LeafFluteFrame = 51,
-        VineHornFrame = 52, TwinStarLeafFrame = 53, ButterflyConchFrame = 54
+        VineHornFrame = 52, TwinStarLeafFrame = 53, ButterflyConchFrame = 54,
+
+        Bubble = 55, MoonSlash, Meteor, Lance, TwinLeaf, Butterfly,
+        Encore = 61, Trail, Knockback, Pull, Rest, Promote, Volley, Wildfire, Icicle, Conductor, Bounce,
+        Lucky, Critical, FarShot, Guard, Overflow, Fireworks, ShortMag, Refill, SwitchRate, Momentum, Steady
     }
 
     public enum PartRarity { Common, Fine, Rare, Epic, Ammo }
@@ -39,6 +43,15 @@ namespace S.Core
         public static int Count => Available.Count;
         public static string Name(Part id) => GameDataCatalog.Current.GetPartName(id);
         public static PartRarity Rarity(Part part) => GameDataCatalog.Current.GetPart(part).Rarity;
+        // These retired IDs can still occur in saved inventories and shop offers. Never reuse them.
+        public static Part Migrate(Part id) => id switch
+        {
+            Part.Accelerator => Part.Homing, Part.LongRange or Part.Lifetime => Part.Duration,
+            Part.Charge => Part.Volley, Part.Alternation => Part.TwinCast, Part.Guidance => Part.Homing,
+            Part.Area => Part.Caliber, Part.Concentration => Part.Pierce, Part.Economy => Part.Throttle,
+            Part.Palu => Part.Butterfly, _ => id
+        };
+
         public static bool IsFrameOnly(Part id) => (int)id >= (int)Part.JellyfishFrame &&
             (int)id <= (int)Part.ButterflyConchFrame;
         public static bool IsRoundCore(Part id) =>

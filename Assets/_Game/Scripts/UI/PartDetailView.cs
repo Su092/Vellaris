@@ -41,10 +41,14 @@ namespace S.Battle.UI
         {
             if (kind == Part.Echo)
             {
-                if (!equipped) return "装配后 · 复制左侧最近的配件";
+                if (!equipped) return "装配后 · 复制左侧紧邻核心或插件";
                 int source = gun?.CopySource(sourceSlot) ?? -1;
-                return source < 0 ? "左侧没有可复制的配件" : $"复制左侧第 {source + 1} 槽配件";
+                return source < 0 ? "左侧相邻槽为空" : $"复制左侧第 {source + 1} 槽物品";
             }
+            if (kind == Part.Promote) return !equipped ? "装配后 · 强化左侧紧邻核心或插件" :
+                count == 0 ? "当前无生效目标" : "强化左侧相邻槽";
+            if (kind == Part.Rest || kind == Part.Pull)
+                return !equipped ? "装配后 · 右侧紧邻核心" : count == 0 ? "当前无生效目标" : "影响右侧紧邻核心";
             bool weaponStat = GameDataCatalog.Current.HasPart(kind)
                 && GameDataCatalog.Current.GetPart(kind).LogicScope == PartLogicScope.WholeGunWeapon;
             if (!equipped)
@@ -95,6 +99,10 @@ namespace S.Battle.UI
             tag.text = info.Tag;
             int countAffected = HighlightTargets(index);
             bool equipped = equipment != null && index >= 0 && index < equipment.Length;
+            description.resizeTextForBestFit = true;
+            description.resizeTextMaxSize = description.fontSize;
+            description.resizeTextMinSize = Mathf.RoundToInt(description.fontSize * .65f);
+            description.verticalOverflow = VerticalWrapMode.Truncate;
             description.text = RangeCaption(item.Kind, info.Scope, equipped, countAffected, index)
                 + "\n" + info.Description;
             bool ammo = info.Rarity == PartRarity.Ammo;

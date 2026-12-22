@@ -271,28 +271,11 @@ namespace S.AppServices
         public bool NotifyDied(BattleEnemy actor, EnemySpec spec)
         {
             if (!living.Remove(actor)) return false;
-            int focusHits = actor.TakeFocusHits();
-            if (focusHits > 0) TransferFocusHits(actor.Aim, focusHits);
             session.Hud.RemoveMarker(actor.transform);
             if (!actor.IsBoss && !spec.elite) RegularAlive--;
             if (nightEnemies.Remove(actor) && palette && (actor.IsBoss || nightEnemies.Count == 0))
                 palette.SetNight(false, duringVictory: actor.IsBoss);
             return true;
-        }
-
-        void TransferFocusHits(Vector3 origin, int hits)
-        {
-            BattleEnemy nearest = null;
-            float best = float.PositiveInfinity;
-            foreach (var enemy in living.Keys)
-            {
-                if (!enemy || !enemy.isActiveAndEnabled || enemy.Hp <= 0f) continue;
-                float distanceSq = (enemy.Aim - origin).sqrMagnitude;
-                if (distanceSq >= best) continue;
-                nearest = enemy;
-                best = distanceSq;
-            }
-            if (nearest) nearest.InheritFocusHits(hits);
         }
 
         internal BattleEnemy.Snapshot[] Capture()

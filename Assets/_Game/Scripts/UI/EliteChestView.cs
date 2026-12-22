@@ -195,7 +195,7 @@ namespace S.Battle.UI
             card.descText.text = PartDetailView.GunDescription(weapon.Frame);
             card.descText.alignment = TextAnchor.UpperCenter;
             card.iconFrame.enabled = false;
-            card.iconImage.enabled = false;
+            PartVisualLibrary.BindIcon(card.iconImage, null, null);
             card.levelText.enabled = false;
             foreach (var mark in card.rarityMarks) mark.gameObject.SetActive(false);
             foreach (var dot in card.scopeDots) dot.gameObject.SetActive(false);

@@ -24,6 +24,7 @@ namespace S.Battle.UI
             public Image[] scopeDots;
             public Text tagText;
             public Text descText;
+            [NonSerialized] internal int descriptionSize;
         }
 
         [Serializable]
@@ -69,7 +70,7 @@ namespace S.Battle.UI
             public float FromAlpha;
         }
 
-        readonly Dictionary<Part, Sprite> iconMap = new Dictionary<Part, Sprite>();
+        readonly Dictionary<string, Sprite> iconMap = new Dictionary<string, Sprite>(StringComparer.Ordinal);
         bool mapBuilt;
         bool awakeCompleted;
         Action<int> onChoose;
@@ -89,12 +90,63 @@ namespace S.Battle.UI
         Canvas parentCanvas;
         Button closeButton;
         Text closeCaption;
+        Button briefButton, detailButton;
+        static bool detailed;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetDescriptionMode() => detailed = false;
+
+        Button ModeButton(string id, string label, int x, bool value)
+        {
+            // The chest is a clone of the level-up panel and may already have the two nodes.
+            Transform copy = transform.Find(id);
+            if (copy)
+            {
+                var existing = copy.GetComponent<Button>();
+                existing.onClick = new Button.ButtonClickedEvent();
+                existing.onClick.AddListener(() => ShowDetails(value));
+                return existing;
+            }
+            var panel = new S.UI.ProgressionPanel(bagFullText.font);
+            var button = panel.ActionButton(transform, id, x, -60, 112, 54, PlumInk, () => ShowDetails(value));
+            var rect = (RectTransform)button.transform;
+            rect.anchorMin = rect.anchorMax = Vector2.one;
+            rect.anchoredPosition = new Vector2(x, -60f);
+            var caption = panel.Label(rect, label, 0f, 0f, 192f, 96f, 52, IvoryInk);
+            caption.rectTransform.localScale = Vector3.one * .5f;
+            var shadow = button.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color32(54, 24, 47, 140);
+            shadow.effectDistance = new Vector2(0, -3);
+            return button;
+        }
+
+        void ShowDetails(bool value)
+        {
+            bool changed = detailed != value;
+            detailed = value;
+            void Paint(Button button, bool active)
+            {
+                button.targetGraphic.color = active ? (Color)PlumInk : S.UI.ProgressionPanel.Card;
+                button.GetComponentInChildren<Text>(true).color = active ? (Color)IvoryInk : PlumInk;
+            }
+            Paint(briefButton, !value);
+            Paint(detailButton, value);
+            if (!changed) return;
+            var offers = chestSession ? chestSession.Offers : shownOffers;
+            if (offers == null) return;
+            // Do not rebind buttons, restart entrance motion, or touch a weapon card.
+            for (int i = 0; i < offers.Length && i < cards.Length; i++)
+                if (cards[i]?.root && cards[i].root.activeSelf)
+                    PartCardBinder.SetDescription(cards[i], offers[i], value);
+        }
 
         void Awake()
         {
             awakeCompleted = true;
             parentCanvas = GetComponentInParent<Canvas>();
             EnsureIconMap();
+            briefButton = ModeButton("BriefDescription", "简略", -455, false);
+            detailButton = ModeButton("DetailedDescription", "详细", -335, true);
             if (cards != null)
             {
                 for (int i = 0; i < cards.Length; i++)
@@ -132,6 +184,10 @@ namespace S.Battle.UI
                 BeginChoice(-1);
         }
 
+#if UNITY_EDITOR
+        void OnValidate() => mapBuilt = false;
+#endif
+
         void EnsureIconMap()
         {
             if (mapBuilt) return;
@@ -141,7 +197,7 @@ namespace S.Battle.UI
             for (int i = 0; i < iconBindings.Length; i++)
             {
                 if (iconBindings[i].icon)
-                    iconMap[iconBindings[i].part] = iconBindings[i].icon;
+                    iconMap[iconBindings[i].icon.name] = iconBindings[i].icon;
             }
         }
 
@@ -280,7 +336,8 @@ namespace S.Battle.UI
         public Sprite IconFor(Part part)
         {
             EnsureIconMap();
-            return iconMap.TryGetValue(part, out var icon) ? icon : null;
+            string key = S.Core.Balance.GameDataCatalog.Current.GetPart(part).IconKey;
+            return iconMap.TryGetValue(key, out var icon) ? icon : null;
         }
 
         public Sprite FrameFor(Part part) => rarityFrames[(int)GetInfo(part).Rarity];
@@ -385,6 +442,7 @@ namespace S.Battle.UI
         void BeginEntrance()
         {
             var first = Array.Find(cards, card => card != null && card.button && card.root.activeSelf && card.button.interactable);
+            ShowDetails(detailed);
             S.UI.MenuNavigation.Open(first?.button ?? skipButton);
             closeCaption.text = chestSession && chestSession.Reward == RewardSource.MapBoss ? "收起奖励" : "跳过奖励";
             phase = MotionPhase.Entering;
@@ -409,6 +467,7 @@ namespace S.Battle.UI
             bool canClose = phase == MotionPhase.Entering || phase == MotionPhase.Floating;
             if (skipButton) skipButton.interactable = canClose;
             closeButton.interactable = canClose;
+            briefButton.interactable = detailButton.interactable = canClose;
         }
 
         void Update()
@@ -566,7 +625,7 @@ namespace S.Battle.UI
         }
 
         internal void BindCard(CardSlot slot, Part part, bool interactable) =>
-            PartCardBinder.Bind(slot, part, interactable, this, rarityFrames, ammoMark, starMark);
+            PartCardBinder.Bind(slot, part, interactable, this, rarityFrames, ammoMark, starMark, detailed);
 
         public static int[] ScopePattern(PartScope scope) => PartVisualLibrary.ScopePattern(scope);
         public static Color FrameTint(PartRarity rarity) => PartVisualLibrary.FrameTint(rarity);

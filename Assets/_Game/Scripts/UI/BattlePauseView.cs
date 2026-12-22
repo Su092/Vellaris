@@ -24,9 +24,8 @@ namespace S.Battle.UI
 
             internal void Bind(ChainItem item, IPartVisualProvider library)
             {
-                icon.sprite = item == null ? null : library.IconFor(item.Kind);
+                PartVisualLibrary.BindIcon(icon, library, item?.Kind);
                 frame.sprite = item == null ? null : library.FrameFor(item.Kind);
-                icon.enabled = icon.sprite != null;
                 frame.enabled = frame.sprite != null;
                 levelText.text = item == null
                     ? string.Empty

@@ -80,7 +80,7 @@ public static class StartMenuFlowCheck
     {
         Check(battle.Director.WaveSize == battle.waves.endCount && battle.Director.Cap == battle.waves.endCap &&
                 Mathf.Approximately(battle.Director.Interval, battle.waves.endInterval), "Trial opens at final wave density");
-            var gun = battle.Gun;
+        var gun = battle.Gun;
         var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         object Call(string method, params object[] args) => typeof(BattleSession).GetMethod(method, flags).Invoke(battle,args);
         var ground = (Vector3)Call("GroundBelow", battle.transform.position + battle.transform.forward * 5);
@@ -119,50 +119,16 @@ public static class StartMenuFlowCheck
                 Check(infected.Hp < afterVolley, "Stacked plague deals lingering damage");
                 break;
             case "冰棱合奏":
-                gun.Tick(1f);
                 Check(shot.Kind == Part.DewCore && shot.Burst == 4 && shot.Freeze > 0 &&
-                    gun.TryFire(out var focus) && focus.Kind == Part.FocusCore && focus.Freeze > 0, preset.Name);
+                    gun.ExtraShots.Single().Kind == Part.FocusCore && gun.ExtraShots.Single().Freeze > 0, preset.Name);
                 break;
-            case "四重星落":
+            case "引力星落":
                 var relay = shot.Links.Single();
-                Check(shot.Kind == Part.Gravity && shot.Burst == 1 && Mathf.Approximately(relay.KillChance,.8f) &&
-                    relay.Right.Kind == Part.Gravity && relay.Right.Burst == 4 && relay.Right.Links.Length == 0, preset.Name);
-                relay.KillChance = 1; // Exercise the successful outcome after verifying the configured probability.
-                Vector3[] Wells() => Object.FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None)
-                    .Where(p => p.name == "引力场粒子").Select(p => p.transform.position).ToArray();
-                var victim = Spawn(ground + battle.transform.right);
-                float initialHp = victim.Hp;
-                int killsBefore = battle.Kills;
-                Call("FireGroup", shot, (Vector3?)ground);
-                float until = Time.time + 2;
-                while (victim.Hp == initialHp && Time.time < until) yield return null;
-                var firstWell = Wells();
-                Check(victim.Hp > 0 && victim.Hp < initialHp && firstWell.Length == 1 &&
-                    Flying().All(s => s.Kind != Part.Gravity), "Impact and nonlethal pulse only create the primary well");
-                typeof(BattleEnemy).GetProperty("Hp").SetValue(victim,1f);
-                until = Time.time + 2;
-                while (Wells().Length < 5 && Time.time < until) yield return null;
-                var drops = Wells().Where(p => p != firstWell[0]).ToArray();
-                Check(battle.Kills == killsBefore + 1 && drops.Length == 4, "Gravity kill releases four secondary wells");
-                for (int i = 0; i < drops.Length; i++)
-                    for (int j = 0; j < i; j++)
-                        Check(Vector3.ProjectOnPlane(drops[i]-drops[j],Vector3.up).magnitude > 1f,
-                            "Gravity burst impacts must be spatially separated");
+                Check(shot.Kind == Part.Gravity && relay.BossThreshold == 5 && relay.Right.Kind == Part.Meteor &&
+                    relay.Right.Burst == 1 && relay.Right.Links.Length == 0, preset.Name);
                 break;
-            case "引火哨队":
-                var dummy = Spawn(ground + battle.transform.forward * 3);
-                Call("FireGroup",shot,(Vector3?)ground);
-                float end = Time.time + 3;
-                bool fan = false, burning = false;
-                var burnEnd = typeof(BattleEnemy).GetField("burnEnd",flags);
-                while (Time.time < end && !(fan && burning))
-                {
-                    fan |= Flying().Count(s => s.Kind == Part.DewCore && s.Burn > 0 && s.Lightning > 0 &&
-                        s.Links.Any(l => l.Right.Kind == Part.SeedCore)) >= 3;
-                    burning |= (float)burnEnd.GetValue(dummy) > Time.time;
-                    yield return null;
-                }
-                Check(fan && burning,"Summoned allies fire modified spread volleys and ignite the target");
+            case "飞蝶花火":
+                Check(shot.Kind == Part.Butterfly && shot.Pellets == 3 && shot.Burn > 0 && shot.Lightning > 0, preset.Name);
                 break;
             case "雷光织梭":
                 Check(shot.Kind == Part.ChargeLaser && shot.Lightning > 0 && shot.Links.Single().Right.Kind == Part.Magnet, preset.Name);
@@ -567,7 +533,9 @@ public static class StartMenuFlowCheck
                 Check(nextPage.interactable, "Trial is missing from pages");
                 nextPage.onClick.Invoke();
             }
-            Check(card.Find("配件图标").GetComponent<Image>().sprite && card.Find("组合弹图标").GetComponent<Image>().sprite, "Missing trial ammo art");
+            Check(BattleItemChoiceBuilder.ShowsIcon(card.Find("配件图标").GetComponent<Image>(), preset.RepresentativePart(false)) &&
+                BattleItemChoiceBuilder.ShowsIcon(card.Find("组合弹图标").GetComponent<Image>(), preset.RepresentativePart(true)),
+                "Trial icons mismatch " + preset.Name);
             card.GetComponent<Button>().onClick.Invoke();
             while (SceneManager.GetActiveScene().path != Room) yield return null;
             yield return null;

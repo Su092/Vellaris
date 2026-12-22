@@ -145,7 +145,7 @@ namespace S.Core
             internal ShopStock(RunState owner, Snapshot saved)
             {
                 run = owner;
-                parts = saved.parts;
+                parts = Array.ConvertAll(saved.parts, Parts.Migrate);
                 sold = saved.sold;
             }
 

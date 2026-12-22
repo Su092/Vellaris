@@ -74,6 +74,104 @@ public static class PracticeRangeCheck
         }
     }
 
+    static IEnumerator CheckCoreEffects(BattleSession game)
+    {
+        var targets = game.Range.Targets;
+        var center = targets[1];
+        var origin = game.MuzzlePosition;
+        var direction = (center.Aim - origin).normalized;
+        bool Near(double actual, float expected) => Math.Abs(actual - expected) < .001;
+        Shot Make(int tier, params Part[] items)
+        {
+            var rack = items.Select(p => new ChainItem(p) { Level = tier }).ToArray();
+            var gun = new GunRuntime(rack);
+            Check(gun.TryFire(out var shot), "Could not fire " + items.Last());
+            shot.StartFlight();
+            return shot;
+        }
+        void Hit(Shot shot, float amount) =>
+            game.Contact(shot, center, center.Aim, -direction, direction, amount);
+
+        foreach (var kind in new[] { Part.FocusCore, Part.ChargeLaser })
+        {
+            game.Range.Reset();
+            var shot = Make(2, Part.Bounce, kind);
+            if (kind == Part.FocusCore) game.LaunchProjectile(shot, origin, direction, false, false);
+            else game.SpecialAmmoService.TraceLaserPulse(shot, origin, direction);
+            Check(targets.All(t => Near(t.Meter.Total, shot.Damage)), "Bounce recipients " + kind);
+        }
+        game.Range.Reset();
+        var lightning = Make(1, Part.Conductor, Part.Lightning, Part.DewCore);
+        Hit(lightning, 10f);
+        Check(Near(center.Meter.Total, 10f) && Near(targets[0].Meter.Total, 6.875f) &&
+            Near(targets[2].Meter.Total, 6.875f), "Conductor extra hop");
+        game.Range.Reset();
+        var marked = Make(1, Part.Burn, Part.Wildfire, Part.Plague, Part.Freeze, Part.Icicle, Part.DewCore);
+        for (int i = 0; i < 5; i++) Hit(marked, 2f);
+        Check(center.Frozen && center.Status.PlagueLayers == 5 && Near(center.Meter.Total, 13f) &&
+            Near(game.Range.Combined.Total, 13f), "Five frost hits with independent statuses");
+        float end = Time.time + 1.15f;
+        while (Time.time < end) yield return null;
+        Check(Near(center.Meter.Total, 13f + 2 * 2 * .2f * 1.3f + 5 * 18 * .15f) && center.Frozen,
+            "Status tick rates or base damage");
+        int active = game.FriendlyShots.CountActive;
+        end = Time.time + .6f;
+        while (Time.time < end && game.FriendlyShots.CountActive == active) yield return null;
+        Check(!center.Frozen && game.FriendlyShots.CountActive > active, "Icicles on thaw");
+        end = Time.time + .7f;
+        while (Time.time < end) yield return null;
+        game.Range.Reset();
+        var trail = Make(1, Part.Trail, Part.DewCore);
+        game.Combat.LeaveTrail(trail, origin, center.Aim);
+        game.Combat.LeaveTrail(trail, center.Aim, origin);
+        end = Time.time + 2.65f;
+        while (Time.time < end) yield return null;
+        Check(Near(center.Meter.Total, trail.Damage * .25f * 5), "Overlapping trail segments");
+        game.Range.Reset();
+        int starting = game.FriendlyShots.CountActive;
+        var impact = Make(1, Part.DewCore, Part.ImpactRelay, Part.DewCore);
+        for (int i = 0; i < 7; i++) Hit(impact, .1f);
+        Check(game.FriendlyShots.CountActive == starting + 4, "Impact relay cap");
+        var boss = typeof(BattleEnemy).GetProperty(nameof(BattleEnemy.IsBoss));
+        boss.SetValue(center, true);
+        var kill = Make(1, Part.DewCore, Part.KillRelay, Part.DewCore);
+        for (int i = 0; i < 4; i++) Hit(kill, .1f);
+        Check(game.FriendlyShots.CountActive == starting + 4, "Early boss relay");
+        Hit(kill, .1f);
+        Check(game.FriendlyShots.CountActive == starting + 5, "Missing fifth boss hit");
+        boss.SetValue(center, false);
+        var back = Make(1, Part.ReturnShot, Part.DewCore);
+        Hit(back, .1f);
+        Hit(back, .1f);
+        game.Combat.ReturnOnce(back, center.Aim, -direction);
+        Check(game.FriendlyShots.CountActive == starting + 6, "Return must happen at most once");
+        foreach (var kind in new[] { Part.Meteor, Part.SeedCore, Part.TwinLeaf })
+        {
+            var echo = Make(2, Part.ReturnShot, kind);
+            int before = game.FriendlyShots.CountActive;
+            game.Combat.ReturnOnce(echo, center.Aim, -direction);
+            game.Combat.ReturnOnce(echo, center.Aim, -direction);
+            Check(game.FriendlyShots.CountActive == before + 1, "One returning projectile " + kind);
+        }
+        end = Time.time + 1.1f;
+        while (Time.time < end) yield return null;
+
+        for (int tier = 1; tier <= 3; tier++)
+        {
+            game.Range.Reset();
+            var meteor = Make(tier, Part.Meteor);
+            game.Emit(meteor, targets[0].Aim, Vector3.forward, false, false);
+            Check(Object.FindObjectsByType<LineRenderer>(FindObjectsSortMode.None)
+                .Count(l => l.name == "陨星预警") == 1 && game.Range.Combined.Total == 0, "One telegraph");
+            end = Time.time + .5f;
+            while (Time.time < end) yield return null;
+            Check(Near(targets[0].Meter.Total, meteor.Damage) && Near(center.Meter.Total, meteor.Damage) &&
+                Near(targets[2].Meter.Total, tier == 1 ? 0f : meteor.Damage), "Meteor radius or damage " + tier);
+        }
+        game.Range.Reset();
+        Debug.Log("CORE COMBAT PASS");
+    }
+
     static IEnumerator Exercise()
     {
         yield return null;
@@ -116,7 +214,9 @@ public static class PracticeRangeCheck
         game.OpenStationLoadout();
         yield return null;
         var station = Object.FindAnyObjectByType<UpgradeStationView>();
-        Check(station.bag.Length == Parts.Count && station.bag.All(s => s.icon.sprite), "Catalogue icons");
+        Check(station.bag.Length == Parts.Count, "Catalogue size");
+        for (int i = 0; i < Parts.Count; i++)
+            Check(BattleItemChoiceBuilder.ShowsIcon(station.bag[i].icon, Parts.Available[i]), "Catalogue icon " + i);
         var run = game.Run;
         int start = run.Equipment.Length;
         for (int level = 1; level <= ItemFusion.MaxLevel; level++)
@@ -155,13 +255,22 @@ public static class PracticeRangeCheck
             var frame = station.weaponChoices[i].Frame;
             Check(game.Run.At(0).Kind == S.Core.Balance.GameDataCatalog.Current.GetWeapon(frame).DefaultAmmo, "Quick swap " + frame);
             game.Range.Reset();
-            game.TryFireWeapon(frame == Part.GrenadeCore ? dummy.transform.position : dummy.Aim);
+            var kind = game.Run.At(0).Kind;
+            var firedAt = Time.timeAsDouble;
+            game.TryFireWeapon(kind == Part.GrenadeCore ? dummy.transform.position : dummy.Aim);
             end = Time.timeAsDouble + 3;
-            while (Time.timeAsDouble < end && game.Range.Combined.Total == 0) yield return null;
-            Check(game.Range.Combined.Total > 0, "No damage from " + frame);
+            while (Time.timeAsDouble < end && dummy.Meter.Total == 0) yield return null;
+            Check(dummy.Meter.Total > 0, "No centre target damage from " + frame + " / " + kind);
+            // Finish the current attack before resetting meters for the next weapon.
+            double settle = kind == Part.Bubble ? 3.6 : kind == Part.ChargeLaser ? .75 : kind == Part.MoonSlash ? .45 : .25;
+            while (Time.timeAsDouble < firedAt + settle) yield return null;
         }
         game.CyclePracticeWeapon();
         Check(game.Gun == gun, "Quick swap failed to wrap");
+        end = Time.timeAsDouble + 2.2;
+        while (Time.timeAsDouble < end) yield return null;
+        var effects = CheckCoreEffects(game);
+        while (effects.MoveNext()) yield return null;
         game.Pause();
         var pause = Object.FindAnyObjectByType<BattlePauseView>();
         Check(!pause.buttons[1].gameObject.activeSelf, "Unexpected defeat action");

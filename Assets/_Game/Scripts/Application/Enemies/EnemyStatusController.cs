@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using S.Battle;
 using S.Core;
 using S.Core.Balance;
+using S.Infrastructure.PhysicsQuery;
 using UnityEngine;
 
 namespace S.AppServices.Enemies
@@ -13,32 +14,39 @@ namespace S.AppServices.Enemies
         public Dictionary<Part, int> PlagueSources { get; private set; }
         public float FrozenUntil { get; private set; }
         public float SlowUntil { get; private set; }
-
-        float burnNext, burnDamage, plagueEnd, plagueNext, plagueRatio, frostEnd;
-        Part burnSource;
-        int frostLayers;
-        float pullUntil;
-        Vector3 pullVelocity;
+        float burnNext, burnDamage, burnBurst, burnRadius;
+        float plagueEnd, plagueNext, plagueDamage, spreadRadius, spreadRatio, plagueLife;
+        float frostEnd;
+        int frostLayers, icicles;
+        Shot fire, poison, ice;
+        bool burnTicking, poisonTicking, thawPending;
+        float pullUntil, pulseUntil, pulseSpeed;
+        Vector3 pullVelocity, pullPoint;
 
         [System.Serializable]
         internal struct Snapshot
         {
-            public float burn, burnNext, burnDamage, plague, plagueNext, plagueRatio, frost, frozen, slow;
-            public Part burnSource;
-            public int frostLayers;
+            public float burn, burnNext, burnDamage, burnBurst, burnRadius;
+            public float plague, plagueNext, plagueDamage, spreadRadius, spreadRatio, plagueLife;
+            public float frost, frozen, slow, icePower, iceSpeed, iceLife, iceArea, iceFreeze;
+            public Part burnSource, plagueSource, iceSource;
+            public int frostLayers, iceCount;
             public Part[] sources;
             public int[] layers;
         }
 
-        // Time.time restarts in a new process. Store remaining durations, not deadlines.
         internal Snapshot Capture()
         {
             float now = Time.time;
             var saved = new Snapshot
             {
-                burn = BurnEnd - now, burnNext = burnNext - now, burnDamage = burnDamage, burnSource = burnSource,
-                plague = plagueEnd - now, plagueNext = plagueNext - now, plagueRatio = plagueRatio,
-                frost = frostEnd - now, frostLayers = frostLayers, frozen = FrozenUntil - now, slow = SlowUntil - now
+                burn = BurnEnd - now, burnNext = burnNext - now, burnDamage = burnDamage, burnSource = fire.SourceFrame,
+                burnBurst = burnBurst, burnRadius = burnRadius,
+                plague = plagueEnd - now, plagueNext = plagueNext - now, plagueDamage = plagueDamage,
+                plagueSource = poison.SourceFrame, spreadRatio = spreadRatio, spreadRadius = spreadRadius, plagueLife = plagueLife,
+                frost = frostEnd - now, frostLayers = frostLayers, frozen = FrozenUntil - now, slow = SlowUntil - now,
+                iceSource = ice.SourceFrame, iceCount = icicles, iceSpeed = ice.Speed, icePower = ice.Damage,
+                iceLife = ice.Life, iceArea = ice.Area, iceFreeze = ice.Freeze
             };
             if (saved.plague > 0 && PlagueSources != null)
             {
@@ -52,21 +60,29 @@ namespace S.AppServices.Enemies
 
         internal void Restore(Snapshot saved)
         {
+            Reset();
             float now = Time.time;
             if (saved.burn > 0)
             {
                 BurnEnd = now + saved.burn;
                 burnNext = now + saved.burnNext;
                 burnDamage = saved.burnDamage;
-                burnSource = saved.burnSource;
+                fire.SourceFrame = saved.burnSource;
+                burnBurst = saved.burnBurst;
+                burnRadius = saved.burnRadius;
             }
-            if (saved.plague > 0)
+            // Pre-library saves used a fraction of maximum HP. Discard that transient effect.
+            if (saved.plague > 0 && saved.plagueDamage > 0f && saved.sources != null && saved.layers != null)
             {
                 plagueEnd = now + saved.plague;
                 plagueNext = now + saved.plagueNext;
-                plagueRatio = saved.plagueRatio;
+                plagueDamage = saved.plagueDamage;
+                poison.SourceFrame = saved.plagueSource;
+                spreadRadius = saved.spreadRadius;
+                spreadRatio = saved.spreadRatio;
+                plagueLife = saved.plagueLife;
                 PlagueSources ??= new Dictionary<Part, int>();
-                for (int i = 0; i < saved.sources.Length; i++)
+                for (int i = 0; i < Mathf.Min(saved.sources.Length, saved.layers.Length); i++)
                 {
                     PlagueSources[saved.sources[i]] = saved.layers[i];
                     PlagueLayers += saved.layers[i];
@@ -76,29 +92,44 @@ namespace S.AppServices.Enemies
             frostLayers = saved.frostLayers;
             FrozenUntil = now + saved.frozen;
             SlowUntil = now + saved.slow;
+            thawPending = saved.frozen > 0f;
+            icicles = saved.iceCount;
+            if (thawPending && icicles > 0)
+            {
+                ice = BattleSession.Fragment(saved.iceSource, saved.icePower, saved.iceSpeed, saved.iceLife, saved.iceArea);
+                ice.Freeze = saved.iceFreeze;
+                ice.Pierce = int.MaxValue;
+            }
         }
 
         public bool IsFrozen => Time.time < FrozenUntil;
-        public bool IsSlowed => Time.time < SlowUntil;
-
         public float MoveSpeedScale
         {
             get
             {
-                if (!IsSlowed) return 1f;
-                float scale = GameDataCatalog.Current.BellSlowStatus.MoveSpeedScale;
-                return scale > 0f ? scale : .5f;
+                var db = GameDataCatalog.Current;
+                float speed = Time.time < SlowUntil ? db.BellSlowStatus.MoveSpeedScale : 1f;
+                return frostLayers > 0 && Time.time < frostEnd ? Mathf.Min(speed, db.FreezeStatus.MoveSpeedScale) : speed;
             }
         }
 
         public Vector3 ActivePullVelocity => Time.time < pullUntil ? pullVelocity : Vector3.zero;
+        public Vector3 PullVelocity(Vector3 motorPos)
+        {
+            if (Time.time >= pulseUntil) return ActivePullVelocity;
+            var delta = Vector3.ProjectOnPlane(pullPoint - motorPos, Vector3.up);
+            return Vector3.ClampMagnitude(delta / Time.fixedDeltaTime, pulseSpeed);
+        }
 
         public void Reset()
         {
-            BurnEnd = burnNext = burnDamage = plagueEnd = plagueNext = plagueRatio = frostEnd = FrozenUntil = SlowUntil = pullUntil = 0f;
-            PlagueLayers = frostLayers = 0;
+            BurnEnd = burnNext = burnDamage = burnBurst = burnRadius = 0f;
+            plagueEnd = plagueNext = plagueDamage = frostEnd = FrozenUntil = SlowUntil = pullUntil = pulseUntil = 0f;
+            PlagueLayers = frostLayers = icicles = 0;
             PlagueSources?.Clear();
             pullVelocity = Vector3.zero;
+            burnTicking = poisonTicking = thawPending = false;
+            fire = poison = ice = default;
         }
 
         public void PullToward(Vector3 motorPos, Vector3 point, float speed)
@@ -108,98 +139,146 @@ namespace S.AppServices.Enemies
             pullUntil = Time.time + Time.fixedDeltaTime;
         }
 
+        public void PullPulse(Vector3 point, float speed, float time)
+        {
+            if (Time.time < pulseUntil) return;
+            pullPoint = point;
+            pulseSpeed = speed;
+            pulseUntil = Time.time + time;
+        }
+
         public void SlowFor(float seconds) => SlowUntil = Mathf.Max(SlowUntil, Time.time + seconds);
+
+        void AddPoison(Shot shot, int count, float perLayer, float life, float radius, float share)
+        {
+            float now = Time.time;
+            ref readonly var cfg = ref GameDataCatalog.Current.PlagueStatus;
+            PlagueSources ??= new Dictionary<Part, int>(4);
+            if (now >= plagueEnd)
+            {
+                plagueDamage = PlagueLayers = 0;
+                PlagueSources.Clear();
+                plagueNext = now + cfg.TickInterval;
+            }
+            count = Mathf.Min(count, cfg.MaxStacks - PlagueLayers);
+            PlagueSources.TryGetValue(shot.SourceFrame, out int layers);
+            PlagueSources[shot.SourceFrame] = layers + count;
+            PlagueLayers += count;
+            plagueDamage += perLayer * count;
+            plagueEnd = now + life;
+            plagueLife = life;
+            spreadRatio = share;
+            spreadRadius = radius;
+            poison = shot;
+        }
 
         public void Apply(BattleSession session, BattleEnemy owner, Bounds bodyBounds, in Shot shot, float hitDamage)
         {
             float now = Time.time;
             var catalog = GameDataCatalog.Current;
-
+            var fx = shot.Effects;
             if (shot.Burn > 0f)
             {
-                ref readonly var burnCfg = ref catalog.BurnStatus;
-                float tick = burnCfg.TickInterval > 0f ? burnCfg.TickInterval : .5f;
-                float baseDur = burnCfg.BaseDuration > 0f ? burnCfg.BaseDuration : 3f;
+                ref readonly var cfg = ref catalog.BurnStatus;
                 if (now >= BurnEnd)
                 {
-                    burnNext = now + tick;
+                    burnNext = now + cfg.TickInterval;
                     session.ModifierArt.StatusDabs(bodyBounds, false, 0);
                 }
-                burnSource = shot.SourceFrame;
-                burnDamage = shot.Burn * hitDamage;
-                BurnEnd = now + baseDur * shot.Duration;
+                fire = shot;
+                burnDamage = shot.Burn * hitDamage * (1f + (fx?.BurnBonus ?? 0f));
+                burnBurst = fx?.BurnBlast > 0f ? shot.FromBase(fx.BurnBlast) : 0f;
+                burnRadius = (fx?.BurnRadius ?? 0f) * shot.Area;
+                BurnEnd = now + cfg.BaseDuration * shot.Duration;
             }
-
             if (shot.Plague > 0f)
             {
-                ref readonly var plagueCfg = ref catalog.PlagueStatus;
-                float tick = plagueCfg.TickInterval > 0f ? plagueCfg.TickInterval : 1f;
-                float baseDur = plagueCfg.BaseDuration > 0f ? plagueCfg.BaseDuration : 6f;
-                PlagueSources ??= new Dictionary<Part, int>(4);
-                if (now >= plagueEnd)
-                {
-                    PlagueLayers = 0;
-                    PlagueSources.Clear();
-                    plagueNext = now + tick;
-                }
-                PlagueSources.TryGetValue(shot.SourceFrame, out int layers);
-                PlagueSources[shot.SourceFrame] = layers + 1;
-                PlagueLayers++;
+                AddPoison(shot, 1, shot.BaseDamage * shot.Plague, catalog.PlagueStatus.BaseDuration * shot.Duration,
+                    (fx?.PoisonRadius ?? 0f) * shot.Area, fx?.PoisonShare ?? 0f);
                 if (PlagueLayers == 1) session.ModifierArt.StatusDabs(bodyBounds, true, PlagueLayers);
-                plagueRatio = shot.Plague;
-                plagueEnd = now + baseDur * shot.Duration;
             }
-
-            if (shot.Freeze > 0f)
+            if (shot.Freeze <= 0f) return;
+            ref readonly var frost = ref catalog.FreezeStatus;
+            if (now >= frostEnd) frostLayers = 0;
+            frostEnd = now + frost.BaseDuration * shot.Duration;
+            if (++frostLayers < frost.MaxStacks) return;
+            frostLayers = 0;
+            FrozenUntil = now + frost.ControlDuration * shot.Duration;
+            thawPending = true;
+            icicles = fx?.IceCount ?? 0;
+            if (icicles > 0)
             {
-                ref readonly var freezeCfg = ref catalog.FreezeStatus;
-                float baseDur = freezeCfg.BaseDuration > 0f ? freezeCfg.BaseDuration : 5f;
-                int maxStacks = freezeCfg.MaxStacks > 0 ? freezeCfg.MaxStacks : 10;
-                float stunDur = freezeCfg.ControlDuration > 0f ? freezeCfg.ControlDuration : 2.5f;
+                ice = BattleSession.Fragment(shot.SourceFrame, shot.FromBase(fx.IceRatio), fx.IceSpeed,
+                    fx.IceLife * shot.Duration, shot.Area);
+                ice.Pierce = int.MaxValue;
+                ice.Freeze = shot.Freeze;
+            }
+            session.ModifierArt.IceChips(bodyBounds);
+            owner.ClearDesiredVelocity();
+            owner.Hit(hitDamage * shot.Freeze, Vector3.zero, shot.SourceFrame);
+        }
 
-                if (now >= frostEnd) frostLayers = 0;
-                frostEnd = now + baseDur * shot.Duration;
-                if (++frostLayers >= maxStacks)
+        public void Death(BattleSession session, BattleEnemy owner)
+        {
+            float now = Time.time;
+            Vector3 point = owner.Aim;
+            if (PlagueLayers > 0 && (now < plagueEnd || poisonTicking))
+            {
+                int count = Mathf.FloorToInt(PlagueLayers * spreadRatio);
+                if (count > 0)
                 {
-                    frostLayers = 0;
-                    FrozenUntil = now + stunDur * shot.Duration;
-                    session.ModifierArt.IceChips(bodyBounds);
-                    owner.ClearDesiredVelocity();
-                    owner.Hit(hitDamage * shot.Freeze, Vector3.zero, shot.SourceFrame);
+                    using var scope = PhysicsQueryService.OverlapSphere(point, spreadRadius, 1 << BattleSession.EnemyLayer);
+                    for (int i = 0; i < scope.Count; i++)
+                    {
+                        if (!scope.Buffer[i].TryGetComponent<BattleEnemy>(out var other) || other == owner || other.IsDead) continue;
+                        other.Status.AddPoison(poison, count, plagueDamage / PlagueLayers, plagueLife, spreadRadius, spreadRatio);
+                        session.ModifierArt.StatusDabs(scope.Buffer[i].bounds, true, count);
+                    }
                 }
             }
+            if (burnBurst > 0f && (now < BurnEnd || burnTicking))
+                session.Combat.Explode(fire, point, burnRadius, burnBurst);
         }
 
         public Vector4 Tick(BattleSession session, BattleEnemy owner, Bounds bodyBounds, Vector4 previousStatusInk)
         {
             float now = Time.time;
-            bool frozen = now < FrozenUntil;
-            if (previousStatusInk.w > 0f && !frozen) session.ModifierArt.IceChips(bodyBounds);
-
             var catalog = GameDataCatalog.Current;
-            int freezeCap = catalog.FreezeStatus.MaxStacks > 0 ? catalog.FreezeStatus.MaxStacks : 10;
-            Vector4 ink = new Vector4(
+            if (thawPending && !IsFrozen)
+            {
+                thawPending = false;
+                session.ModifierArt.IceChips(bodyBounds);
+                if (icicles > 0) session.LaunchRing(ice, owner.Aim, icicles, false);
+                icicles = 0;
+            }
+            while (!owner.IsDead && BurnEnd > 0f && burnNext <= BurnEnd + .0001f && now >= burnNext)
+            {
+                burnNext += catalog.BurnStatus.TickInterval;
+                session.ModifierArt.StatusDabs(bodyBounds, false, 0);
+                burnTicking = true;
+                if (owner.Hit(burnDamage, Vector3.zero, fire.SourceFrame) && owner.IsDead)
+                    session.Combat.OnKill(fire, owner.Aim, Vector3.forward);
+                burnTicking = false;
+            }
+            while (!owner.IsDead && plagueEnd > 0f && plagueNext <= plagueEnd + .0001f && now >= plagueNext)
+            {
+                plagueNext += catalog.PlagueStatus.TickInterval;
+                session.ModifierArt.StatusDabs(bodyBounds, true, PlagueLayers);
+                poisonTicking = true;
+                if (owner.Hit(plagueDamage, Vector3.zero, poison.SourceFrame, plagueTick: true) && owner.IsDead)
+                    session.Combat.OnKill(poison, owner.Aim, Vector3.forward);
+                poisonTicking = false;
+            }
+            if (now >= plagueEnd && PlagueLayers > 0)
+            {
+                PlagueLayers = 0;
+                PlagueSources.Clear();
+            }
+            return new Vector4(
                 now < BurnEnd ? 1f : 0f,
                 now < plagueEnd ? Mathf.Min(1f, .35f + .12f * PlagueLayers) : 0f,
-                now < frostEnd ? frostLayers / (float)freezeCap : 0f,
-                frozen ? 1f : 0f);
-
-            float burnInterval = catalog.BurnStatus.TickInterval > 0f ? catalog.BurnStatus.TickInterval : .5f;
-            while (!owner.IsDead && BurnEnd > 0f && burnNext <= BurnEnd && now >= burnNext)
-            {
-                burnNext += burnInterval;
-                session.ModifierArt.StatusDabs(bodyBounds, false, 0);
-                owner.Hit(burnDamage, Vector3.zero, burnSource);
-            }
-
-            float plagueInterval = catalog.PlagueStatus.TickInterval > 0f ? catalog.PlagueStatus.TickInterval : 1f;
-            while (!owner.IsDead && plagueEnd > 0f && plagueNext <= plagueEnd && now >= plagueNext)
-            {
-                plagueNext += plagueInterval;
-                session.ModifierArt.StatusDabs(bodyBounds, true, PlagueLayers);
-                owner.Hit(owner.MaxHp * plagueRatio * PlagueLayers, Vector3.zero, plagueTick: true);
-            }
-            return ink;
+                now < frostEnd ? frostLayers / (float)catalog.FreezeStatus.MaxStacks : 0f,
+                IsFrozen ? 1f : 0f);
         }
     }
 }

@@ -2139,21 +2139,7 @@ MonoBehaviour:
   - {fileID: 21300000, guid: b81216808bee40bf9cbac7d164f845f5, type: 3}
   - {fileID: 21300000, guid: 8cef8a4868634407a3984da68c68fc90, type: 3}
   - {fileID: 21300000, guid: 372d097d47b14d429126043e900fdc90, type: 3}
-  trialIcons:
-  - {fileID: 21300000, guid: b9dc5e8c502c43099a50eb238a1822f3, type: 3}
-  - {fileID: 21300000, guid: 0ca13e7fd0574cb9add86a5ed8604cdf, type: 3}
-  - {fileID: 21300000, guid: 0fd63c512eee4e199e2ac79413c657a0, type: 3}
-  - {fileID: 21300000, guid: 9dd2a88c51f64df7a0372b908f70f4df, type: 3}
-  - {fileID: 21300000, guid: 17e0d5c4e9b24569abd7739b1967c5f2, type: 3}
-  - {fileID: 21300000, guid: 1f9967150aa943a183491a9d84b37f7c, type: 3}
-  - {fileID: 21300000, guid: bc12071c024e4c03ac3993b4c16a8bf9, type: 3}
-  - {fileID: 21300000, guid: b074fc6a298141629c4238d98923d816, type: 3}
-  - {fileID: 21300000, guid: 9b383a7819b84b6b933c5f37e0192caa, type: 3}
-  - {fileID: 21300000, guid: 1f912f8cfc8a44c299ae00baf3fa75a0, type: 3}
-  - {fileID: 21300000, guid: 0101bd2293ac42c19ac213ed82dc7385, type: 3}
-  - {fileID: 21300000, guid: 1f9967150aa943a183491a9d84b37f7c, type: 3}
-  - {fileID: 21300000, guid: 3ab268b57dfa45e39786ff8e607157f3, type: 3}
-  - {fileID: 21300000, guid: b9dc5e8c502c43099a50eb238a1822f3, type: 3}
+  trialLibrary: {fileID: 3410249604717769569, guid: 722e1117620f3694fa27cb985ebdbcd1, type: 3}
   settingArrow: {fileID: 2100000, guid: 562b455bcc684bf4b6084a51f5df5e83, type: 2}
 --- !u!114 &1042236102
 MonoBehaviour:

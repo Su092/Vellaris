@@ -16,7 +16,6 @@ namespace S.Battle
         const float HitInterval = .2f;
         const float HitFlashDuration = .16f;
         const float LootDropPhase = .8f;
-        const int FocusBurstHits = 8;
         static readonly int HitFlashId = Shader.PropertyToID("_HitFlash");
         static readonly int StatusInk = Shader.PropertyToID("_StatusInk");
 
@@ -53,6 +52,11 @@ namespace S.Battle
         int plagueLayers;
         Vector4 statusInk;
         int focusHits;
+        float focusEnd;
+        Shot collisionShot;
+        System.Collections.Generic.Dictionary<ShotLink, int> relayHits;
+        internal bool Frozen => status.IsFrozen;
+        internal EnemyStatusController Status => status;
 
         Scarecrow scarecrow;
         internal PracticeDamage Meter { get; private set; }
@@ -81,6 +85,9 @@ namespace S.Battle
             PracticeBreaks = focusHits = plagueLayers = 0;
             burnEnd = 0;
             status.Reset();
+            relayHits?.Clear();
+            focusEnd = 0f;
+            if (session.AmmoArt) session.AmmoArt.ClearFocus(this);
             SetStatusInk(Vector4.zero);
             SetHitFlash(0);
         }
@@ -98,27 +105,24 @@ namespace S.Battle
 
         internal void ClearDesiredVelocity() => desiredVelocity = Vector3.zero;
 
-        internal bool CountFocusHit()
+        internal bool CountFocusHit(Shot shot)
         {
-            if (dead) return false;
-            bool burst = ++focusHits == FocusBurstHits;
+            if (dead || !session.Catalog.TryGetSpecialAmmo(Part.FocusCore, shot.Level, out var sp)) return false;
+            if (Time.time >= focusEnd) focusHits = 0;
+            focusEnd = Time.time + sp.Duration * shot.Duration;
+            bool burst = ++focusHits >= sp.MaxCount;
             if (burst) focusHits = 0;
-            session.AmmoArt.Focus(this, focusHits, burst);
+            session.AmmoArt.Focus(this, Mathf.RoundToInt(8f * focusHits / sp.MaxCount), burst);
             return burst;
         }
 
-        internal int TakeFocusHits()
+        internal bool RelayReady(ShotLink link)
         {
-            int hits = focusHits;
-            focusHits = 0;
-            return hits;
-        }
-
-        internal void InheritFocusHits(int hits)
-        {
-            // Only a beam hit can trigger the burst and supply its damage multiplier.
-            focusHits = Mathf.Min(focusHits + hits, FocusBurstHits - 1);
-            session.AmmoArt.Focus(this, focusHits, false);
+            relayHits ??= new System.Collections.Generic.Dictionary<ShotLink, int>();
+            relayHits.TryGetValue(link, out int count);
+            bool ready = count + 1 >= link.BossThreshold;
+            relayHits[link] = ready ? 0 : count + 1;
+            return ready;
         }
 
         public void Init(BattleSession owner, EnemySpec definition, bool asBoss)
@@ -128,6 +132,9 @@ namespace S.Battle
             BattleFrameSimulation.Registered(this);
 #endif
             SpawnVersion++;
+            relayHits?.Clear();
+            collisionShot = default;
+            focusEnd = 0f;
             focusHits = 0;
             session = owner;
             spec = definition;
@@ -168,14 +175,14 @@ namespace S.Battle
             public Vector3 position, strafe, knockbackVelocity;
             public Quaternion rotation;
             public bool boss, attacking, resolved;
-            public float hp, maxHp, damage, cooldown, attackAge, strafeLeft;
+            public float hp, maxHp, damage, cooldown, attackAge, strafeLeft, focusLeft;
         }
 
         internal Snapshot Capture(int index) => new Snapshot
         {
             rosterIndex = index, boss = IsBoss, position = motor.position, rotation = motor.rotation,
             status = status.Capture(),
-            hp = Hp, maxHp = MaxHp, damage = damage, cooldown = cooldown, focus = focusHits,
+            hp = Hp, maxHp = MaxHp, damage = damage, cooldown = cooldown, focus = focusHits, focusLeft = Mathf.Max(0f, focusEnd - Time.time),
             attacking = attacking, resolved = resolved, attackAge = clip == spec.hit ? interruptedClipAge : clipAge,
             strafeLeft = strafeLeft, strafe = strafe, knockbackVelocity = knockbackVelocity
         };
@@ -186,7 +193,9 @@ namespace S.Battle
             MaxHp = saved.maxHp;
             damage = saved.damage;
             cooldown = saved.cooldown;
-            focusHits = saved.focus;
+            focusHits = saved.focusLeft > 0f ? saved.focus : 0;
+            focusEnd = Time.time + saved.focusLeft;
+            if (focusHits > 0) session.AmmoArt.Focus(this, focusHits * 2, false);
             status.Restore(saved.status);
             attacking = saved.attacking;
             resolved = saved.resolved;
@@ -315,8 +324,14 @@ namespace S.Battle
                 var endVelocity = Vector3.MoveTowards(knockbackVelocity, Vector3.zero, KnockbackDeceleration * dt);
                 velocity = (knockbackVelocity + endVelocity) * (.5f * brakingTime / dt);
                 knockbackVelocity = endVelocity;
+                if (collisionShot.Effects != null)
+                {
+                    CheckBowling(Aim, velocity * dt);
+                    if (dead) return;
+                    if (endVelocity == Vector3.zero) collisionShot = default;
+                }
             }
-            velocity += status.ActivePullVelocity;
+            velocity += status.PullVelocity(p);
             Vector2 target = session.ClampToMap(new Vector2(p.x + velocity.x * dt, p.z + velocity.z * dt), radius);
             motor.linearVelocity = new Vector3((target.x - p.x) / dt, 0f, (target.y - p.z) / dt);
             if (facing.sqrMagnitude > .001f)
@@ -379,6 +394,11 @@ namespace S.Battle
                 return;
             }
             if (!session.Playing) return;
+            if (focusHits > 0 && Time.time >= focusEnd)
+            {
+                focusHits = 0;
+                session.AmmoArt.ClearFocus(this);
+            }
             if (PracticeTarget) { TickStatus(); return; }
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new BattleFrameTrace.Span(FrameTask.EnemyAI);
@@ -484,6 +504,39 @@ namespace S.Battle
             if (!PracticeTarget) status.PullToward(motor.position, point, pullSpeed);
         }
 
+        internal void PullPulse(Vector3 point, float speed, float duration)
+        {
+            if (!dead && !PracticeTarget) status.PullPulse(point, speed, duration);
+        }
+
+        internal void Bowl(Shot shot, Vector3 direction)
+        {
+            if (dead || PracticeTarget) return;
+            direction = Vector3.ProjectOnPlane(direction, Vector3.up).normalized;
+            if (direction.sqrMagnitude < .01f) return;
+            var fx = shot.Effects;
+            float distance = stats.KnockbackDist > 0f ? stats.KnockbackDist : fx.KnockbackDistance;
+            PushOutward(direction, distance * (1f + fx.Knockback));
+            collisionShot = shot;
+        }
+
+        void CheckBowling(Vector3 start, Vector3 step)
+        {
+            using var scope = PhysicsQueryService.OverlapCapsule(start, start + step, radius,
+                1 << BattleSession.EnemyLayer);
+            for (int i = 0; i < scope.Count; i++)
+            {
+                if (!scope.Buffer[i].TryGetComponent<BattleEnemy>(out var other) ||
+                    other == this || other.IsDead || Vector3.Dot(other.Aim - start, step) < 0f) continue;
+                var shot = collisionShot;
+                collisionShot = default;
+                float amount = shot.Damage * shot.Effects.CollisionDamage;
+                session.Combat.Secondary(shot, other, amount, step.normalized);
+                session.Combat.Secondary(shot, this, amount);
+                return;
+            }
+        }
+
         internal void ApplyStatus(Shot shot, float hitDamage)
         {
             status.Apply(session, this, box.bounds, in shot, hitDamage);
@@ -574,7 +627,7 @@ namespace S.Battle
             }
             else if (clear && distance <= reach + .3f)
             {
-                session.DamagePlayer(damage);
+                session.DamagePlayer(damage * (1f - session.Gun.Effects.Reduction));
             }
         }
 
@@ -649,6 +702,7 @@ namespace S.Battle
             using var trace = new BattleFrameTrace.Span(FrameTask.Death);
 #endif
             dead = true;
+            focusHits = 0;
             if (bossGuide) bossGuide.SetActive(false);
             Hp = 0f;
             box.enabled = false;
@@ -657,6 +711,7 @@ namespace S.Battle
             motor.isKinematic = true;
             dropHeart = playerKill && session.RollHeartDrop(spec);
             dropMagnet = playerKill && !IsBoss && session.RollMagnetDrop();
+            if (playerKill) status.Death(session, this);
             session.EnemyDied(this, spec, playerKill);
             bool playBurst = spec.death;
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE

@@ -35,26 +35,43 @@ namespace S.EditorTools.Balance
             var catalog = prebuiltAsset.BuildDatabase();
             GameDataCatalog.UseDatabase(catalog);
 
-            Require(Parts.Count == 40, $"Expected 40 available parts, got {Parts.Count}");
-            Require(!catalog.GetPart(Part.LongRange).InRewardPool, "LongRange must stay out of reward pool");
-            Require(Parts.IsBullet(Part.Gravity) && Parts.Rarity(Part.Gravity) == PartRarity.Epic,
-                "Gravity must be Epic rarity while behaving as a bullet");
-
-            // Verify 100% text parity with legacy CSV asset across all 40 parts x 3 tiers
-            var legacyCsv = Resources.Load<TextAsset>("配件文案清单");
-            Require(legacyCsv != null, "Legacy 配件文案清单.csv missing");
-            var legacyEntries = PartTextCatalog.Read(legacyCsv.text);
+            Require(Parts.Count == 59, $"Expected 59 available parts, got {Parts.Count}");
+            Require(!catalog.HasPart(Part.LongRange), "Retired parts cannot return to the reward pool");
+            var cards = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/_Game/Res/UI/Prefabs/Battle_Prefab_ItemChoice.prefab").GetComponent<BattleItemChoiceView>();
+            var icons = new SerializedObject(cards).FindProperty("iconBindings");
+            Require(icons.arraySize == Parts.Count, "Expected one icon binding per part");
+            int cores = 0, pending = 0, index = 0;
+            var source = GameDataCatalog.LoadFromDirectory(GameDataCatalog.DefaultBalanceDirectory);
             foreach (var part in Parts.Available)
             {
-                Require(legacyEntries.TryGetValue(part, out var legacy), $"Legacy CSV missing {part}");
+                if (Parts.IsBullet(part)) cores++;
+                var data = catalog.GetPart(part);
+                var binding = icons.GetArrayElementAtIndex(index++);
+                var reference = binding.FindPropertyRelative("icon");
+                var path = BattleItemChoiceBuilder.PartIconPath(data.IconKey);
+                var expected = File.Exists(path) ? AssetDatabase.LoadAssetAtPath<Sprite>(path) : null;
+                Require(data.IconKey == source.GetPart(part).IconKey && binding.FindPropertyRelative("part").intValue == (int)part &&
+                    reference.objectReferenceValue == expected && cards.IconFor(part) == expected, $"Icon mismatch {part}");
+                if (expected) Require(expected.name == data.IconKey, $"Wrong sprite name {part}");
+                else
+                {
+                    Require(!File.Exists(path) && reference.objectReferenceEntityIdValue == default(EntityId),
+                        $"Stale or invalid sprite {part}");
+                    pending++;
+                }
                 for (int level = 1; level <= 3; level++)
                 {
                     var info = BattleItemChoiceView.GetInfo(part, level);
-                    Require(info.Tag == legacy.Tag, $"Tag mismatch on {part}: '{info.Tag}' != '{legacy.Tag}'");
-                    Require(info.Description == legacy.Description(level),
-                        $"Description mismatch on {part} L{level}: '{info.Description}' != '{legacy.Description(level)}'");
+                    var row = source.GetPartText(part);
+                    Require(info.Tag == row.Tag && info.Description == row.Description(level), $"Detail mismatch: {part} L{level}");
+                    Require(!string.IsNullOrEmpty(row.Description(level, false)) &&
+                        catalog.GetPartText(part).Description(level, false) == row.Description(level, false),
+                        $"Brief mismatch on {part} L{level}");
                 }
             }
+            Require(cores == 14, "Expected 14 cores and 45 plugins");
+            Debug.Log($"PART ICONS PASS: {index - pending} sprites, {pending} awaiting artwork.");
 
             // Verify all configured frames without treating the frame itself as ammunition.
             var frames = catalog.EnabledFrames;
@@ -67,7 +84,7 @@ namespace S.EditorTools.Balance
                 var row = catalog.GetWeapon(frames[i]);
                 Require(weapon && weapon.Frame == frames[i] && weapon.name == row.WeaponAssetKey,
                     $"Weapon binding mismatch at {i}: {row.WeaponAssetKey}");
-                Require(weapon.Round && weapon.Round.name == row.RoundAssetKey && weapon.Round.CorePart == row.DefaultAmmo,
+                Require(Parts.IsRoundCore(row.DefaultAmmo) && catalog.GetAmmo(row.DefaultAmmo, 1).Id == row.DefaultAmmoId,
                     $"Default ammo mismatch: {row.WeaponAssetKey}");
             }
             foreach (var frame in frames)
@@ -135,7 +152,7 @@ namespace S.EditorTools.Balance
             Require(Mathf.Approximately(trialDirector.SpawnHealth(false, false, false), 168f), "Trial HP 2x mismatch");
             Require(Mathf.Approximately(director.SpawnHealth(true, true, false), 1250f), "Boss HP baseline mismatch");
 
-            Debug.Log($"BALANCE TSV PARITY PASS: all 12 TSV tables, 40x3 part texts, {frames.Count}x40x3 weapon chains, 7 trials, and progression rules verified.");
+            Debug.Log($"BALANCE TSV PARITY PASS: all 12 TSV tables, 59x3 dual part texts, {frames.Count}x59x3 weapon chains, 7 trials, and progression rules verified.");
         }
     }
 }

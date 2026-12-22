@@ -55,8 +55,6 @@ namespace S.AppServices.SpecialAmmoServices
         {
             if (target && target.Hp <= 0f) return;
             GameDataCatalog.Current.TryGetSpecialAmmo(Part.Magnet, shot.Level, out var sp);
-            float baseDuration = sp.Duration > 0f ? sp.Duration : shot.Level + 3f;
-            float linkDist = sp.EffectRadius > 0f ? sp.EffectRadius : 6f;
 
             string label = shot.Positive ? "正极" : "负极";
             string key = shot.Positive ? "MagnetPositiveMark" : "MagnetNegativeMark";
@@ -75,39 +73,31 @@ namespace S.AppServices.SpecialAmmoServices
                 marker = mark, attachedAt = Time.time, attachedToEnemy = target,
                 body = target ? target.GetComponent<BoxCollider>() : null,
                 normal = normal, initialYaw = game.eyes.transform.eulerAngles.y,
-                expires = Time.time + baseDuration * shot.Duration * (target ? 1f : .5f)
+                expires = Time.time + sp.Duration * shot.Duration
             };
             DrawPole(pole, false);
             poles.Add(pole);
 
-            Pole match = null;
-            float best = linkDist * shot.Area;
-            for (int i = 0; i < poles.Count; i++)
+            // Same-host resonance consumes one opposite mark. Nearby hosts can connect regardless of polarity.
+            Pole resonance = null;
+            float reach = sp.EffectRadius * shot.Area;
+            for (int i = poles.Count - 2; i >= 0; i--)
             {
                 var other = poles[i];
-                if (other == pole || !other.Alive || other.spent || other.expires <= Time.time ||
-                    other.shot.Positive == shot.Positive) continue;
-                float distance = Vector3.Distance(point, other.Point);
-                if (target && other.enemy == target) { match = other; break; }
-                if (distance <= best) { match = other; best = distance; }
+                if (!other.Alive || other.spent || other.expires <= Time.time) continue;
+                if (target && other.enemy == target)
+                {
+                    if (resonance == null && other.shot.Positive != shot.Positive) resonance = other;
+                    continue;
+                }
+                float distance = Vector3.Distance(pole.LinePoint, other.LinePoint);
+                if (distance > .05f && distance <= reach)
+                    coroutineHost.StartCoroutine(RunMagneticLine(pole, other, sp));
             }
-            if (match == null) return;
-
-            if (target && match.enemy == target)
-            {
-                pole.spent = match.spent = true;
-                pole.resonating = match.resonating = true;
-                coroutineHost.StartCoroutine(RunDualPole(pole, match, sp));
-                return;
-            }
-            pole.spent = match.spent = true;
-            for (int i = 0; i < poles.Count; i++)
-            {
-                var attached = poles[i];
-                if (attached.enemy && (attached.enemy == target || attached.enemy == match.enemy))
-                    attached.spent = true;
-            }
-            coroutineHost.StartCoroutine(RunMagneticLine(pole, match, sp));
+            if (resonance == null || !pole.Alive) return;
+            pole.spent = resonance.spent = true;
+            pole.resonating = resonance.resonating = true;
+            coroutineHost.StartCoroutine(RunDualPole(pole, resonance, sp));
         }
 
         IEnumerator RunDualPole(Pole a, Pole b, SpecialAmmoRow sp)
@@ -167,17 +157,7 @@ namespace S.AppServices.SpecialAmmoServices
             if (Finished || !a.Alive || !b.Alive) yield break;
 
             MagneticImpact(a.enemy, crown, Vector3.up, 1.9f);
-            float interval = sp.TickInterval > 0f ? sp.TickInterval : .5f;
-            float dmgRatio = (sp.PrimaryRatio > 0f ? sp.PrimaryRatio : .20f) / .45f;
-            int ticks = Mathf.FloorToInt((until - start + .0001f) / interval);
-            for (int i = 0; i < ticks; i++)
-            {
-                float next = landing + i * interval;
-                while (Time.time + .0001f < next && !Finished && a.Alive && b.Alive) yield return null;
-                if (Finished || !a.Alive || !b.Alive) yield break;
-                if (i > 0) MagneticImpact(a.enemy, crown, Vector3.up, .94f);
-                game.Combat.ApplySecondaryHit(a.enemy, a.shot.Damage * dmgRatio, a.shot.SourceFrame);
-            }
+            game.Combat.Secondary(a.shot, a.enemy, a.shot.FromBase(sp.PrimaryRatio));
         }
 
         static void DrawMerge(Pole pole, Vector3 startOffset, Quaternion startRotation, Vector3 head, Quaternion facing, float t)
@@ -202,17 +182,15 @@ namespace S.AppServices.SpecialAmmoServices
 
         IEnumerator RunMagneticLine(Pole a, Pole b, SpecialAmmoRow sp)
         {
-            var line = game.ObjectFactory.CreateTransientLine(coroutineHost.transform, "磁力线", .09f * a.shot.Area, game.AmmoArt.EnergyStroke);
-            int nodes = sp.MaxCount > 2 ? sp.MaxCount : 13;
+            var line = game.ObjectFactory.AcquirePooledLine(coroutineHost.transform, "磁力线", .09f * a.shot.Area, game.AmmoArt.EnergyStroke);
+            int nodes = sp.MaxCount;
             line.positionCount = nodes;
             line.numCornerVertices = 2;
 
             float started = Time.time;
-            float baseWireLife = sp.ExtraParam > 0f ? sp.ExtraParam : 2f;
-            float until = started + baseWireLife * a.shot.Duration;
-            float interval = sp.TickInterval > 0f ? sp.TickInterval : .5f;
-            float dmgRatio = (sp.SecondaryRatio > 0f ? sp.SecondaryRatio : .35f) / .45f;
-
+            float until = Mathf.Min(started + sp.ExtraParam * a.shot.Duration, Mathf.Min(a.expires, b.expires));
+            float interval = sp.TickInterval;
+            float damage = a.shot.FromBase(sp.SecondaryRatio);
             var ready = cooldownMapPool.Count > 0 ? cooldownMapPool.Pop() : new Dictionary<BattleEnemy, float>(8);
             ready.Clear();
             Vector3 lastFrom = a.Point, lastTo = b.Point;
@@ -233,6 +211,7 @@ namespace S.AppServices.SpecialAmmoServices
                     side.Normalize();
                     Vector3 up = Vector3.Cross(axis, side);
                     float span = Vector3.Distance(from, to);
+                    if (span > sp.EffectRadius * a.shot.Area) break;
                     float amplitude = Mathf.Min(.14f * a.shot.Area, span * .055f);
 
                     for (int i = 0; i < nodes; i++)
@@ -262,7 +241,7 @@ namespace S.AppServices.SpecialAmmoServices
                             Vector3 view = (game.eyes.transform.position - hit).normalized;
                             var surface = contacts.Sample(e, view, hit);
                             MagneticImpact(e, surface, view, 1.35f);
-                            game.Combat.ApplySecondaryHit(e, a.shot.Damage * dmgRatio, a.shot.SourceFrame);
+                            game.Combat.Secondary(a.shot, e, damage);
                         }
                     }
                     yield return null;
@@ -279,7 +258,7 @@ namespace S.AppServices.SpecialAmmoServices
                 Discharge(lastFrom, .29f);
                 Discharge(lastTo, .29f);
             }
-            game.ObjectFactory.ReleaseTransient(line.gameObject);
+            game.ObjectFactory.ReleasePooledLine(line);
         }
 
         void DrawPole(Pole pole, bool both)

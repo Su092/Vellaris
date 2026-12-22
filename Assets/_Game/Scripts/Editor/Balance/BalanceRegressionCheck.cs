@@ -16,6 +16,7 @@ namespace S.EditorTools.Balance
         {
             CheckEntryPoints();
             CheckAttackModes();
+            CoreLibraryCheck.Run();
             Run();
             ArenaBuildGuard.ValidatePool();
             MapProgressionCheck.Rules();
@@ -117,7 +118,9 @@ namespace S.EditorTools.Balance
                 run.Bag[1] = new ChainItem(Part.Caliber);
                 run.Bag[2] = new ChainItem(Part.Scatter);
                 var picks = Picks();
-                Check(shop.PreviewMerge(picks, out var refund) && refund == 43 &&
+                int total = 0;
+                foreach (var item in run.Bag) total += GameDataCatalog.Current.GetShopPrice(Parts.Rarity(item.Kind));
+                Check(shop.PreviewMerge(picks, out var refund) && refund == total * shop.RefundPercent / 100 &&
                     shop.TryMerge(picks, out var result, out var credit) && result == null &&
                     credit == refund && run.WaterPoints == credit && run.FreeBagSlots == 3 &&
                     !shop.TryMerge(picks, out _, out _) && run.WaterPoints == credit, "Shop merge refund");
@@ -188,20 +191,19 @@ namespace S.EditorTools.Balance
                 gun.Tick(1f);
                 Check(Hold() && !gun.SelectMode(AttackMode.Charge), "Automatic repeat and unavailable charge");
                 gun.Tick(1f);
-                rack[2] = new ChainItem(Part.Charge);
+                rack[0] = new ChainItem(Part.ChargeLaser);
+                rack[1] = null;
                 gun.Refresh();
-                Check(gun.ModeCount == 4, "Unlinked modifier granted charge");
-                rack[0] = rack[2];
-                rack[2] = null;
-                gun.Refresh();
-                Check(gun.ModeCount == 5 && gun.Mode == AttackMode.FullAuto && gun.CycleMode(), "Accessory unlock");
+                Check(gun.ModeCount == 5 && gun.Mode == AttackMode.FullAuto && gun.CycleMode(), "Laser unlock");
                 Check(gun.Mode == AttackMode.Charge && !Press() && gun.Charging, "Hold to charge");
                 gun.Trigger(false, true, 1.8f, out _);
-                Check(gun.ModifierChargeProgress > .99f && gun.Trigger(false, false, 0f, out var charged) &&
-                    charged.Damage > GunStats.For(Part.DewCore).Damage, "Charge release");
+                Check(gun.LaserChargeProgress > .99f && gun.Trigger(false, false, 0f, out var charged) &&
+                    charged.BeamTicks == 12, "Charge release");
+                gun.EndChannel();
                 gun.Tick(1f);
                 Check(!Press() && gun.Charging, "Charge again");
                 rack[0] = null;
+                rack[1] = new ChainItem(Part.DewCore);
                 gun.Refresh();
                 Check(!gun.Charging && gun.ModeCount == 4 && gun.Mode == AttackMode.Single && !Release(), "Unequip fallback");
                 Check(gun.SelectMode(AttackMode.Burst3) && Press(), "Burst before reload");
@@ -213,7 +215,7 @@ namespace S.EditorTools.Balance
                 var native = new GunRuntime(rack);
                 Check(!native.CycleMode() && !native.Trigger(true, true, 0f, out _) && native.Charging, "Native charge");
                 Check(native.Trigger(false, false, .5f, out _), "Native charge release");
-                rack[0] = new ChainItem(Part.Charge);
+                rack[0] = new ChainItem(Part.ChargeLaser);
                 native.Refresh();
                 Check(native.ModeCount == 1, "Duplicate charge mode");
                 Debug.Log("ATTACK MODES PASS");

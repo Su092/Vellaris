@@ -21,7 +21,7 @@ namespace S.Core
                 for (int i = 0; i < rows.Count; i++)
                 {
                     var r = rows[i];
-                    list[i] = new TrialLoadout(r.Name, r.WeaponName, r.Description, r.Frame, r.PartLevel, r.Parts);
+                    list[i] = new TrialLoadout(r.Id, r.Name, catalog.GetWeapon(r.Frame).DisplayName, r.Description, r.Frame, r.PartLevel, r.Parts);
                 }
                 cachedCatalog = catalog;
                 cachedAll = Array.AsReadOnly(list);
@@ -29,19 +29,28 @@ namespace S.Core
             }
         }
 
-        public readonly string Name, WeaponName, Description;
+        public readonly string Id, Name, WeaponName, Description;
         public readonly Part Frame;
         readonly int partLevel;
         readonly Part[] parts;
 
-        TrialLoadout(string name, string weaponName, string description, Part frame, int partLevel, Part[] parts)
+        TrialLoadout(string id, string name, string weaponName, string description, Part frame, int partLevel, Part[] parts)
         {
+            Id = id;
             Name = name;
             WeaponName = weaponName;
             Description = description;
             Frame = frame;
             this.partLevel = partLevel;
             this.parts = parts;
+        }
+
+        public int Level => partLevel;
+        public Part RepresentativePart(bool core)
+        {
+            foreach (var slot in parts)
+                if (Parts.IsBullet(slot) == core) return slot;
+            return GameDataCatalog.Current.GetWeapon(Frame).DefaultAmmo;
         }
 
         public string EquipmentNames => string.Join(" · ", Array.ConvertAll(parts, Parts.Name));

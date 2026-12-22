@@ -1,27 +1,32 @@
 using System.Collections;
+using System.Collections.Generic;
 using S.Battle;
 using S.Core;
-using S.Core.Balance;
 using S.Infrastructure.PhysicsQuery;
 using S.Infrastructure.Pooling;
-using S.Infrastructure.Scheduling;
 using UnityEngine;
+using UnityEngine.Pool;
 
 namespace S.AppServices
 {
     internal sealed class CombatResolver
     {
         const int EnemyMask = 1 << BattleSession.EnemyLayer;
-
         readonly BattleSession session;
         readonly BattleObjectFactory factory;
-        readonly BattleScheduler scheduler;
+        readonly TrailService trails;
 
-        public CombatResolver(BattleSession session, BattleObjectFactory factory, BattleScheduler scheduler)
+        public CombatResolver(BattleSession session, BattleObjectFactory factory)
         {
             this.session = session;
             this.factory = factory;
-            this.scheduler = scheduler;
+            trails = new TrailService(session, factory);
+        }
+
+        internal void Tick(float dt) => trails.Tick(dt);
+        internal void LeaveTrail(Shot shot, Vector3 start, Vector3 end)
+        {
+            if (shot.TrailKey != null) trails.Append(shot, start, end);
         }
 
         public bool ApplySecondaryHit(BattleEnemy enemy, float amount, Part sourceFrame, Vector3 direction = default)
@@ -34,128 +39,236 @@ namespace S.AppServices
             return killed || enemy.PracticeBreaks != breaks;
         }
 
+        // Damage from a secondary effect can deliver the finishing blow, but does not spawn another copy of itself.
+        internal void Secondary(Shot shot, BattleEnemy enemy, float amount, Vector3 direction = default)
+        {
+            if (ApplySecondaryHit(enemy, amount, shot.SourceFrame, direction))
+                OnKill(shot, enemy.Aim, direction);
+        }
+
+        internal void OnKill(Shot shot, Vector3 point, Vector3 direction)
+        {
+            var fx = shot.Effects;
+            if (fx != null && fx.RefundChance > 0f && Random.value < fx.RefundChance)
+            {
+                var gun = session.SourceGun(shot.SourceFrame);
+                if (gun != null) gun.Recover(Mathf.CeilToInt(gun.Capacity * fx.RefundRatio));
+            }
+            TriggerLinks(shot, point, Vector3.up, direction, false, true);
+        }
+
+        void HitTarget(Shot shot, BattleEnemy target, Vector3 point, Vector3 dir, float amount, bool direct)
+        {
+            if (!target || target.IsDead || target.Hp <= 0f || !session.Playing) return;
+            int breaks = target.PracticeBreaks;
+            var fx = shot.Effects;
+            if (shot.Kind == Part.FocusCore && target.CountFocusHit(shot))
+            {
+                amount *= 1f + shot.FocusBurstRatio;
+                if (session.Catalog.TryGetSpecialAmmo(shot.Kind, shot.Level, out var focus))
+                    session.ModifierArt.Ring(point, dir, focus.EffectRadius * shot.Area, .23f);
+            }
+            if (fx != null)
+            {
+                amount *= fx.DistanceFactor(Vector3.Distance(session.PlayerAimPosition, target.Aim));
+                float chance = fx.CriticalChance + (target.Frozen ? fx.FrozenChance : 0f);
+                if (chance > 0f && Random.value < chance)
+                {
+                    amount *= 2f + fx.CriticalBonus;
+                    if (fx.CriticalRefund > 0)
+                        session.SourceGun(shot.SourceFrame)?.LuckyRefund(fx.CriticalRefund, fx.RefundCooldown);
+                }
+            }
+            if (direct && !target.Hit(amount, dir, shot.SourceFrame)) return;
+            if (fx?.MoveBonus > 0f) session.GrantMovement(fx.MoveBonus, fx.MoveTime * shot.Duration);
+            if (target.Hp > 0f)
+            {
+                target.ApplyStatus(shot, amount);
+                if (fx?.Knockback > 0f && !target.IsDead) target.Bowl(shot, dir);
+            }
+            bool killed = target.IsDead || target.PracticeBreaks != breaks;
+            if (direct || killed) session.Hud.ConfirmHit(target.IsDead);
+            if (killed) OnKill(shot, point, dir);
+            else if (target.IsBoss) TriggerLinks(shot, point, -dir, dir, false, false, target);
+            if (shot.Kind == Part.Butterfly && !shot.Fragment)
+                session.ScatterButterflies(shot, point, dir, target);
+        }
+
         public void ApplyContact(Shot shot, BattleEnemy actor, Vector3 point, Vector3 normal, Vector3 dir,
             float damage, bool directDamage = true, Vector3? impactDirection = null)
         {
             if (!session.Playing) return;
-            int breaks = actor ? actor.PracticeBreaks : 0;
-            bool killed = false;
-
-            if (actor && shot.Kind != Part.Palu && shot.Kind != Part.Gravity)
+            if (actor && actor.Hp <= 0f) return;
+            if (shot.Kind == Part.Gravity && session.Catalog.TryGetSpecialAmmo(shot.Kind, shot.Level, out var well))
             {
-                if (actor.Hp <= 0f || (directDamage && !actor.Hit(damage, impactDirection ?? dir, shot.SourceFrame)))
-                    return;
-                if (actor.Hp > 0f) actor.ApplyStatus(shot, damage);
-                killed = actor.Hp <= 0f;
-                if (directDamage || killed) session.Hud.ConfirmHit(killed);
+                AreaImpact(shot, point, normal, dir, well.EffectRadius * shot.Area, damage);
+                return;
             }
-
-            if (shot.Kind != Part.Gravity && (shot.Blast > 0f || (actor && shot.Lightning > 0f)))
-            {
-                if (shot.Blast > 0f) session.ModifierArt.Blast(point, normal, 2f * shot.Area);
-                BattleEnemy nearest = null;
-                float best = float.PositiveInfinity;
-                float radius = Mathf.Max(shot.Blast > 0f ? 2f : 0f, actor && shot.Lightning > 0f ? 5f : 0f) * shot.Area;
-
-                using (var scope = PhysicsQueryService.OverlapSphere(point, radius, EnemyMask))
-                {
-                    for (int i = 0; i < scope.Count; i++)
-                    {
-                        var c = scope.Buffer[i];
-                        if (!c.TryGetComponent<BattleEnemy>(out var target) || target.Hp <= 0f) continue;
-                        float d = Vector3.Distance(point, c.ClosestPoint(point));
-                        if (shot.Blast > 0f && d <= 2f * shot.Area)
-                            ApplySecondaryHit(target, damage * shot.Blast, shot.SourceFrame, target.Aim - point);
-                        if (target != actor && target.Hp > 0f && d < best)
-                        {
-                            nearest = target;
-                            best = d;
-                        }
-                    }
-                }
-                if (actor && nearest && shot.Lightning > 0f)
-                {
-                    session.ModifierArt.Lightning(point, nearest.Aim, nearest.BodyRadius);
-                    ApplySecondaryHit(nearest, damage * shot.Lightning, shot.SourceFrame, nearest.Aim - point);
-                }
-                if (actor && actor.Hp <= 0f) killed = true;
-            }
-
-            if (shot.Kind == Part.Magnet) session.SpecialAmmoService.Attach(shot, actor, point, normal);
-            if (shot.Kind == Part.Palu && !actor && normal.y > .45f) session.SpecialAmmoService.Summon(shot, point);
-            if (shot.Kind == Part.Gravity) session.StartCoroutine(RunGravityWell(shot, point, damage, dir));
-
-            if (shot.ReturnDamage > 0f)
-            {
-                var back = shot;
-                back.Damage *= shot.ReturnDamage;
-                back.ReturnDamage = 0f;
-                back.Trajectory = default;
-                Vector3 backDir = (session.PlayerAimPosition - point).normalized;
-                if (back.Kind == Part.ChargeLaser)
-                    session.SpecialAmmoService.BeginLaser(back, point + normal * .05f, backDir, false, null, false);
-                else
-                    session.LaunchProjectile(back, point + normal * (back.Radius + .02f), backDir, false, false);
-            }
-
-            TriggerLinks(shot, point, normal, dir, onImpact: true,
-                killed: killed || (actor && actor.PracticeBreaks != breaks));
+            if (actor) HitTarget(shot, actor, point, impactDirection ?? dir, damage, directDamage);
+            Impact(shot, actor, point, normal, dir, damage);
+            if (actor) Chain(shot, actor, point, damage);
+            ReturnOnce(shot, point, normal);
         }
 
-        public void TriggerLinks(Shot shot, Vector3 point, Vector3 normal, Vector3 dir, bool onImpact, bool killed)
+        void Impact(Shot shot, BattleEnemy actor, Vector3 point, Vector3 normal, Vector3 dir, float damage)
         {
-            if (!session.Playing || shot.Links == null) return;
-            for (int i = 0; i < shot.Links.Length; i++)
+            if (shot.Blast > 0f)
+                Explode(shot, point, (shot.Effects?.BlastRadius ?? 2.5f) * shot.Area, damage * shot.Blast);
+            var fx = shot.Effects;
+            if (fx?.PullRadius > 0f)
             {
-                var link = shot.Links[i];
-                bool killRelay = link.KillChance > 0f;
-                if (killRelay ? !killed || Random.value >= link.KillChance : !onImpact) continue;
-                var right = link.Right;
-                right.Damage *= link.DamageScale;
-                if (killRelay && shot.Kind == Part.Gravity && right.Kind == Part.Gravity && right.Burst > 1)
-                {
-                    int total = right.Burst;
-                    right.Burst = 1;
-                    scheduler.ScheduleGravityRain(right, point, Random.Range(0f, 2f * Mathf.PI), total);
-                }
-                else
-                {
-                    session.Emit(right, point + normal * (right.Radius + .02f), dir, false, false);
-                }
+                float radius = fx.PullRadius * shot.Area;
+                session.ModifierArt.Ring(point, normal, radius, fx.PullCooldown);
+                using var scope = PhysicsQueryService.OverlapSphere(point, radius, EnemyMask);
+                for (int i = 0; i < scope.Count; i++)
+                    if (scope.Buffer[i].TryGetComponent<BattleEnemy>(out var e))
+                        e.PullPulse(point, fx.PullSpeed, fx.PullCooldown);
             }
+            if (shot.Kind == Part.Magnet) session.SpecialAmmoService.Attach(shot, actor, point, normal);
+            if (shot.Kind == Part.Gravity) session.StartCoroutine(RunGravityWell(shot, point, damage, dir));
+            TriggerLinks(shot, point, normal, dir, true, false);
         }
 
-        public void EmitGravityRainStep(Shot singleShot, Vector3 center, float phase, int index, int totalCount)
+        public void AreaImpact(Shot shot, Vector3 point, Vector3 normal, Vector3 dir, float radius, float damage)
         {
             if (!session.Playing) return;
-            float offsetRadius = 2.4f;
-            if (GameDataCatalog.Current.TryGetSpecialAmmo(Part.Gravity, singleShot.Level, out var sp) && sp.SecondaryRatio > 0f)
-                offsetRadius = sp.SecondaryRatio;
-            float angle = phase + index * (2f * Mathf.PI / totalCount);
-            Vector3 offset = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * offsetRadius;
-            Vector3 at = session.GroundBelow(center + offset);
-            session.Emit(singleShot, at + Vector3.up * 2.8f, Vector3.down, false, false);
+            using var scope = PhysicsQueryService.OverlapSphere(point, radius, EnemyMask);
+            for (int i = 0; i < scope.Count; i++)
+            {
+                if (!scope.Buffer[i].TryGetComponent<BattleEnemy>(out var e) || e.IsDead) continue;
+                var axis = e.Aim - point;
+                HitTarget(shot, e, e.Aim, axis.sqrMagnitude > .001f ? axis.normalized : dir, damage, true);
+                Chain(shot, e, e.Aim, damage);
+            }
+            // The detonation is one impact even when the area contains several actors.
+            Impact(shot, null, point, normal, dir, damage);
+            ReturnOnce(shot, point, normal);
+        }
+
+        internal void Explode(Shot shot, Vector3 point, float radius, float damage)
+        {
+            session.ModifierArt.Blast(point, Vector3.up, radius);
+            using var scope = PhysicsQueryService.OverlapSphere(point, radius, EnemyMask);
+            for (int i = 0; i < scope.Count; i++)
+                if (scope.Buffer[i].TryGetComponent<BattleEnemy>(out var target))
+                    Secondary(shot, target, damage, target.Aim - point);
+        }
+
+        internal BattleEnemy Nearest(Vector3 from, float radius, List<BattleEnemy> excluded = null)
+        {
+            using var scope = PhysicsQueryService.OverlapSphere(from, radius, EnemyMask);
+            BattleEnemy best = null;
+            float distance = float.PositiveInfinity;
+            for (int i = 0; i < scope.Count; i++)
+            {
+                if (!scope.Buffer[i].TryGetComponent<BattleEnemy>(out var e) || e.IsDead || e.Hp <= 0f ||
+                    excluded != null && excluded.Contains(e)) continue;
+                float d = (e.Aim - from).sqrMagnitude;
+                if (d >= distance || Physics.Linecast(from, e.Aim, BattleSession.MapMask, QueryTriggerInteraction.Ignore)) continue;
+                best = e;
+                distance = d;
+            }
+            return best;
+        }
+
+        void Chain(Shot shot, BattleEnemy actor, Vector3 start, float damage)
+        {
+            var fx = shot.Effects;
+            if (fx == null) return;
+            int hops = fx.Bounces + (shot.IsBeam ? fx.BeamHops : 0);
+            if (hops == 0 && fx.LightningHops == 0) return;
+            using var rental = ListPool<BattleEnemy>.Get(out var visited);
+            for (int pass = 0; pass < 2; pass++)
+            {
+                bool lightning = pass == 1;
+                if (lightning && fx.LightningHops == 0) break;
+                int count = lightning ? fx.LightningHops + fx.BeamHops : hops;
+                float radius = (lightning ? fx.ChainRadius : Mathf.Max(fx.BounceRadius,
+                    shot.IsBeam ? fx.ChainRadius : 0f)) * shot.Area;
+                Vector3 point = start;
+                visited.Clear();
+                visited.Add(actor);
+                for (int i = 0; i < count && session.Playing; i++)
+                {
+                    var next = Nearest(point, radius, visited);
+                    if (!next) break;
+                    visited.Add(next);
+                    var to = next.Aim;
+                    var dir = (to - point).normalized;
+                    if (dir.sqrMagnitude < .001f) dir = Vector3.forward;
+                    session.ModifierArt.Lightning(point, to, next.BodyRadius);
+                    if (lightning)
+                        Secondary(shot, next, damage * shot.Lightning * (shot.IsBeam ? 1f : 1f + fx.BeamBonus), dir);
+                    else
+                    {
+                        HitTarget(shot, next, to, dir, damage, true);
+                        Impact(shot, next, to, -dir, dir, damage);
+                    }
+                    point = to;
+                }
+            }
+        }
+
+        internal void ReturnOnce(Shot shot, Vector3 point, Vector3 normal)
+        {
+            if (shot.Returned || shot.ReturnDamage <= 0f || shot.Progress?.Returned == true) return;
+            if (shot.Progress != null) shot.Progress.Returned = true;
+            shot.Damage *= shot.ReturnDamage;
+            shot.ReturnDamage = 0f;
+            shot.Returned = true;
+            shot.Trajectory = default;
+            shot.Burst = shot.Pellets = 1;
+            var origin = point + normal * (shot.Radius + .025f);
+            var dir = (session.PlayerAimPosition - origin).normalized;
+            if (dir.sqrMagnitude < .00001f) return;
+            // A shard or leaf returns as one projectile. An echo from a landing must travel back,
+            // not schedule a second meteor at the very same point.
+            if (shot.Kind == Part.SeedCore || shot.Kind == Part.TwinLeaf || shot.Kind == Part.Meteor)
+            {
+                if (shot.Kind == Part.Meteor && session.Catalog.TryGetSpecialAmmo(shot.Kind, shot.Level, out var fall))
+                {
+                    shot.Speed = fall.ExtraParam;
+                    shot.Life = shot.Range / shot.Speed;
+                }
+                shot.StartFlight();
+                BattleProjectile.Launch(session, origin, dir, shot, true);
+                return;
+            }
+            session.Emit(shot, origin, dir, false, false);
+        }
+
+        void TriggerLinks(Shot shot, Vector3 point, Vector3 normal, Vector3 dir, bool impact, bool killed,
+            BattleEnemy boss = null)
+        {
+            if (!session.Playing || shot.Links == null || shot.Links.Length == 0) return;
+            if (impact && shot.Progress != null) shot.Progress.Impacts++;
+            foreach (var link in shot.Links)
+            {
+                if (link.OnKill)
+                {
+                    if (!killed && (!boss || !boss.RelayReady(link))) continue;
+                }
+                else if (!impact || shot.Progress?.Impacts > link.ImpactLimit) continue;
+                var right = link.Right;
+                right.Damage *= link.DamageScale;
+                if (dir.sqrMagnitude < .001f) dir = session.transform.forward;
+                session.Emit(right, point + normal * (right.Radius + .02f), dir.normalized, false, false);
+            }
         }
 
         IEnumerator RunGravityWell(Shot shot, Vector3 point, float damage, Vector3 direction)
         {
-            GameDataCatalog.Current.TryGetSpecialAmmo(Part.Gravity, shot.Level, out var sp);
-            float baseLife = sp.Duration > 0f ? sp.Duration : (shot.Level == 1 ? 3f : shot.Level == 2 ? 3.5f : 4.5f);
-            float ratio = sp.PrimaryRatio > 0f ? sp.PrimaryRatio : (shot.Level == 1 ? .30f : shot.Level == 2 ? .45f : .60f);
-            float baseRadius = sp.EffectRadius > 0f ? sp.EffectRadius : 3f;
-            float pullSpeed = sp.ExtraParam > 0f ? sp.ExtraParam : 3f;
-
-            float life = baseLife * shot.Duration;
-            float tick = damage * ratio;
+            if (!session.Catalog.TryGetSpecialAmmo(Part.Gravity, shot.Level, out var sp)) yield break;
+            float life = sp.Duration * shot.Duration;
+            float tick = damage * sp.PrimaryRatio;
+            float pullSpeed = sp.ExtraParam;
             Vector3 visualPoint = point + Vector3.up * .024f;
-            float radius = baseRadius * shot.Area;
+            float radius = sp.EffectRadius * shot.Area;
             float size = .64f * shot.Area;
-
             var core = factory.AcquirePooledModel(session.AmmoArt, session.ground.transform,
-                "GravityWellCore", "引力弹黑洞", visualPoint, Quaternion.identity, size);
+                "GravityWellCore", "引力黑洞", visualPoint, Quaternion.identity, size);
             var field = factory.AcquireGravityField(session.ground.transform, visualPoint, radius,
                 session.AmmoArt.ParticleBrush, session.AmmoArt.BrushQuad);
-
             float age = 0f;
             int next = 1;
             while (age < life && !session.Safe && session.Screen != ScreenState.Victory && session.Screen != ScreenState.Defeat)
@@ -172,7 +285,7 @@ namespace S.AppServices
                     core.transform.position = visualPoint + Vector3.up * (size * (.34f + .045f * Mathf.Sin(age * 6f)) * shape);
                     core.transform.rotation = Quaternion.Euler(0f, age * 235f, 0f);
                 }
-                int ticks = Mathf.Max(0, Mathf.FloorToInt(age + .00001f) - next + 1);
+                int ticks = Mathf.Max(0, Mathf.FloorToInt((age + .00001f) / sp.TickInterval) - next + 1);
                 next += ticks;
                 field.Draw(age, shape, ticks > 0);
 
@@ -182,8 +295,7 @@ namespace S.AppServices
                     {
                         if (!scope.Buffer[i].TryGetComponent<BattleEnemy>(out var e)) continue;
                         e.PullToward(point, pullSpeed);
-                        if (ticks > 0 && ApplySecondaryHit(e, ticks * tick, shot.SourceFrame))
-                            TriggerLinks(shot, e.Aim, Vector3.up, direction, onImpact: false, killed: true);
+                        if (ticks > 0) Secondary(shot, e, ticks * tick);
                     }
                 }
             }

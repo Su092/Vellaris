@@ -1,0 +1,139 @@
+using System;
+using System.IO;
+using System.Linq;
+using S.Core;
+using S.Core.Balance;
+using UnityEditor;
+using UnityEngine;
+
+namespace S.EditorTools.Balance
+{
+    public static class CoreLibraryCheck
+    {
+        static void Check(bool ok, string reason)
+        {
+            if (!ok) throw new InvalidDataException(reason);
+        }
+
+        static bool Close(float a, float b) => Mathf.Abs(a - b) < .001f;
+
+        static ChainItem Item(Part part, int tier = 1) => new ChainItem(part) { Level = tier };
+
+        static GunRuntime Build(params ChainItem[] slots)
+        {
+            var rack = new ChainItem[12];
+            slots.CopyTo(rack, 0);
+            return new GunRuntime(rack);
+        }
+
+        static Shot Fire(GunRuntime gun)
+        {
+            gun.Tick(1f);
+            Check(gun.TryFire(out var shot), "Expected a valid shot");
+            return shot;
+        }
+
+        [MenuItem("Tools/Validation/Core and Plugin Library")]
+        public static void Run()
+        {
+            var db = GameDataCatalog.Current;
+            Check(Parts.Count == 59 && Parts.Available.Count(Parts.IsBullet) == 14 &&
+                Parts.Available.Select(p => db.GetPart(p).DesignId).Distinct().Count() == 59, "Catalogue IDs");
+            Check(db.EnabledFrames.Count == 12 && db.EnabledFrames.Select(w => db.GetWeapon(w).DefaultAmmo)
+                .Distinct().Count() == 12, "Starting cores");
+            foreach (Part part in Enum.GetValues(typeof(Part)))
+            {
+                if (Parts.IsFrameOnly(part)) continue;
+                Check(db.HasPart(Parts.Migrate(part)), "Missing save migration " + part);
+            }
+            var damage = new[] { 1.4f, 2f, 2.6f };
+            var radius = new[] { 3.8f, 4.6f, 5.4f };
+            var scale = new[] { .8f, .7f, .55f };
+            for (int level = 1; level <= 3; level++)
+            {
+                var shot = Fire(Build(Item(Part.Meteor, level)));
+                Check(shot.Pellets == 1 && shot.Burst == 1 && Close(shot.Damage, 18f * damage[level - 1]) &&
+                    db.TryGetSpecialAmmo(shot.Kind, level, out var sp) && sp.MaxCount == 1 &&
+                    Close(sp.EffectRadius, radius[level - 1]), "Meteor " + level);
+                var leaf = Fire(Build(Item(Part.TwinLeaf, level)));
+                Check(db.TryGetSpecialAmmo(Part.TwinLeaf, level, out var leaves) && leaves.MaxCount == 2 &&
+                    Close(leaf.FromBase(leaves.PrimaryRatio), 18f * new[] { .8f, 1.2f, 1.6f }[level - 1]), "Leaf pair " + level);
+                var twins = Build(Item(Part.TwinCast, level), Item(Part.Meteor), Item(Part.Meteor), Item(Part.HornCore));
+                Check(Fire(twins).Kind == Part.Meteor && twins.ExtraShots.Count == 1 &&
+                    twins.ExtraShots[0].Kind == Part.Meteor && twins.Capacity - twins.Ammo ==
+                    GunRuntime.AmmoCost(10 * scale[level - 1]), "Twin pair fee " + level);
+                Check(Fire(twins).Kind == Part.HornCore && twins.ExtraShots.Count == 0, "Paired cursor");
+                var impact = Build(Item(Part.DewCore), Item(Part.ImpactRelay, level), Item(Part.Meteor));
+                var main = Fire(impact);
+                Check(main.Links.Length == 1 && main.Links[0].Right.Kind == Part.Meteor &&
+                    main.Links[0].ImpactLimit == 4 && impact.Capacity - impact.Ammo == 2 &&
+                    Fire(impact).Kind == Part.DewCore, "Impact relay");
+                var kill = Fire(Build(Item(Part.DewCore), Item(Part.KillRelay, level), Item(Part.Gravity)));
+                Check(kill.Links[0].BossThreshold == 5 && Close(kill.Links[0].DamageScale,
+                    new[] { 1.2f, 1.5f, 1.9f }[level - 1]), "Kill relay");
+                foreach (var beam in new[] { Part.FocusCore, Part.ChargeLaser })
+                {
+                    var bounce = Fire(Build(Item(Part.Bounce, level), Item(beam)));
+                    Check(bounce.IsBeam && bounce.Effects.Bounces == level, "Beam bounce " + beam);
+                }
+                var storage = Build(Item(Part.Volley, level), Item(Part.DewCore));
+                Check(!storage.Trigger(true, true, .05f, out _) &&
+                    !storage.Trigger(false, true, 3f, out _) && storage.StoredCount == 3 + 3 * level &&
+                    storage.Ammo == storage.Capacity, "Storage " + level);
+                int count = storage.StoredCount;
+                Check(storage.Trigger(false, false, .01f, out var stored) && stored.Prepaid &&
+                    storage.ExtraShots.Count == count - 1 && storage.Ammo == storage.Capacity - count &&
+                    stored.Damage > 18f * 1.1f, "Release " + level);
+                var reload = Build(Item(Part.Overflow, level), Item(Part.Fireworks, level),
+                    Item(Part.QuickReload, level), Item(Part.DewCore));
+                Fire(reload);
+                reload.StartReload();
+                Check(reload.ReloadDuration < 1.5f && reload.TakeFireworks() == 2 * level + 2 &&
+                    reload.TakeFireworks() == 0, "Reload effects " + level);
+                reload.Tick(2f);
+                for (int i = 0; i < level + 2; i++)
+                    Check(Fire(reload).Damage > 18 * 1.1f && reload.Ammo == reload.Capacity, "Free opening rounds");
+                Fire(reload);
+                Check(reload.Ammo == reload.Capacity - 1, "Free round limit");
+            }
+
+            var echo = Build(Item(Part.DewCore), Item(Part.Echo, 3));
+            Check(Fire(echo).Level == 1 && Fire(echo).Level == 3 && echo.CopySource(1) == 0, "Copied tier");
+            var gap = Build(Item(Part.DewCore), null, Item(Part.Echo, 2));
+            Check(!gap.IsBulletSlot(2) && gap.CopySource(2) == -1, "Mirror crossed gap");
+            Check(Close(Fire(Build(Item(Part.Rest), Item(Part.DewCore))).Damage, 18f * 1.1f * 2.25f) &&
+                Close(Fire(Build(Item(Part.Rest), null, Item(Part.DewCore))).Damage, 18f * 1.1f), "Rest cap or gap");
+            var promoted = Item(Part.DewCore, 2);
+            Check(Fire(Build(promoted, Item(Part.Promote))).Level == 3 && promoted.Level == 2 &&
+                Close(Fire(Build(Item(Part.DewCore, 3), Item(Part.Promote))).Damage, 18f * 2.2f * 1.3f), "Promote");
+            Check(Fire(Build(Item(Part.Pull), null, Item(Part.DewCore))).Effects.PullRadius == 0f &&
+                Fire(Build(Item(Part.Pull), Item(Part.DewCore))).Effects.PullRadius > 0f, "Pull adjacency");
+            var orbit = Build(Item(Part.Orbit), Item(Part.Homing), Item(Part.DewCore), Item(Part.SeedCore), Item(Part.Lance));
+            Check(Fire(orbit).Trajectory == Part.Orbit && Fire(orbit).Trajectory == Part.Orbit &&
+                Fire(orbit).Trajectory == default, "Orbit applies to two cores");
+            var mixed = Fire(Build(Item(Part.Scatter), Item(Part.Scatter, 3), Item(Part.Pierce), Item(Part.Pierce, 2),
+                Item(Part.Burst, 2), Item(Part.DewCore)));
+            Check(mixed.Pellets == 3 && mixed.Pierce == 3 && mixed.Burst == 3 &&
+                Close(mixed.Damage, 18f * 1.1f * .8f), "Highest and additive stacking");
+            var reserve = Build(Item(Part.Refill), Item(Part.SwitchRate), Item(Part.DewCore));
+            float power = Fire(reserve).Damage;
+            reserve.Stow();
+            reserve.TickReserve(1.9f);
+            Check(reserve.Ammo < reserve.Capacity, "Early reserve reload");
+            reserve.TickReserve(.2f);
+            reserve.Draw();
+            Check(reserve.Ammo == reserve.Capacity && Fire(reserve).Damage > power, "Reserve or redraw");
+            reserve.Tick(4f);
+            Check(Close(Fire(reserve).Damage, power), "Redraw buff expired");
+            var laser = Build(Item(Part.ChargeLaser));
+            Check(laser.SelectMode(AttackMode.Charge), "No charge mode");
+            laser.Trigger(true, true, 0f, out _);
+            laser.Trigger(false, true, 1.2f, out _);
+            Check(laser.Trigger(false, false, 0f, out var beamShot) && beamShot.BeamTicks == 12 &&
+                Close(beamShot.Damage, 18f * .36f), "Full charge");
+            for (int i = 0; i < beamShot.BeamTicks; ++i) Check(laser.PayBeamTick(), "Beam payment");
+            Check(laser.Capacity - laser.Ammo == 24, "Beam fees");
+            Debug.Log("CORE LIBRARY PASS");
+        }
+    }
+}

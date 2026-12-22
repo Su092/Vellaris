@@ -1,20 +1,16 @@
-using System;
-using System.Collections.Generic;
 using S.Core;
-using S.Infrastructure.PhysicsQuery;
 using UnityEngine;
 
 namespace S.Battle
 {
-    // One instance per flight. Reset also clears contacts when a pooled round is reused.
+    // Reset target tracking before reusing a pooled projectile.
     internal sealed class PartFlight
     {
         const float HomingDegreesPerSecond = 100f;
-        internal const float OrbitRadius = 12f;
-        readonly HashSet<Collider> pierced = new HashSet<Collider>();
+        internal const float OrbitRadius = 3f;
         BattleEnemy locked;
 
-        public void Reset() { pierced.Clear(); locked = null; }
+        public void Reset(BattleEnemy initialTarget = null) => locked = initialTarget;
 
         internal static Vector3 TurnTowards(Vector3 forward, Vector3 desired, float dt)
         {
@@ -27,11 +23,15 @@ namespace S.Battle
             switch (shot.Trajectory)
             {
                 case Part.Homing:
-                    locked = game.Track(locked, shot.Range);
+                    if (shot.Fragment)
+                    {
+                        if (!locked || locked.IsDead || !locked.isActiveAndEnabled)
+                            locked = game.Combat.Nearest(point, shot.Range);
+                        if (locked) return Vector3.RotateTowards(forward, (locked.Aim - point).normalized,
+                            12f * dt, 0f) * speed * dt;
+                    }
+                    else locked = game.Track(locked, shot.Range);
                     if (locked) forward = TurnTowards(forward, locked.Aim - point, dt);
-                    break;
-                case Part.Guidance:
-                    forward = game.Aim(point, shot.Range);
                     break;
                 case Part.Orbit:
                     Vector3 centre = game.PlayerAimPosition;
@@ -42,29 +42,6 @@ namespace S.Battle
                     return Vector3.MoveTowards(point, goal, Mathf.Max(speed, shot.OrbitSpeed) * dt) - point;
             }
             return forward * speed * dt;
-        }
-
-        public bool Sweep(Vector3 start, float radius, Vector3 dir, float distance, int mask, int pierce,
-            Action<RaycastHit, Vector3> contact)
-        {
-            if (pierce == 0)
-            {
-                if (!Physics.SphereCast(start, radius, dir, out var hit, distance, mask, QueryTriggerInteraction.Ignore))
-                    return false;
-                contact(hit, dir);
-                return true;
-            }
-
-            using var scope = PhysicsQueryService.SphereCastSorted(start, radius, dir, distance, mask);
-            for (int i = 0; i < scope.Count; i++)
-            {
-                var hit = scope.Buffer[i];
-                if (pierced.Contains(hit.collider)) continue;
-                contact(hit, dir);
-                if (hit.collider.gameObject.layer != BattleSession.EnemyLayer || pierced.Count >= pierce) return true;
-                pierced.Add(hit.collider);
-            }
-            return false;
         }
     }
 }

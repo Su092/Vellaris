@@ -23,51 +23,57 @@ public static class BattleItemChoiceBuilder
     const string FontLatinPath = "Assets/_Game/Res/Font/Common/Common_Font_Baloo2ExtraBold.ttf";
     const string PrefabPath = "Assets/_Game/Res/UI/Prefabs/Battle_Prefab_ItemChoice.prefab";
     const string HudPrefabPath = "Assets/_Game/Res/UI/Prefabs/Battle_Prefab_ArenaHud.prefab";
-    const string IconDir = "Assets/_Game/Res/UI/Common/Icon/";
+    internal const string IconDir = "Assets/_Game/Res/UI/Common/Icon/";
 
-    static readonly (Part part, string file)[] IconEntries =
+    internal static string PartIconPath(string key) => IconDir + key + ".png";
+
+    // Rebuild only the icon references, leaving layout and animation overrides intact.
+    [MenuItem("Tools/UI/Sync Item Choice Icons")]
+    public static void SyncIcons()
     {
-        (Part.Amplifier, "com_icon_ModPower.png"),
-        (Part.Accelerator, "com_icon_ModProjectileSpeed.png"),
-        (Part.Caliber, "com_icon_ModEnlarge.png"),
-        (Part.Magazine, "com_icon_ModMagazineCapacity.png"),
-        (Part.QuickReload, "com_icon_ModReloadSpeed.png"),
-        (Part.DewCore, "com_icon_AmmoWaterDrop.png"),
-        (Part.GrenadeCore, "com_icon_AmmoWaterGrenade.png"),
-        (Part.FocusCore, "com_icon_AmmoFocusBeam.png"),
-        (Part.HornCore, "com_icon_AmmoHornWave.png"),
-        (Part.SeedCore, "com_icon_AmmoSeedShot.png"),
-        (Part.Scatter, "com_icon_ModScatter.png"),
-        (Part.Charge, "com_icon_ModCharge.png"),
-        (Part.Echo, "com_icon_ModEcho.png"),
-        (Part.TwinCast, "com_icon_ModTwinCast.png"),
-        (Part.Alternation, "com_icon_ModAlternation.png"),
-        (Part.Homing, "com_icon_ModHoming.png"),
-        (Part.Guidance, "com_icon_ModGuidance.png"),
-        (Part.Pierce, "com_icon_ModPierce.png"),
-        (Part.Lightning, "com_icon_ModChainLightning.png"),
-        (Part.ReturnShot, "com_icon_ModReturnShot.png"),
-        (Part.Orbit, "com_icon_ModOrbit.png"),
-        (Part.Blast, "com_icon_ModBlast.png"),
-        (Part.Burn, "com_icon_ModBurn.png"),
-        (Part.Freeze, "com_icon_ModFreeze.png"),
-        (Part.Gravity, "com_icon_AmmoGravity.png"),
-        (Part.Plague, "com_icon_ModPlague.png"),
-        (Part.Overload, "com_icon_ModOverload.png"),
-        (Part.Throttle, "com_icon_ModThrottle.png"),
-        (Part.Area, "com_icon_ModAreaExpansion.png"),
-        (Part.Concentration, "com_icon_ModConcentration.png"),
-        (Part.Duration, "com_icon_ModEffectDuration.png"),
-        (Part.Burst, "com_icon_ModBurstFire.png"),
-        (Part.ImpactRelay, "com_icon_ModImpactRelay.png"),
-        (Part.KillRelay, "com_icon_ModKillRelay.png"),
-        (Part.FireRate, "com_icon_ModFireRate.png"),
-        (Part.Economy, "com_icon_ModAmmoEconomy.png"),
-        (Part.Lifetime, "com_icon_ModProjectileLifetime.png"),
-        (Part.Magnet, "com_icon_AmmoMagnetic.png"),
-        (Part.ChargeLaser, "com_icon_AmmoChargedLaser.png"),
-        (Part.Palu, "com_icon_AmmoPalu.png"),
-    };
+        AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        SyncImportedIcons();
+    }
+
+    internal static void SyncImportedIcons()
+    {
+        var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+        try
+        {
+            var so = new SerializedObject(root.GetComponent<BattleItemChoiceView>());
+            BindIcons(so);
+            if (so.ApplyModifiedPropertiesWithoutUndo())
+                PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    static void BindIcons(SerializedObject so)
+    {
+        var db = S.Core.Balance.GameDataCatalog.Current;
+        var icons = so.FindProperty("iconBindings");
+        icons.arraySize = db.AvailableParts.Count;
+        for (int i = 0; i < icons.arraySize; ++i)
+        {
+            var part = db.AvailableParts[i];
+            string key = db.GetPart(part).IconKey;
+            string path = PartIconPath(key);
+            Sprite sprite = null;
+            if (File.Exists(path))
+            {
+                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (!importer) throw new InvalidOperationException($"Cannot import {path}");
+                if (importer.textureType != TextureImporterType.Sprite || importer.spriteImportMode != SpriteImportMode.Single)
+                    ConfigureSprite(path, Vector4.zero);
+                sprite = LoadSprite(path);
+                if (!sprite || sprite.name != key) throw new InvalidOperationException($"Expected a single sprite named {key} at {path}");
+            }
+            // Missing art deliberately clears a previous binding.
+            var entry = icons.GetArrayElementAtIndex(i);
+            entry.FindPropertyRelative("part").intValue = (int)part;
+            entry.FindPropertyRelative("icon").objectReferenceValue = sprite;
+        }
+    }
 
     static BattleItemChoiceBuilder()
     {
@@ -223,16 +229,7 @@ public static class BattleItemChoiceBuilder
         so.FindProperty("ammoMark").objectReferenceValue = crystal;
         so.FindProperty("weaponMark").objectReferenceValue = weaponMark;
 
-        var bindingsProp = so.FindProperty("iconBindings");
-        bindingsProp.arraySize = IconEntries.Length;
-        for (int i = 0; i < IconEntries.Length; i++)
-        {
-            var sprite = LoadSprite(IconDir + IconEntries[i].file);
-            if (!sprite) throw new InvalidOperationException("Missing part icon: " + IconEntries[i].file);
-            var el = bindingsProp.GetArrayElementAtIndex(i);
-            el.FindPropertyRelative("part").intValue = (int)IconEntries[i].part;
-            el.FindPropertyRelative("icon").objectReferenceValue = sprite;
-        }
+        BindIcons(so);
         so.ApplyModifiedPropertiesWithoutUndo();
 
         var savedPrefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
@@ -437,6 +434,20 @@ public static class BattleItemChoiceBuilder
 
     static Sprite LoadSprite(string path) => AssetDatabase.LoadAssetAtPath<Sprite>(path);
 
+    internal static bool ShowsNoIcon(Image image)
+    {
+        return !image || (!image.enabled && !image.sprite && !image.transform.Find("Part ID"));
+    }
+
+    internal static bool ShowsIcon(Image image, Part part)
+    {
+        if (!image || image.transform.Find("Part ID")) return false;
+        string key = S.Core.Balance.GameDataCatalog.Current.GetPart(part).IconKey;
+        string path = PartIconPath(key);
+        if (!File.Exists(path)) return ShowsNoIcon(image);
+        return image.enabled && image.sprite && image.sprite.name == key && image.sprite == LoadSprite(path);
+    }
+
     // Play-mode verification entry point (survives domain reload via SessionState)
     const string ScenePath = "Assets/_Game/Res/Scene/Arena/Arena_Scene_Map01.unity";
     const string VerifyArmed = "BattleItemChoiceBuilder.VerifyRunning";
@@ -520,7 +531,7 @@ public static class BattleItemChoiceBuilder
         Require(badge && badge.GetComponentsInChildren<Image>().Length == markCount, "Wrong rarity marks");
         Require(card0.Find("IconFrame").GetComponent<Image>().sprite.name.Contains(rank.ToString()), "Wrong crescent frame");
         var iconImg = card0.Find("Icon").GetComponent<Image>();
-        Require(iconImg.sprite != null, "Card_0 icon sprite missing");
+        Require(ShowsIcon(iconImg, game.Offers[0]), "Card_0 part art does not match its offer");
         while (!card2.GetComponent<CanvasGroup>().blocksRaycasts) yield return null;
         Vector3 floatStart = card0.anchoredPosition3D;
         float until = Time.unscaledTime + 0.25f;
@@ -614,5 +625,53 @@ public static class BattleItemChoiceBuilder
     static void Require(bool cond, string msg)
     {
         if (!cond) throw new InvalidDataException(msg);
+    }
+}
+
+// Coalesce a batch of deliveries into a single prefab edit, outside the import callback.
+internal sealed class PartIconPostprocessor : AssetPostprocessor
+{
+    static bool IsPartImage(string path) =>
+        path.StartsWith(BattleItemChoiceBuilder.IconDir, StringComparison.Ordinal) &&
+        path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) &&
+        S.Core.Balance.BalanceValidator.IsPartIconKey(Path.GetFileNameWithoutExtension(path));
+
+    static bool AffectsIcons(string path) =>
+        path == S.Core.Balance.GameDataCatalog.DefaultBalanceDirectory + "/Parts.tsv" || IsPartImage(path);
+
+    void OnPreprocessTexture()
+    {
+        if (!IsPartImage(assetPath)) return;
+        var importer = (TextureImporter)assetImporter;
+        importer.textureType = TextureImporterType.Sprite;
+        importer.spriteImportMode = SpriteImportMode.Single;
+        importer.alphaIsTransparency = true;
+        importer.mipmapEnabled = false;
+    }
+
+    static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
+    {
+        if (!Array.Exists(imported, AffectsIcons) && !Array.Exists(deleted, AffectsIcons) &&
+            !Array.Exists(moved, AffectsIcons) && !Array.Exists(movedFrom, AffectsIcons)) return;
+        EditorApplication.delayCall -= SyncWhenIdle;
+        EditorApplication.delayCall += SyncWhenIdle;
+    }
+
+    static void SyncWhenIdle()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            EditorApplication.playModeStateChanged -= OnModeChanged;
+            EditorApplication.playModeStateChanged += OnModeChanged;
+            return;
+        }
+        BattleItemChoiceBuilder.SyncImportedIcons();
+    }
+
+    static void OnModeChanged(PlayModeStateChange state)
+    {
+        if (state != PlayModeStateChange.EnteredEditMode) return;
+        EditorApplication.playModeStateChanged -= OnModeChanged;
+        EditorApplication.delayCall += SyncWhenIdle;
     }
 }

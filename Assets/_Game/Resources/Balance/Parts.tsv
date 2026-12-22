@@ -1,43 +1,61 @@
-id	legacyEnumId	displayName	rarity	isBullet	isNativeCore	inRewardPool	logicScope	uiScopeDots	ammoTags	iconKey	textKey
-# 配件唯一编号，须与代码中的 Part 枚举名一致	存档及场景使用的枚举数值，须保持原编号	游戏内名称，须与 PartsText.verifyName 一致	品质分类，影响展示、商店售价和宝箱升档	是否为弹芯（true 查 Ammo，false 查 PartEffects）	是否为武器原生核心（true 是，false 否）	是否进入升级、宝箱、首领奖励及商店共用抽取池（true 加入，false 排除）	实际作用对象，如 RightBullet 指右侧最近的弹芯	卡面圆点提示的范围，仅用于展示	弹芯类别标签，多项用 | 分隔，无标签填 None	配件图标资源名，- 表示未指定	文案编号，指向 PartsText.id
-Amplifier	4	威能	Common	false	false	true	WholeGunBullets	WholeGun	None	com_icon_ModPower	Amplifier
-Accelerator	5	急速	Common	false	false	true	WholeGunBullets	WholeGun	None	com_icon_ModProjectileSpeed	Accelerator
-Caliber	6	极巨化	Fine	false	false	true	WholeGunBullets	WholeGun	None	com_icon_ModEnlarge	Caliber
-LongRange	7	延程	Common	false	false	false	WholeGunBullets	WholeGun	None	-	LongRange
-Magazine	8	扩容	Common	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_ModMagazineCapacity	Magazine
-QuickReload	9	速效	Common	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_ModReloadSpeed	QuickReload
-DewCore	10	露珠芯	Ammo	true	true	true	Self	Self	Body	com_icon_AmmoWaterDrop	DewCore
-GrenadeCore	11	水冠芯	Ammo	true	true	true	Self	Self	Projectile	com_icon_AmmoWaterGrenade	GrenadeCore
-FocusCore	12	聚焦芯	Ammo	true	true	true	Self	Self	Laser	com_icon_AmmoFocusBeam	FocusCore
-HornCore	13	涟音芯	Ammo	true	true	true	Self	Self	Sound	com_icon_AmmoHornWave	HornCore
-SeedCore	14	荚籽芯	Ammo	true	true	true	Self	Self	Body	com_icon_AmmoSeedShot	SeedCore
-Scatter	16	散射	Rare	false	false	true	RightBullet	RightOne	None	com_icon_ModScatter	Scatter
-Charge	17	蓄力	Rare	false	false	true	RightBullet	RightOne	None	com_icon_ModCharge	Charge
-Echo	18	留声	Epic	false	false	true	CopyLeftSlot	LeftOne	None	com_icon_ModEcho	Echo
-TwinCast	19	双色排簧	Epic	false	false	true	PairRightTwo	RightTwo	None	com_icon_ModTwinCast	TwinCast
-Alternation	20	轮奏	Epic	false	false	true	PairRightTwo	RightTwo	None	com_icon_ModAlternation	Alternation
-Homing	21	追踪	Rare	false	false	true	WholeGunBullets	WholeGun	None	com_icon_ModHoming	Homing
-Guidance	22	引导	Rare	false	false	true	WholeGunBullets	WholeGun	None	com_icon_ModGuidance	Guidance
-Pierce	23	穿透	Rare	false	false	true	WholeGunBullets	WholeGun	None	com_icon_ModPierce	Pierce
-Lightning	24	跳电	Rare	false	false	true	RightBullet	RightOne	None	com_icon_ModChainLightning	Lightning
-ReturnShot	25	回旋	Epic	false	false	true	WholeGunBullets	WholeGun	None	com_icon_ModReturnShot	ReturnShot
-Orbit	26	回环	Epic	false	false	true	WholeGunBullets	WholeGun	None	com_icon_ModOrbit	Orbit
-Blast	27	爆炸	Rare	false	false	true	RightBullet	RightOne	None	com_icon_ModBlast	Blast
-Burn	28	余烬	Fine	false	false	true	RightBullet	RightOne	None	com_icon_ModBurn	Burn
-Freeze	29	寒冰	Epic	false	false	true	WholeGunBullets	WholeGun	None	com_icon_ModFreeze	Freeze
-Gravity	30	引力弹	Epic	true	false	true	Self	Self	Summon	com_icon_AmmoGravity	Gravity
-Plague	31	毒孢子	Rare	false	false	true	RightBullet	RightOne	None	com_icon_ModPlague	Plague
-Overload	32	超载	Fine	false	false	true	WholeGunBullets	WholeGun	None	com_icon_ModOverload	Overload
-Throttle	33	节流	Rare	false	false	true	RightBullet	RightOne	None	com_icon_ModThrottle	Throttle
-Area	34	广域	Fine	false	false	true	BothAdjacentBullets	BothSides	None	com_icon_ModAreaExpansion	Area
-Concentration	35	集束	Common	false	false	true	WholeGunBullets	WholeGun	None	com_icon_ModConcentration	Concentration
-Duration	36	长效	Fine	false	false	true	WholeGunBullets	WholeGun	None	com_icon_ModEffectDuration	Duration
-Burst	37	积能	Epic	false	false	true	RightBullet	RightOne	None	com_icon_ModBurstFire	Burst
-ImpactRelay	38	谢幕礼	Epic	false	false	true	RelayLeftToRight	BothSides	None	com_icon_ModImpactRelay	ImpactRelay
-KillRelay	39	狩	Epic	false	false	true	RelayLeftToRight	BothSides	None	com_icon_ModKillRelay	KillRelay
-FireRate	40	射速	Fine	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_ModFireRate	FireRate
-Economy	41	开源	Fine	false	false	true	RightBullet	RightOne	None	com_icon_ModAmmoEconomy	Economy
-Lifetime	42	持久	Fine	false	false	true	WholeGunBullets	WholeGun	None	com_icon_ModProjectileLifetime	Lifetime
-Magnet	43	磁力弹	Ammo	true	false	true	Self	Self	Projectile	com_icon_AmmoMagnetic	Magnet
-ChargeLaser	44	蓄力激光	Ammo	true	false	true	Self	Self	Laser	com_icon_AmmoChargedLaser	ChargeLaser
-Palu	45	帕鲁弹	Ammo	true	false	true	Self	Self	Summon	com_icon_AmmoPalu	Palu
+id	legacyEnumId	displayName	rarity	isBullet	isNativeCore	inRewardPool	logicScope	uiScopeDots	ammoTags	iconKey	textKey	designId
+# 配件唯一编号，须与代码中的 Part 枚举名一致	存档及场景使用的枚举数值，须保持原编号	游戏内名称，须与 PartsText.verifyName 一致	品质分类，影响展示、商店售价和宝箱升档	是否为弹芯（true 查 Ammo，false 查 PartEffects）	是否为武器原生核心（true 是，false 否）	是否进入升级、宝箱、首领奖励及商店共用抽取池（true 加入，false 排除）	实际作用对象，如 RightBullet 指右侧最近的弹芯	卡面圆点提示的范围，仅用于展示	弹芯类别标签，多项用 | 分隔，无标签填 None	飞书图标需求表「命名」列的完整资源名，如 com_icon_B01，不含扩展名	文案编号，指向 PartsText.id	本版设计编号，核心 B01 至 B14，插件 P01 至 P45
+DewCore	10	水滴弹	Ammo	true	true	true	Self	Self	Body	com_icon_B01	DewCore	B01
+FocusCore	12	聚焦核心	Ammo	true	true	true	Self	Self	Laser	com_icon_B04	FocusCore	B04
+SeedCore	14	梨花雨	Ammo	true	true	true	Self	Self	Body	com_icon_B14	SeedCore	B14
+HornCore	13	涟音	Ammo	true	true	true	Self	Self	Sound	com_icon_B03	HornCore	B03
+ChargeLaser	44	蓄光炮	Ammo	true	true	true	Self	Self	Laser	com_icon_B05	ChargeLaser	B05
+Bubble	55	浮泡	Ammo	true	true	true	Self	Self	Projectile	com_icon_B09	Bubble	B09
+MoonSlash	56	月斩	Ammo	true	true	true	Self	Self	Body	com_icon_B10	MoonSlash	B10
+Meteor	57	陨星	Ammo	true	true	true	Self	Self	Projectile	com_icon_B13	Meteor	B13
+GrenadeCore	11	水花弹	Ammo	true	true	true	Self	Self	Projectile	com_icon_B02	GrenadeCore	B02
+Lance	58	穿锋	Ammo	true	true	true	Self	Self	Body	com_icon_B12	Lance	B12
+TwinLeaf	59	双旋叶	Ammo	true	true	true	Self	Self	Body	com_icon_B08	TwinLeaf	B08
+Butterfly	60	蝶舞曲	Ammo	true	true	true	Self	Self	Projectile	com_icon_B11	Butterfly	B11
+Gravity	30	引力黑洞	Epic	true	false	true	Self	Self	Summon	com_icon_B06	Gravity	B06
+Magnet	43	双生星	Epic	true	false	true	Self	Self	Projectile	com_icon_B07	Magnet	B07
+Scatter	16	散射	Rare	false	false	true	RightBullet	RightOne	None	com_icon_P01	Scatter	P01
+Burst	37	再来一发	Rare	false	false	true	RightBullet	RightOne	None	com_icon_P02	Burst	P02
+Pierce	23	破竹	Fine	false	false	true	RightBullet	RightOne	None	com_icon_P03	Pierce	P03
+Homing	21	寻迹	Fine	false	false	true	RightBullet	RightOne	None	com_icon_P04	Homing	P04
+Orbit	26	回环	Epic	false	false	true	RightTwoBullets	RightTwo	None	com_icon_P05	Orbit	P05
+Encore	61	安可曲	Rare	false	false	true	RightBullet	RightOne	None	com_icon_P06	Encore	P06
+Trail	62	曳光	Fine	false	false	true	RightBullet	RightOne	None	com_icon_P07	Trail	P07
+ReturnShot	25	回声	Rare	false	false	true	RightBullet	RightOne	None	com_icon_P08	ReturnShot	P08
+Blast	27	火绒花	Fine	false	false	true	RightBullet	RightOne	None	com_icon_P09	Blast	P09
+Overload	32	强攻	Fine	false	false	true	RightBullet	RightOne	None	com_icon_P10	Overload	P10
+Throttle	33	精打细算	Fine	false	false	true	RightBullet	RightOne	None	com_icon_P11	Throttle	P11
+Knockback	63	保龄球	Common	false	false	true	RightBullet	RightOne	None	com_icon_P12	Knockback	P12
+Pull	64	回流涡	Fine	false	false	true	AdjacentRight	RightOne	None	com_icon_P13	Pull	P13
+TwinCast	19	二重奏	Epic	false	false	true	PairRightTwo	RightTwo	None	com_icon_P14	TwinCast	P14
+ImpactRelay	38	谢幕	Epic	false	false	true	RelayLeftToRight	BothSides	None	com_icon_P15	ImpactRelay	P15
+KillRelay	39	猎隼	Epic	false	false	true	RelayLeftToRight	BothSides	None	com_icon_P16	KillRelay	P16
+Echo	18	镜像	Epic	false	false	true	CopyLeftSlot	LeftOne	None	com_icon_P17	Echo	P17
+Rest	65	休止符	Rare	false	false	true	AdjacentRight	RightOne	None	com_icon_P18	Rest	P18
+Promote	66	更上一层	Rare	false	false	true	UpgradeLeft	LeftOne	None	com_icon_P19	Promote	P19
+Volley	67	万箭归宗	Epic	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_P20	Volley	P20
+Burn	28	余烬	Fine	false	false	true	RightBullet	RightOne	None	com_icon_P21	Burn	P21
+Freeze	29	凝霜	Rare	false	false	true	RightBullet	RightOne	None	com_icon_P22	Freeze	P22
+Lightning	24	惊雷	Rare	false	false	true	RightBullet	RightOne	None	com_icon_P23	Lightning	P23
+Plague	31	蔓延孢子	Fine	false	false	true	RightBullet	RightOne	None	com_icon_P24	Plague	P24
+Wildfire	68	余烬爆	Fine	false	false	true	WholeGunBullets	WholeGun	None	com_icon_P25	Wildfire	P25
+Icicle	69	冰棱花	Rare	false	false	true	WholeGunBullets	WholeGun	None	com_icon_P26	Icicle	P26
+Conductor	70	引雷针	Rare	false	false	true	WholeGunBullets	WholeGun	None	com_icon_P27	Conductor	P27
+Bounce	71	弹射	Fine	false	false	true	RightBullet	RightOne	None	com_icon_P28	Bounce	P28
+Amplifier	4	增幅	Common	false	false	true	WholeGunBullets	WholeGun	None	com_icon_P29	Amplifier	P29
+FireRate	40	快板	Common	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_P30	FireRate	P30
+Magazine	8	扩容	Common	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_P31	Magazine	P31
+Caliber	6	放大镜	Common	false	false	true	WholeGunBullets	WholeGun	None	com_icon_P32	Caliber	P32
+Duration	36	长音	Common	false	false	true	WholeGunBullets	WholeGun	None	com_icon_P33	Duration	P33
+QuickReload	9	换拍	Common	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_P34	QuickReload	P34
+Lucky	72	幸运星	Fine	false	false	true	WholeGunBullets	WholeGun	None	com_icon_P35	Lucky	P35
+Critical	73	幸运礼	Rare	false	false	true	WholeGunBullets	WholeGun	None	com_icon_P36	Critical	P36
+FarShot	74	鹰眼	Common	false	false	true	WholeGunBullets	WholeGun	None	com_icon_P37	FarShot	P37
+Guard	75	近卫	Common	false	false	true	WholeGunBullets	WholeGun	None	com_icon_P38	Guard	P38
+Overflow	76	先声	Common	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_P39	Overflow	P39
+Fireworks	77	谢幕花火	Rare	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_P40	Fireworks	P40
+ShortMag	78	短促强音	Rare	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_P41	ShortMag	P41
+Refill	79	续杯	Common	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_P42	Refill	P42
+SwitchRate	80	接力	Common	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_P43	SwitchRate	P43
+Momentum	81	马拉松	Common	false	false	true	WholeGunBullets	WholeGun	None	com_icon_P44	Momentum	P44
+Steady	82	坚持不懈	Common	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_P45	Steady	P45

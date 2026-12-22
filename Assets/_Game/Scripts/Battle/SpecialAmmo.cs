@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace S.Battle
 {
-    // Thin MonoBehaviour coordinator delegating to modular laser, magnetic field, summon and frame-scheduled tasks.
+    // Thin MonoBehaviour coordinator delegating to modular laser, magnetic field and frame-scheduled tasks.
     // Advance existing bursts after BattlePlayerView (-150), before new shots in BattleSession (-100).
     [DefaultExecutionOrder(-125)]
     internal sealed class SpecialAmmo : MonoBehaviour
@@ -12,14 +12,12 @@ namespace S.Battle
         BattleSession owner;
         ChannelLaserService laserService;
         MagnetFieldService magnetService;
-        PaluSummonService paluService;
 
         internal void Bind(BattleSession session)
         {
             owner = session;
             laserService = new ChannelLaserService(session, this);
             magnetService = new MagnetFieldService(session, this);
-            paluService = new PaluSummonService(session, this);
         }
 
         internal bool NextPole() => magnetService.NextPole();
@@ -34,8 +32,6 @@ namespace S.Battle
         internal void Attach(Shot shot, BattleEnemy target, Vector3 point, Vector3 normal) =>
             magnetService.Attach(shot, target, point, normal);
 
-        internal void Summon(Shot shot, Vector3 point) =>
-            paluService.Summon(shot, point);
 
         void Update()
         {

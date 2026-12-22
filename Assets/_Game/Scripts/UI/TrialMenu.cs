@@ -58,7 +58,7 @@ namespace S.UI
         public readonly Button Entry, RangeEntry;
         public bool IsOpen => overlay.gameObject.activeSelf;
 
-        public TrialMenu(Button source, Sprite[] icons, UnityAction open, UnityAction close,
+        public TrialMenu(Button source, S.Battle.UI.BattleItemChoiceView library, UnityAction open, UnityAction close,
             System.Action<TrialLoadout> choose, UnityAction enterRange) : base(source)
         {
             var parent = source.GetComponentInParent<Canvas>().rootCanvas.transform;
@@ -86,13 +86,20 @@ namespace S.UI
                 {
                     var icon = MenuSettingsPanel.Place(card.transform, j == 0 ? "配件图标" : "组合弹图标",
                         -384 + j * 55, 14 - j * 28, 68, 68).gameObject.AddComponent<Image>();
-                    icon.sprite = icons[i * 2 + j];
+                    S.Battle.UI.PartVisualLibrary.BindIcon(icon, library, preset.RepresentativePart(j == 1));
                     icon.preserveAspect = true;
                     icon.raycastTarget = false;
                 }
                 Label(card.transform, preset.Name + "   /   " + preset.WeaponName, 54, 36, 682, 42, 30);
-                Label(card.transform, preset.Description, 54, -4, 682, 34, 24);
-                var parts = Label(card.transform, "Ⅲ   " + preset.EquipmentNames, 54, -38, 682, 32, 21);
+                var summary = Label(card.transform, preset.Description, 54, -4, 682, 34, 24);
+                summary.resizeTextForBestFit = true;
+                summary.resizeTextMinSize = 16;
+                summary.resizeTextMaxSize = 24;
+                var tier = S.Battle.UI.PartVisualLibrary.TierLabel(preset.Level);
+                var parts = Label(card.transform, tier + "   " + preset.EquipmentNames, 54, -38, 682, 32, 21);
+                parts.resizeTextForBestFit = true;
+                parts.resizeTextMinSize = 15;
+                parts.resizeTextMaxSize = 21;
                 parts.color = new Color32(179, 237, 211, 255);
             }
             previous = MakeButton(overlay, "上一页", -320, -277, 148, 62, () => ShowPage(page - 1));

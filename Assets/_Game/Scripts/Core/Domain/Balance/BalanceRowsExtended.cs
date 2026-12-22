@@ -5,37 +5,29 @@ namespace S.Core.Balance
 {
     public readonly struct PartEffectRow
     {
-        public readonly string Id, TrajectoryId;
-        public readonly Part Part, TrajectoryPart;
-        public readonly int Level, FixedCost, Pellets, BurstCount, PierceAdd;
+        public readonly Part Part;
+        public readonly int Level, Count;
         public readonly PartStackMode StackMode;
-        public readonly float DamageMul, SpeedMul, RadiusMul, AreaMul, DurationMul, LifetimeMul, RangeBonusAdd;
-        public readonly float SpreadMul, MagazineMul, ReloadSpeedMul, FireRateMul, CostMul, ThrottleScale;
-        public readonly float SidePelletScale, OrbitSpeed, ChargeBonus, ChargeTickFee;
-        public readonly float LightningRatio, BlastRatio, BurnRatio, FreezeRatio, PlagueMaxHpRatio;
-        public readonly float ReturnRatio, RelayValue;
+        public readonly float DamageMul, CostMul, CostAdd, Chance, Bonus, Value, Radius, Duration, Interval, Limit;
 
-        public PartEffectRow(string id, Part part, int level, PartStackMode stackMode,
-            float damageMul, float speedMul, float radiusMul, float areaMul, float durationMul,
-            float lifetimeMul, float rangeBonusAdd, float spreadMul, float magazineMul,
-            float reloadSpeedMul, float fireRateMul, float costMul, int fixedCost, float throttleScale,
-            int pellets, float sidePelletScale, int burstCount, int pierceAdd,
-            string trajectoryId, Part trajectoryPart, float orbitSpeed, float chargeBonus, float chargeTickFee,
-            float lightningRatio, float blastRatio, float burnRatio, float freezeRatio,
-            float plagueMaxHpRatio, float returnRatio, float relayValue)
+        internal PartEffectRow(Part part, int level, TsvTable.Row row)
         {
-            Id = id; Part = part; Level = level; StackMode = stackMode;
-            DamageMul = damageMul; SpeedMul = speedMul; RadiusMul = radiusMul;
-            AreaMul = areaMul; DurationMul = durationMul; LifetimeMul = lifetimeMul;
-            RangeBonusAdd = rangeBonusAdd; SpreadMul = spreadMul; MagazineMul = magazineMul;
-            ReloadSpeedMul = reloadSpeedMul; FireRateMul = fireRateMul; CostMul = costMul;
-            FixedCost = fixedCost; ThrottleScale = throttleScale; Pellets = pellets;
-            SidePelletScale = sidePelletScale; BurstCount = burstCount; PierceAdd = pierceAdd;
-            TrajectoryId = trajectoryId; TrajectoryPart = trajectoryPart; OrbitSpeed = orbitSpeed;
-            ChargeBonus = chargeBonus; ChargeTickFee = chargeTickFee;
-            LightningRatio = lightningRatio; BlastRatio = blastRatio; BurnRatio = burnRatio;
-            FreezeRatio = freezeRatio; PlagueMaxHpRatio = plagueMaxHpRatio;
-            ReturnRatio = returnRatio; RelayValue = relayValue;
+            Part = part;
+            Level = level;
+            StackMode = row.GetEnum<PartStackMode>("stackMode");
+            DamageMul = row.GetFloat("damageMul");
+            CostMul = row.GetFloat("costMul");
+            CostAdd = row.GetFloat("costAdd");
+            Count = row.GetInt("count");
+            Chance = row.GetFloat("chance");
+            Bonus = row.GetFloat("bonus");
+            Value = row.GetFloat("value");
+            Radius = row.GetFloat("radius");
+            Duration = row.GetFloat("duration");
+            Interval = row.GetFloat("interval");
+            Limit = row.GetFloat("limit");
+            row.Require(DamageMul > 0f && CostMul > 0f && Count >= 0 && Chance >= 0f && Chance <= 1f &&
+                Radius >= 0f && Duration >= 0f && Interval >= 0f, "id", "效果倍率、次数、概率或时长不合法");
         }
     }
 
@@ -44,24 +36,26 @@ namespace S.Core.Balance
         static readonly Regex TierValues = new Regex(@"\{([^{}|]+)\|([^{}|]+)\|([^{}|]+)\}", RegexOptions.Compiled);
         static readonly Regex NumberHighlight = new Regex(@"[+−]?\d+(?:\.\d+)?[%°]?", RegexOptions.Compiled);
 
-        public readonly string Id, VerifyName, Tag, Template;
-        readonly string[] plain = new string[3];
+        public readonly string Id, VerifyName, Tag, Template, SimpleTemplate;
+        readonly string[] plain = new string[3], brief = new string[3], briefRich = new string[3];
         readonly string[] highlighted = new string[3];
 
-        public PartTextRow(string id, string verifyName, string tag, string template)
+        public PartTextRow(string id, string verifyName, string tag, string template, string simpleTemplate)
         {
-            Id = id; VerifyName = verifyName; Tag = tag; Template = template;
+            Id = id; VerifyName = verifyName; Tag = tag; Template = template; SimpleTemplate = simpleTemplate;
             for (int level = 1; level <= 3; level++)
             {
                 int tier = level;
                 string expanded = TierValues.Replace(template, m => m.Groups[tier].Value);
                 plain[level - 1] = expanded;
+                brief[level - 1] = TierValues.Replace(simpleTemplate, m => m.Groups[tier].Value);
+                briefRich[level - 1] = NumberHighlight.Replace(brief[level - 1], "<color=#943B59>$0</color>");
                 highlighted[level - 1] = NumberHighlight.Replace(expanded, "<color=#943B59>$0</color>");
             }
         }
 
-        public string Description(int level) => plain[Math.Clamp(level, 1, 3) - 1];
-        public string HighlightedDescription(int level) => highlighted[Math.Clamp(level, 1, 3) - 1];
+        public string Description(int level, bool detailed = true) => (detailed ? plain : brief)[Math.Clamp(level, 1, 3) - 1];
+        public string HighlightedDescription(int level, bool detailed = true) => (detailed ? highlighted : briefRich)[Math.Clamp(level, 1, 3) - 1];
     }
 
     public readonly struct StatusRow

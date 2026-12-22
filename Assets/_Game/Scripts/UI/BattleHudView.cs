@@ -18,7 +18,6 @@ namespace S.Battle.UI
         [SerializeField] Button pauseButton;
         [SerializeField, Min(1)] float mapRange = 32f;
         [SerializeField] Sprite shopMarker, waterIcon;
-        [SerializeField] Sprite bulletIcon, modifierIcon;
 
         internal Sprite WaterIcon => waterIcon;
         public Button PauseButton => pauseButton;
@@ -351,7 +350,8 @@ namespace S.Battle.UI
                 rect.anchorMin = rect.anchorMax = Vector2.one;
                 rect.pivot = new Vector2(1,.5f);
                 rect.sizeDelta = new Vector2(540,54);
-                rect.anchoredPosition = new Vector2(-36,-191);
+                var timer = timerText.rectTransform;
+                rect.anchoredPosition = timer.anchoredPosition + Vector2.right * (timer.rect.xMin - 16f);
                 stageLabel.raycastTarget = false;
             }
             string stage = game.FinalStage ? "最终关  4/4" : $"第 {game.Stage}/4 关";
@@ -437,10 +437,9 @@ namespace S.Battle.UI
             {
                 int slot = firstSlot + i;
                 var item = slot < run.ActiveSlots ? run.Equipment[slot] : null;
-                bool bullet = gun.IsBulletSlot(slot);
-                Sprite icon = item == null ? null : bullet ? bulletIcon : modifierIcon;
-                if (item == shownItems[i] && selectedSlot == gun.LastFiredSlot && slotIcons[i].sprite == icon) continue;
-                SetSlot(i, icon, bullet && slot == gun.LastFiredSlot);
+                if (item == shownItems[i] && selectedSlot == gun.LastFiredSlot) continue;
+                slotSelection[i].enabled = gun.IsBulletSlot(slot) && slot == gun.LastFiredSlot;
+                PartVisualLibrary.BindIcon(slotIcons[i], game.Menus.PartVisuals, item?.Kind);
                 shownItems[i] = item;
             }
             selectedSlot = gun.LastFiredSlot;
@@ -505,13 +504,6 @@ namespace S.Battle.UI
 
         public void SetTime(int seconds) => SetText(timerText, $"{seconds / 60:00}:{seconds % 60:00}");
         public void SetAmmo(int current, int max) => SetText(ammoText, $"{current} / {max}");
-
-        public void SetSlot(int index, Sprite icon, bool selected)
-        {
-            slotSelection[index].enabled = selected;
-            slotIcons[index].sprite = icon;
-            slotIcons[index].enabled = icon;
-        }
 
         public void ConfirmHit(bool lethal = false) => hitMarker.Show(lethal);
         public void SetMapPlayer(Transform target) => player = target;

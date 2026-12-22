@@ -99,17 +99,9 @@ namespace S.Battle
             phase = UnityEngine.Random.Range(0f, 95f);
             speed = shot.Speed;
 
-            if (GameDataCatalog.Current.TryGetSpecialAmmoById("Horn_Default", out var cfg))
-            {
-                expansionSpeed = cfg.EffectRadius > 0f ? cfg.EffectRadius : .7f;
-                maxTargets = cfg.MaxCount > 0 ? cfg.MaxCount : 5;
-            }
-            else
-            {
-                expansionSpeed = .7f;
-                maxTargets = 5;
-            }
-
+            GameDataCatalog.Current.TryGetSpecialAmmo(shot.Kind, shot.Level, out var cfg);
+            expansionSpeed = cfg.EffectRadius * shot.Area;
+            maxTargets = cfg.MaxCount > 0 ? cfg.MaxCount + shot.Pierce : int.MaxValue;
             baseRadius = 1.05f * round.size * shot.Radius / .085f;
             struck.Clear();
             float radius = Radius(0f);
@@ -179,6 +171,7 @@ namespace S.Battle
             while (age < endTime && !stopped)
                 stopped = AdvanceTo(Mathf.Min(endTime, age + 1f / 30f));
             Pose();
+            if (stopped || age >= lifetime) session.Combat.ReturnOnce(shot, center, -forward);
             return stopped || age >= lifetime;
         }
 
@@ -210,9 +203,10 @@ namespace S.Battle
             if (count > 0 && delta.sqrMagnitude > 0f)
                 Sweep(center, delta, Radius(age), radius, count);
             if (stopped) session.Contact(shot, null, wall.point, wall.normal, forward, shot.Damage);
+            session.Combat.LeaveTrail(shot, center, center + delta);
             center += delta;
             age = nextTime;
-            return stopped || struck.Count >= maxTargets + shot.Pierce;
+            return stopped || struck.Count >= maxTargets;
         }
 
         void Sweep(Vector3 start, Vector3 travel, float oldRadius, float newRadius, int count)
@@ -268,9 +262,10 @@ namespace S.Battle
             for (int i = 0; i < candidates.Count; i++)
             {
                 var c = candidates[i];
-                if (float.IsInfinity(c.fraction) || struck.Count >= maxTargets + shot.Pierce) break;
+                if (float.IsInfinity(c.fraction) || struck.Count >= maxTargets) break;
                 if (!struck.Add(c.enemy)) continue;
                 session.Contact(shot, c.enemy, c.point, c.normal, forward, shot.Damage);
+                shot.AfterPierce();
                 session.InstrumentImpacts.Get().Play(session, round, c.point, c.normal, shot.Radius / .085f, c.enemy);
             }
         }

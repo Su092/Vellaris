@@ -28,7 +28,6 @@ namespace S.Battle
         Canvas canvas;
         GameObject muzzleCharge;
         bool chargeReady;
-        internal Vector3 PaluMuzzle { get; private set; } = new Vector3(0f, .5f, .4f);
 
         struct Cue
         {
@@ -55,7 +54,6 @@ namespace S.Battle
             BrushQuad = GravityFieldParticles.CreateBrushMesh();
             ParticleBrush.SetFloat("_Petal", 1f);
             palette = ContentCatalog.SpecialPalette;
-            PaluMuzzle = ContentCatalog.PaluMuzzle;
             if (palette)
             {
                 laserGlaze = new Material(palette) { name = "浅青激光釉" };
@@ -71,7 +69,6 @@ namespace S.Battle
             {
                 Part.Gravity => "GravityProjectile",
                 Part.Magnet => shot.Positive ? "MagnetPositiveProjectile" : "MagnetNegativeProjectile",
-                Part.Palu => "PaluThrowOrb",
                 _ => null
             };
             material = palette;
@@ -151,23 +148,14 @@ namespace S.Battle
             muzzleCharge.transform.localScale = Vector3.one * scale;
         }
 
-        internal void Hatch(Vector3 point)
+        internal void ClearFocus(BattleEnemy target)
         {
-            var origin = point + Vector3.up * .39f;
-            Play("PaluHatchUpper", origin, Quaternion.identity, .61f, .40f, 1f, 1f,
-                new Vector3(-.27f, .33f, .12f), new Vector3(160f, 0f, -98f));
-            Play("PaluHatchLower", origin, Quaternion.identity, .61f, .37f, 1f, .88f,
-                new Vector3(.24f, -.06f, -.12f), new Vector3(40f, 32f, -78f));
-            for (int i = 0; i < 3; i++)
-            {
-                float a = (i + .37f) * Mathf.PI * 2f / 3f;
-                Vector3 outward = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                Play("PaluHatchChip" + (i + 1), origin + outward * .20f, Quaternion.Euler(0f, a * Mathf.Rad2Deg, 0f), .87f,
-                    .32f + i * .035f, .8f, 1.05f, outward * .36f + Vector3.up * .26f, new Vector3(130f, -35f, 85f));
-            }
+            if (!marks.TryGetValue(target, out var mark)) return;
+            mark.Count = 0;
+            mark.BurstUntil = 0f;
         }
 
-        internal void Focus(BattleEnemy target, int count, bool eighth)
+        internal void Focus(BattleEnemy target, int count, bool burst)
         {
             if (!atlas || !target || target.Hp <= 0f) return;
             if (!marks.TryGetValue(target, out var mark))
@@ -181,7 +169,7 @@ namespace S.Battle
                 mark.BurstUntil = 0f;
             }
             mark.Count = count;
-            if (eighth) mark.BurstUntil = Time.time + .23f;
+            if (burst) mark.BurstUntil = Time.time + .23f;
         }
 
         RawImage GetImage()

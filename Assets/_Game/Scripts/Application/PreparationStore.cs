@@ -25,7 +25,7 @@ namespace S.AppServices
             var setup = new Preparation((MagicItem)unlocked, (MagicItem)equipped);
             for (int i = 2; i < fields.Length; i++)
             {
-                if (int.TryParse(fields[i], out int id)) setup.TryBlock((Part)id, true);
+                if (int.TryParse(fields[i], out int id)) setup.TryBlock(Parts.Migrate((Part)id), true);
                 else if (fields[i].StartsWith(RadiusPrefix, System.StringComparison.Ordinal) &&
                     float.TryParse(fields[i].Substring(RadiusPrefix.Length), NumberStyles.Float, CultureInfo.InvariantCulture, out float bonus))
                     setup.SetPickupRadiusBonus(bonus);

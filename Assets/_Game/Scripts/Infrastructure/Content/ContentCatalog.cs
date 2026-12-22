@@ -20,7 +20,6 @@ namespace S.Infrastructure.Content
         static Shader eliteContourShader;
         static Material specialPalette;
         static Texture2D focusProgressAtlas;
-        static Vector3 paluMuzzle = new Vector3(0f, .5f, .4f);
 
         public static void EnsureLoaded()
         {
@@ -36,7 +35,6 @@ namespace S.Infrastructure.Content
 
             specialMeshes.Clear();
             specialPalette = null;
-            paluMuzzle = new Vector3(0f, .5f, .4f);
             var catalogue = Resources.Load<GameObject>(SpecialAmmoPrefix + "Battle_Model_SpecialAmmo");
             if (catalogue != null)
             {
@@ -48,8 +46,6 @@ namespace S.Infrastructure.Content
                         if (!specialPalette) specialPalette = surface.sharedMaterial;
                     }
                 }
-                var socket = catalogue.transform.Find("PaluMuzzle");
-                if (socket) paluMuzzle = socket.localPosition;
             }
             loaded = true;
         }
@@ -65,7 +61,6 @@ namespace S.Infrastructure.Content
         public static Shader EliteContourShader { get { EnsureLoaded(); return eliteContourShader; } }
         public static Material SpecialPalette { get { EnsureLoaded(); return specialPalette; } }
         public static Texture2D FocusProgressAtlas { get { EnsureLoaded(); return focusProgressAtlas; } }
-        public static Vector3 PaluMuzzle { get { EnsureLoaded(); return paluMuzzle; } }
 
         public static bool TryGetSpecialMesh(string key, out Mesh mesh)
         {

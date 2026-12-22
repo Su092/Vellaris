@@ -308,7 +308,7 @@ namespace S.Battle.UI
             dragSource = source;
             draggedItem = item;
             pointerId = e.pointerId;
-            dragIcon.sprite = library.IconFor(item.Kind);
+            PartVisualLibrary.BindIcon(dragIcon, library, item.Kind);
             dragIcon.gameObject.SetActive(true);
             discard.gameObject.SetActive(!session.IsPractice && source.Index >= session.Run.Equipment.Length);
             Refresh();

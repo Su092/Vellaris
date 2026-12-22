@@ -1221,8 +1221,6 @@ MonoBehaviour:
   - {fileID: 6605540962673942281}
   pauseButton: {fileID: 7495828187184875349}
   mapRange: 32
-  bulletIcon: {fileID: 21300000, guid: ca21237098c182148a7e8b0dc09956e4, type: 3}
-  modifierIcon: {fileID: 21300000, guid: 0f597aaf23e63b44ea191d5b65e3444c, type: 3}
 --- !u!114 &610849413
 MonoBehaviour:
   m_ObjectHideFlags: 0

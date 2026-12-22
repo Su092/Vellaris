@@ -70,6 +70,9 @@ public static class BattleHudPlayCheck
         var health = hud.transform.Find("Battle_Prefab_HPBar/Health Value").GetComponent<Text>();
         var ammo = hud.transform.Find("Ammo").GetComponent<Text>();
         Require(menus && !menus.enabled && idle && health.text=="100 / 100", "Initial HUD setup");
+        var loadout = new SerializedObject(hud).FindProperty("slotIcons");
+        var firstIcon = (Image)loadout.GetArrayElementAtIndex(0).objectReferenceValue;
+        Require(BattleItemChoiceBuilder.ShowsIcon(firstIcon, game.Run.Equipment[0].Kind), "HUD starting core");
         // Check health before the uncontrolled wave can damage the player or drop healing.
         var healthBar = health.GetComponentInParent<BattleHudBar>();
         var fill = healthBar.transform.Find("Fill Mask/Fill").GetComponent<Image>();
@@ -215,7 +218,7 @@ public static class BattleHudPlayCheck
             "Giving up opens the settlement prefab");
         Require(screen.Find("Summary/Kills/Value").GetComponent<Text>().text == game.Kills.ToString() &&
             screen.Find("Summary/Level badge/Level").GetComponent<Text>().text == $"Lv. {game.Run.Level}" &&
-            screen.Find("Weapon 1/Slot 1/Part").GetComponent<Image>().sprite &&
+            BattleItemChoiceBuilder.ShowsIcon(screen.Find("Weapon 1/Slot 1/Part").GetComponent<Image>(), game.Run.Equipment[0].Kind) &&
             screen.Find("Weapon 1/Slot 12") && !screen.Find("Weapon 2").gameObject.activeSelf, "Settlement shows current run");
         Require(screen.Find("Summary/Heading").GetComponent<Text>().text == "失败" &&
             screen.Find("Summary/Damage 1 Value").GetComponent<Text>().text == "0", "New run damage and surrender outcome");
@@ -226,6 +229,9 @@ public static class BattleHudPlayCheck
             popup.tier.text == "I" && popup.description.text.Contains("自身"), "Hover shows actual equipped part details");
         ExecuteEvents.Execute(partSlot.gameObject,pointer,ExecuteEvents.pointerExitHandler);
         var empty = screen.Find("Weapon 1/Slot 12");
+        var emptyPart = empty.Find("Part");
+        Require(!emptyPart || BattleItemChoiceBuilder.ShowsNoIcon(emptyPart.GetComponent<Image>()),
+            "A cloned empty settlement slot must not retain the first slot's ID");
         ExecuteEvents.Execute(empty.gameObject,pointer,ExecuteEvents.pointerEnterHandler);
         while (popup.gameObject.activeSelf) yield return null;
         var back = screen.Find("Return").GetComponent<Button>();

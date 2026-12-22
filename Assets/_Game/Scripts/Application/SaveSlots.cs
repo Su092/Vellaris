@@ -12,15 +12,27 @@ namespace S.AppServices
     {
         public int version;
         public long order, utc;
-        public string character, preparation, trial, result;
+        public string character, preparation, trial, trialId, result;
         public bool inBattle;
         public BattleSession.Snapshot battle;
 
         internal TrialLoadout Preset()
         {
-            if (string.IsNullOrEmpty(trial)) return null;
+            if (string.IsNullOrEmpty(trial) && string.IsNullOrEmpty(trialId)) return null;
+            // The first version only saved the display name. Future renames use Trials.id.
+            string id = string.IsNullOrEmpty(trialId) ? trial switch
+            {
+                "四重星落" => "Trial_Starfall",
+                "引火哨队" => "Trial_FireSentry",
+                _ => null
+            } : trialId;
             foreach (var preset in TrialLoadout.All)
-                if (preset.Name == trial) return preset;
+            {
+                if (id != null ? preset.Id != id : preset.Name != trial) continue;
+                trial = preset.Name;
+                trialId = preset.Id;
+                return preset;
+            }
             throw new InvalidDataException("找不到存档中的流派");
         }
     }
@@ -70,6 +82,7 @@ namespace S.AppServices
                         data.utc > DateTime.MaxValue.Ticks || data.order <= 0 ||
                         (data.inBattle && (data.battle?.maps == null || data.battle.hp <= 0)))
                         throw new InvalidDataException("存档损坏或版本不兼容");
+                    data.Preset();
                     slots[i] = data;
                     if (data.order > sequence) { sequence = data.order; Latest = i; }
                 }
@@ -92,7 +105,7 @@ namespace S.AppServices
             bool migrate = !Application.isBatchMode && !PlayerPrefs.HasKey(imported);
             var data = new GameSave
             {
-                version = Version, trial = trial?.Name,
+                version = Version, trial = trial?.Name, trialId = trial?.Id,
                 character = migrate ? PlayerRoster.Load().Selected.id : PlayerRoster.Load().Default.id,
                 preparation = migrate ? PreparationStore.Legacy : ""
             };

@@ -34,6 +34,8 @@ namespace S.Battle
                 {
                     var item = items[i];
                     if (item.level == 0) { target[i] = null; continue; }
+                    item.kind = Parts.Migrate(item.kind);
+                    item.inherited = Parts.Migrate(item.inherited);
                     if (!GameDataCatalog.Current.HasPart(item.kind) ||
                         (item.inherited != default && !GameDataCatalog.Current.HasPart(item.inherited)))
                         throw new InvalidOperationException("无法识别存档中的配件");
@@ -148,7 +150,7 @@ namespace S.Battle
             if (saved.screen == ScreenState.Contract) { BeginMapBonuses(); return; }
             if (saved.offers != null && saved.offers.Length > 0)
             {
-                rewards.Restore(saved.source, saved.offers, saved.selected);
+                rewards.Restore(saved.source, Array.ConvertAll(saved.offers, Parts.Migrate), saved.selected);
                 if (saved.source == RewardSource.EliteChest)
                     ChestGun = Array.Find(menus.WeaponChoices, w => w.Frame == saved.chestGun);
             }

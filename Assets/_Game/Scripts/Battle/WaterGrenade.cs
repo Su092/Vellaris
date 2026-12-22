@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using S.Core;
-using S.Infrastructure.PhysicsQuery;
 using UnityEngine;
 using UnityEngine.Pool;
 
@@ -17,7 +16,8 @@ namespace S.Battle
         Rigidbody body;
         SphereCollider shell;
         MeshFilter visual;
-        float blastRadius, damage, expiresAt;
+        float blastRadius, gravity, expiresAt;
+        Vector3 previous;
         bool armed;
         float reboundTime, compression;
         Vector3 reboundNormal;
@@ -53,8 +53,9 @@ namespace S.Battle
             round = ammo;
             float scale = shot.Radius / .085f;
             float radius = round.size * scale;
-            blastRadius = round.impactSize * scale;
-            damage = shot.Damage;
+            owner.Catalog.TryGetSpecialAmmo(shot.Kind, shot.Level, out var sp);
+            blastRadius = sp.EffectRadius * shot.Area;
+            gravity = sp.SecondaryRatio;
             shell.radius = radius;
             shell.sharedMaterial = round.contactMaterial;
             visual.sharedMesh = round.flight;
@@ -63,10 +64,10 @@ namespace S.Battle
             if (muzzle && Physics.SphereCast(owner.PlayerAimPosition, radius, toMuzzle.normalized, out var cover,
                 toMuzzle.magnitude, BattleSession.MapMask, QueryTriggerInteraction.Ignore))
                 start = cover.point + cover.normal * (radius + .002f);
-            body.position = start;
+            body.position = previous = start;
             body.rotation = Quaternion.LookRotation(direction);
             body.angularVelocity = Vector3.zero;
-            body.linearVelocity = direction * shot.Speed + Vector3.up * 3f;
+            body.linearVelocity = direction * shot.Speed + Vector3.up * sp.PrimaryRatio;
             body.WakeUp();
             reboundTime = compression = 0f;
             visual.transform.localRotation = Quaternion.identity;
@@ -76,11 +77,13 @@ namespace S.Battle
 
         void FixedUpdate()
         {
-            if (!armed) return;
+            if (!armed || !session.Playing) return;
+            session.Combat.LeaveTrail(fired, previous, body.position);
+            previous = body.position;
             if (fired.Trajectory != default)
                 body.linearVelocity = flight.Step(session, fired, body.position, body.linearVelocity.normalized,
                     fired.Speed, Time.fixedDeltaTime) / Time.fixedDeltaTime;
-            else body.AddForce(Physics.gravity * (round.gravityMultiplier - 1f), ForceMode.Acceleration);
+            else body.AddForce(Physics.gravity * (gravity - 1f), ForceMode.Acceleration);
         }
 
         void OnCollisionEnter(Collision collision)
@@ -90,26 +93,21 @@ namespace S.Battle
             collision.collider.TryGetComponent<BattleEnemy>(out var actor);
             Vector3 dir = collision.relativeVelocity.normalized;
             if (Vector3.Dot(dir, contact.normal) > 0f) dir = -dir;
-            if (actor)
+            if (actor && ignored.Count < fired.Pierce)
             {
-                session.Contact(fired, actor, contact.point, contact.normal, dir, damage, false);
-                if (ignored.Count < fired.Pierce)
-                {
-                    ignored.Add(collision.collider);
-                    Physics.IgnoreCollision(shell, collision.collider, true);
-                    body.linearVelocity = dir * collision.relativeVelocity.magnitude;
-                    return;
-                }
+                session.Contact(fired, actor, contact.point, contact.normal, dir, fired.Damage);
+                fired.AfterPierce();
+                ignored.Add(collision.collider);
+                Physics.IgnoreCollision(shell, collision.collider, true);
+                body.linearVelocity = dir * collision.relativeVelocity.magnitude;
+                return;
             }
-            else session.Contact(fired, null, contact.point, contact.normal, dir, damage);
-
-            if (collision.collider != session.ground)
+            if (!actor && collision.collider != session.ground && contact.normal.y < .55f)
             {
                 reboundNormal = contact.normal;
                 Vector3 incoming = collision.relativeVelocity;
                 if (Vector3.Dot(incoming, reboundNormal) > 0f) incoming = -incoming;
-                bool soft = collision.collider.gameObject.layer == BattleSession.EnemyLayer;
-                float retention = soft ? round.softSpeedRetention : round.hardSpeedRetention;
+                float retention = round.hardSpeedRetention;
                 Vector3 surfaceVelocity = collision.rigidbody ? collision.rigidbody.GetPointVelocity(contact.point) : Vector3.zero;
                 body.linearVelocity = surfaceVelocity + Vector3.Reflect(incoming, reboundNormal) * retention;
                 compression = Mathf.Clamp01(Mathf.Abs(Vector3.Dot(incoming, reboundNormal)) / 15f);
@@ -117,22 +115,22 @@ namespace S.Battle
                 return;
             }
 
-            armed = false;
             Vector3 point = contact.point, normal = contact.normal;
             float probe = shell.radius + Mathf.Abs(contact.separation) + .1f;
-            if (session.ground.Raycast(new Ray(point + normal * probe, -normal), out var surface, probe * 2f))
+            if (!actor && session.ground.Raycast(new Ray(point + normal * probe, -normal), out var surface, probe * 2f))
             {
                 point = surface.point;
                 normal = surface.normal;
             }
-            session.GrenadeSplashes.Get().Play(session, round, point, normal, blastRadius);
+            Detonate(point, normal, dir);
+        }
 
-            using (var scope = PhysicsQueryService.OverlapSphere(point, blastRadius, 1 << BattleSession.EnemyLayer))
-            {
-                for (int i = 0; i < scope.Count; i++)
-                    if (scope.Buffer[i].TryGetComponent<BattleEnemy>(out var enemy))
-                        session.Contact(fired, enemy, enemy.Aim, normal, dir, damage, impactDirection: enemy.Aim - point);
-            }
+        void Detonate(Vector3 point, Vector3 normal, Vector3 dir)
+        {
+            armed = false;
+            session.Combat.LeaveTrail(fired, previous, point);
+            session.GrenadeSplashes.Get().Play(session, round, point, normal, blastRadius);
+            session.Combat.AreaImpact(fired, point, normal, dir, blastRadius, fired.Damage);
             session.Grenades.Release(this);
         }
 
@@ -154,11 +152,8 @@ namespace S.Battle
                 visual.transform.rotation = Quaternion.Slerp(body.rotation, Quaternion.FromToRotation(Vector3.forward, reboundNormal), reboundTime / .15f);
                 visual.transform.localScale = shell.radius * new Vector3(widen, widen, squash);
             }
-            if (armed && Time.time >= expiresAt)
-            {
-                armed = false;
-                session.Grenades.Release(this);
-            }
+            if (armed && session.Playing && Time.time >= expiresAt)
+                Detonate(body.position, Vector3.up, body.linearVelocity.normalized);
         }
     }
 }
