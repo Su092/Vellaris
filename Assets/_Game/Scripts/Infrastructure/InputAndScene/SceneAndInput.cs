@@ -4,7 +4,7 @@ using UnityEngine.SceneManagement;
 
 namespace S.Infrastructure.Flow
 {
-    public enum SceneId { StartMenu, StartRoom, ArenaMap01, WalkTest, PracticeRange }
+    public enum SceneId { StartMenu, StartRoom, ArenaMap01, WalkTest, PracticeRange, ToneTest }
 
     public static class SceneFlowService
     {
@@ -13,6 +13,7 @@ namespace S.Infrastructure.Flow
         public const string ArenaMap01Name = "Arena_Scene_Map01";
         public const string PracticeRangeName = "Arena_Scene_PracticeRange";
         public const string WalkTestName = "Arena_Scene_WalkTest";
+        public const string ToneTestName = "Arena_Scene_ToneTest";
 
         public static string NameOf(SceneId id) => id switch
         {
@@ -20,6 +21,7 @@ namespace S.Infrastructure.Flow
             SceneId.StartRoom => StartRoomName,
             SceneId.ArenaMap01 => ArenaMap01Name,
             SceneId.PracticeRange => PracticeRangeName,
+            SceneId.ToneTest => ToneTestName,
             SceneId.WalkTest => WalkTestName,
             _ => StartMenuName
         };

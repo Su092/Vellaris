@@ -1,0 +1,23 @@
+id	zh-CN	zh-TW	en
+part.removed	已移除	已移除	Removed
+part.fallback	强化武器表现。	強化武器表現。	Improves weapon performance.
+scope.copy	装配后 · 复制左侧紧邻核心或插件	裝配後 · 複製左側緊鄰核心或插件	Copies the part on the left
+scope.empty	左侧相邻槽为空	左側相鄰槽為空	Left slot empty
+scope.copySlot	复制左侧第 {0} 槽物品	複製左側第 {0} 槽物品	Copies slot {0} on the left
+scope.boost	装配后 · 强化左侧紧邻核心或插件	裝配後 · 強化左側緊鄰核心或插件	Boosts the part on the left
+scope.none	当前无生效目标	目前無生效目標	No active target
+scope.boostLeft	强化左侧相邻槽	強化左側相鄰槽	Boosts the slot on the left
+scope.adjacent	装配后 · 右侧紧邻核心	裝配後 · 右側緊鄰核心	Equip next to a core on the right
+scope.rightCore	影响右侧紧邻核心	影響右側緊鄰核心	Affects the core on the right
+scope.self	自身	自身	Self
+scope.rightOne	右侧最近一枚弹芯	右側最近一枚彈芯	Nearest core on the right
+scope.leftOne	左侧最近一个配件	左側最近一個配件	Nearest part on the left
+scope.rightTwo	右侧最近两枚弹芯	右側最近兩枚彈芯	Two cores to the right
+scope.both	左右各一枚弹芯	左右各一枚彈芯	One core on each side
+scope.weapon	整把武器	整把武器	Whole weapon
+scope.cores	全枪弹芯	全槍彈芯	All cores
+scope.equip	装配后 · {0}	裝配後 · {0}	Scope: {0}
+scope.all	作用于整把武器	作用於整把武器	Affects the whole weapon
+scope.itself	作用于自身	作用於自身	Affects itself
+scope.count	影响 {0} 枚弹芯	影響 {0} 枚彈芯	Cores affected: {0}
+weapon.stats	伤害 {0}\n射速 {1:0.#}\n配件槽 {2}\n弹药量 {3}	傷害 {0}\n射速 {1:0.#}\n配件槽 {2}\n彈藥量 {3}	Damage {0}\nFire rate {1:0.#}\nSlots {2}\nAmmo {3}

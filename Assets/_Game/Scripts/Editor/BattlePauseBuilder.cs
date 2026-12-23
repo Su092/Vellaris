@@ -118,6 +118,12 @@ public static class BattlePauseBuilder
     [MenuItem("Tools/UI/Build Battle Pause Prefab")]
     public static void Build()
     {
+        // The authored screen carries serialized links which the legacy generator cannot reconstruct.
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(Prefab))
+        {
+            AssetDatabase.OpenAsset(AssetDatabase.LoadAssetAtPath<GameObject>(Prefab));
+            return;
+        }
         var root=new GameObject("Battle_Prefab_Pause",typeof(RectTransform),typeof(BattlePauseView));
         try
         {

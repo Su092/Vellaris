@@ -10,9 +10,17 @@ namespace S.AppServices
     [Serializable]
     internal sealed class GameSave
     {
-        public int version;
+        public int version, adventures;
         public long order, utc;
         public string character, preparation, trial, trialId, result;
+        internal const string Victory = "victory", Defeat = "defeat";
+
+        internal void ResolveLegacyFields()
+        {
+            if (result == "胜利") result = Victory;
+            else if (result == "失败") result = Defeat;
+            Preset();
+        }
         public bool inBattle;
         public BattleSession.Snapshot battle;
 
@@ -39,7 +47,7 @@ namespace S.AppServices
 
     internal static class SaveSlots
     {
-        internal const int Count = 3;
+        internal const int Count = 6;
         const int Version = 1;
         static readonly GameSave[] slots = new GameSave[Count];
         static readonly bool[] occupied = new bool[Count];
@@ -82,7 +90,7 @@ namespace S.AppServices
                         data.utc > DateTime.MaxValue.Ticks || data.order <= 0 ||
                         (data.inBattle && (data.battle?.maps == null || data.battle.hp <= 0)))
                         throw new InvalidDataException("存档损坏或版本不兼容");
-                    data.Preset();
+                    data.ResolveLegacyFields();
                     slots[i] = data;
                     if (data.order > sequence) { sequence = data.order; Latest = i; }
                 }
@@ -97,10 +105,10 @@ namespace S.AppServices
             ReadMenu();
         }
 
-        internal static void Create(TrialLoadout trial)
+        internal static void Create(TrialLoadout trial, int index = -1)
         {
-            int index = Array.IndexOf(occupied, false);
-            if (index < 0 || active >= 0) throw new InvalidOperationException("没有空存档位");
+            if (index == -1) index = Array.IndexOf(occupied, false);
+            if ((uint)index >= Count || occupied[index] || active >= 0) throw new InvalidOperationException("没有空存档位");
             const string imported = "S.Saves.Imported";
             bool migrate = !Application.isBatchMode && !PlayerPrefs.HasKey(imported);
             var data = new GameSave

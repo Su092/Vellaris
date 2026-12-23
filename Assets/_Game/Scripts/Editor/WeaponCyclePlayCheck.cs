@@ -161,8 +161,6 @@ public static class WeaponCyclePlayCheck
     {
         var view = Object.FindObjectsByType<BattleItemChoiceView>(FindObjectsSortMode.None).Single(v => v.Showing);
         var cards = (BattleItemChoiceView.CardSlot[])typeof(BattleItemChoiceView).GetField("cards", Methods).GetValue(view);
-        var brief = view.transform.Find("BriefDescription").GetComponent<UnityEngine.UI.Button>();
-        var detail = view.transform.Find("DetailedDescription").GetComponent<UnityEngine.UI.Button>();
         var identity = game.Offers;
         int picks = game.ChestPicks;
         var weapon = chest && identity.Length < cards.Length ? cards[identity.Length] : null;
@@ -175,18 +173,18 @@ public static class WeaponCyclePlayCheck
                 var row = game.Catalog.GetPartText(identity[i]);
                 Check(BattleItemChoiceBuilder.ShowsIcon(cards[i].iconImage, identity[i]), "Reward icon " + identity[i]);
                 Check(cards[i].nameText.text == Parts.Name(identity[i]) &&
-                    cards[i].descText.text == row.HighlightedDescription(1, detailed), "Selection text " + identity[i]);
+                    cards[i].descText.text == row.HighlightedDescription(1, detailed).Replace("#943B59", "#FFF678"), "Selection text " + identity[i]);
             }
             Check(weapon == null || BattleItemChoiceBuilder.ShowsNoIcon(weapon.iconImage), "Weapon card inherited a part ID");
             Check(game.Offers == identity && picks == game.ChestPicks && gunText == weapon?.descText.text,
                 "Changing description must preserve offers, selections and weapon card");
         }
-        Check(brief.interactable && detail.interactable, "Missing description controls");
         Verify(chest);
-        brief.onClick.Invoke();
-        Verify(false);
-        detail.onClick.Invoke();
-        Verify(true);
+        view.ToggleDescription();
+        Verify(!chest);
+        view.ToggleDescription();
+        Verify(chest);
+        if (!chest) view.ToggleDescription();
         Debug.Log(chest ? "CHEST DESCRIPTIONS PASS" : "LEVEL DESCRIPTIONS PASS");
     }
 

@@ -73,8 +73,10 @@ public static class SaveSlotPlayCheck
     {
         yield return null;
         step = "create";
-        Check(!GameObject.Find("继续游戏").GetComponent<Button>().interactable, "empty continue");
+        Check(SaveSlots.Latest < 0 && !SaveSlots.Full, "new profile");
         Click("Start Game");
+        Check(Object.FindAnyObjectByType<SaveMenu>().slots.Length == SaveSlots.Count, "one card per save");
+        Click("读取存档 1");
         while (SceneLoadingView.IsLoading) yield return null;
         Check(SaveSlots.Latest == 0 && Object.FindAnyObjectByType<StartRoomPortal>(), "room");
         var setup = PreparationStore.Load();
@@ -102,7 +104,8 @@ public static class SaveSlotPlayCheck
         SceneFlowService.Load(SceneId.StartMenu);
         while (SceneLoadingView.IsLoading) yield return null;
         step = "resume boss";
-        Click("继续游戏");
+        Click("Start Game");
+        Click("读取存档 1");
         while (SceneLoadingView.IsLoading) yield return null;
         game = Object.FindAnyObjectByType<BattleSession>();
         Check(game && game.Playing && game.MapId == map && game.TotalElapsed >= time, "map/time");
@@ -118,7 +121,8 @@ public static class SaveSlotPlayCheck
         SceneFlowService.Load(SceneId.StartMenu);
         while (SceneLoadingView.IsLoading) yield return null;
         step = "resume reward";
-        Click("继续游戏");
+        Click("Start Game");
+        Click("读取存档 1");
         while (SceneLoadingView.IsLoading) yield return null;
         game = Object.FindAnyObjectByType<BattleSession>();
         Check(game.Screen == ScreenState.Upgrade && game.Offers.SequenceEqual(offers) &&
@@ -135,10 +139,11 @@ public static class SaveSlotPlayCheck
         step = "results";
         SceneFlowService.Load(SceneId.StartMenu);
         while (SceneLoadingView.IsLoading) yield return null;
-        Check(!SaveSlots.At(0).inBattle && SaveSlots.At(0).result == "失败", "stale combat");
-        for (int i = 1; i < 3; i++)
+        Check(!SaveSlots.At(0).inBattle && SaveSlots.At(0).result == GameSave.Defeat, "stale combat");
+        for (int i = 1; i < SaveSlots.Count; i++)
         {
             Click("Start Game");
+            Click($"读取存档 {i + 1}");
             while (SceneLoadingView.IsLoading) yield return null;
             Check(SaveSlots.Latest == i && PreparationStore.Load().PickupRadiusBonus == 0, "slot isolation");
             SceneFlowService.Load(SceneId.StartMenu);
@@ -146,7 +151,7 @@ public static class SaveSlotPlayCheck
         }
         step = "full";
         Click("Start Game");
-        Check(SaveSlots.Full && !SceneLoadingView.IsLoading, "fourth game");
+        Check(SaveSlots.Full && !SceneLoadingView.IsLoading, "no free slot");
         Click("读取存档 1");
         while (SceneLoadingView.IsLoading) yield return null;
         Check(PreparationStore.Load().Has(MagicItem.Bell) && PreparationStore.Load().PickupRadiusBonus == 1.75f,
@@ -154,13 +159,14 @@ public static class SaveSlotPlayCheck
         SceneFlowService.Load(SceneId.StartMenu);
         while (SceneLoadingView.IsLoading) yield return null;
         Check(SaveSlots.Latest == 0, "last played");
-        Click("选择存档");
+        Click("Start Game");
         Click("删除存档 1");
         Check(SaveSlots.Full, "deleted without confirmation");
         Click("删除存档 1");
-        Check(!SaveSlots.Full && SaveSlots.Latest == 2, "delete fallback");
+        Check(!SaveSlots.Full && SaveSlots.Latest == SaveSlots.Count - 1, "delete fallback");
         Click("返回");
         Click("Start Game");
+        Click("读取存档 1");
         while (SceneLoadingView.IsLoading) yield return null;
         Check(SaveSlots.Full && SaveSlots.Latest == 0 && !PreparationStore.Load().Has(MagicItem.Bell), "reuse");
         step = "victory";
@@ -174,12 +180,12 @@ public static class SaveSlotPlayCheck
         Check(game.Screen == ScreenState.Victory, "victory screen");
         SceneFlowService.Load(SceneId.StartMenu);
         while (SceneLoadingView.IsLoading) yield return null;
-        Check(!SaveSlots.At(0).inBattle && SaveSlots.At(0).result == "胜利", "stale victory");
+        Check(!SaveSlots.At(0).inBattle && SaveSlots.At(0).result == GameSave.Victory, "stale victory");
         step = "corrupt slot";
         string path = Path.Combine(SaveSlots.TestFolder, "slot-1.json");
         File.WriteAllText(path, "{");
         SaveSlots.ReadMenu();
-        Check(SaveSlots.Full && SaveSlots.At(0) == null && SaveSlots.Latest == 2, "corrupt slot protection");
+        Check(SaveSlots.Full && SaveSlots.At(0) == null && SaveSlots.Latest == SaveSlots.Count - 1, "corrupt slot protection");
         Click("Start Game");
         Check(File.ReadAllText(path) == "{" && !SceneLoadingView.IsLoading, "corrupt slot overwritten");
     }

@@ -37,7 +37,7 @@ namespace S.Battle.UI
         RectTransform rejectedIcon;
         Vector3 iconRestScale;
         float rejectedAt;
-        const string HoldHint = "停留 1.5 秒丢弃";
+        static string HoldHint => Loc.T("station.hold");
         readonly List<StationPartMotion> motions = new List<StationPartMotion>();
         internal bool Dragging => dragSource != null;
 
@@ -48,24 +48,42 @@ namespace S.Battle.UI
             library = icons;
             CancelDrag();
             available = Array.FindAll(weaponChoices, game.CanSelectWeapon);
-            previousWeapon.interactable = nextWeapon.interactable = available.Length > 1;
+            previousWeapon.gameObject.SetActive(available.Length > 1);
+            nextWeapon.gameObject.SetActive(available.Length > 1);
             weaponIndex = Array.FindIndex(available, choice => choice.Frame == weapon.Frame);
             gameObject.SetActive(true);
+            transform.SetAsLastSibling();
             InventorySlotGrid.FitBagSlots(ref bag, game.Run.Bag.Length, game.IsPractice);
             if (game.IsPractice && !tiers) BuildPracticeControls();
-            if (returnHint) returnHint.text = GameSettings.Caption(GameAction.Bag) + " / Esc 返回";
+            if (returnHint)
+            {
+                LanguageFonts.Apply(returnHint);
+                returnHint.text = Loc.Format("station.back", GameSettings.Caption(GameAction.Bag));
+                for (int i = 0; i < tierLabels.Length; i++)
+                {
+                    LanguageFonts.Apply(tierLabels[i]);
+                    tierLabels[i].text = Loc.Format("station.tier", i + 1);
+                }
+            }
+            LanguageFonts.Apply(discardLabel);
+            discardLabel.text = HoldHint;
             Fit();
             Refresh();
-            preview.Detail = detail;
-            preview.Show(weapon);
+            preview.gameObject.SetActive(available.Length > 1 || game.IsPractice);
+            if (preview.gameObject.activeSelf)
+            {
+                preview.Detail = detail;
+                preview.Show(weapon);
+            }
         }
 
         RectTransform tiers;
         Text returnHint;
+        readonly Text[] tierLabels = new Text[ItemFusion.MaxLevel];
 
         void BuildPracticeControls()
         {
-            tiers = S.UI.MenuSettingsPanel.Place(layout, "靶场装配", 0, 393, 1360, 82);
+            tiers = S.UI.MenuSettingsPanel.Place(layout, "靶场装配", 0, 426, 1360, 82);
             var background = tiers.gameObject.AddComponent<Image>();
             background.color = new Color32(65, 33, 54, 225);
             background.raycastTarget = false;
@@ -74,6 +92,9 @@ namespace S.Battle.UI
                 var label = S.UI.MenuSettingsPanel.Place(parent, "Label", x, 0, width, 64).gameObject.AddComponent<Text>();
                 label.font = session.Menus.LocalizedFont;
                 label.fontSize = 26;
+                label.resizeTextForBestFit = true;
+                label.resizeTextMinSize = 14;
+                label.resizeTextMaxSize = 26;
                 label.alignment = TextAnchor.MiddleCenter;
                 label.color = PartVisualLibrary.IvoryInk;
                 label.raycastTarget = false;
@@ -81,7 +102,7 @@ namespace S.Battle.UI
                 return label;
             }
 
-            Caption(tiers, "无限取用    点击装卸 · 拖动替换 · 至少保留一枚弹芯", -312, 720);
+            LocalizedText.Bind(Caption(tiers, "", -312, 720), "station.free");
             returnHint = Caption(tiers, "", 564, 220);
             var buttons = new Button[ItemFusion.MaxLevel];
             void Select(int tier)
@@ -106,7 +127,7 @@ namespace S.Battle.UI
                 var button = buttons[i] = rect.gameObject.AddComponent<Button>();
                 button.targetGraphic = image;
                 button.onClick.AddListener(() => Select(tier));
-                Caption(rect, tier + " 级", 0, (int)step);
+                tierLabels[i] = Caption(rect, "", 0, (int)step);
             }
             Select(session.Run.Bag[0].Level);
         }
@@ -119,6 +140,9 @@ namespace S.Battle.UI
             discardRect.anchoredPosition = new Vector2(-52f, 44f);
             discardRect.sizeDelta = new Vector2(268f, 80f);
             discardLabel = discard.GetComponentInChildren<Text>(true);
+            discardLabel.resizeTextForBestFit = true;
+            discardLabel.resizeTextMinSize = 15;
+            discardLabel.resizeTextMaxSize = discardLabel.fontSize;
             var caption = discardLabel.rectTransform;
             caption.anchorMin = Vector2.zero;
             caption.anchorMax = Vector2.one;
@@ -131,7 +155,8 @@ namespace S.Battle.UI
             discardBorder = StationProgressBorder.Create(dragIcon.rectTransform, "Discard hold progress");
             previousWeapon.onClick.AddListener(() => CycleWeapon(-1));
             nextWeapon.onClick.AddListener(() => CycleWeapon(1));
-            S.UI.ProgressionPanel.CloseButton(layout, () => session.Resume());
+            // The top-right button mirrors the HUD control above the modal blocker.
+            layout.Find("Resume").GetComponent<Button>().onClick.AddListener(() => session.Resume());
         }
 
         void CycleWeapon(int direction)
@@ -199,7 +224,7 @@ namespace S.Battle.UI
                 var slot = equipment[i];
                 slot.root.gameObject.SetActive(i < count);
                 if (i >= count) continue;
-                slot.root.anchoredPosition = new Vector2((i - (count - 1) * .5f) * Mathf.Min(114f, 1100f / (count - 1)), 0f);
+                slot.root.anchoredPosition = new Vector2((i - (count - 1) * .5f) * Mathf.Min(72f, 792f / Mathf.Max(1, count - 1)), 0f);
                 Bind(slot, run.At(i), i);
             }
             int bagBase = run.Equipment.Length;
@@ -336,7 +361,7 @@ namespace S.Battle.UI
                 if (discardEntered < 0) discardEntered = now;
                 float progress = Mathf.Clamp01((float)((now - discardEntered) / DiscardHoldSeconds));
                 discardBorder.Show(progress, progress >= 1f ? Color.white : new Color32(255, 163, 127, 255));
-                discardLabel.text = progress >= 1f ? "松手丢弃" : HoldHint;
+                discardLabel.text = progress >= 1f ? Loc.T("station.release") : HoldHint;
                 Vector2 iconCentre = new Vector2(discardRect.rect.xMin + 43f, discardRect.rect.center.y);
                 dragIcon.rectTransform.position = discardRect.TransformPoint(iconCentre);
             }

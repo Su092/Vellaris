@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using S.Battle.UI;
 using S.Core;
 using S.Core.Balance;
+using S.Core.Spawning;
 using S.Infrastructure.PhysicsQuery;
 using S.World;
 using UnityEngine;
@@ -43,16 +44,24 @@ namespace S.Battle
         bool nearExit;
         Vector3 entry;
 
+        (GameLanguage language, KeyCode key, Site site, int stage, bool retry) lastPrompt;
+        string prompt;
+
         internal string Prompt
         {
             get
             {
-                if (!(nearExit && game.CanExit) && !nearby) return null;
-                string key = GameSettings.Caption(GameAction.Interact) + "  ";
-                if (nearExit && game.CanExit)
-                    return key + (game.ExitError != null ? "重试传送  " + game.ExitError :
-                        game.Stage == 3 ? "前往最终关" : $"前往第 {game.Stage + 1} 关");
-                return key + (nearbyKind == Site.Chest ? "打开宝箱" : nearbyKind == Site.Shop ? "商店" : "装配配件");
+                bool portal = nearExit && game.CanExit;
+                if (!portal && !nearby) return null;
+                var key = GameSettings.Key(GameAction.Interact);
+                var state = (Loc.Current, key, nearbyKind, portal ? game.Stage : 0, game.ExitError != null);
+                if (state == lastPrompt && prompt != null) return prompt;
+                lastPrompt = state;
+                string action = portal
+                    ? game.ExitError != null ? Loc.T("battle.retry")
+                    : game.Stage + 1 == MapRoute.Length ? Loc.T("battle.goFinal") : Loc.Format("battle.goStage", game.Stage + 1)
+                    : Loc.T(nearbyKind == Site.Chest ? "battle.chest" : nearbyKind == Site.Shop ? "battle.shop" : "battle.station");
+                return prompt = GameSettings.Caption(key) + "  " + action;
             }
         }
 

@@ -157,7 +157,7 @@ namespace S.AppServices.SpecialAmmoServices
             if (Finished || !a.Alive || !b.Alive) yield break;
 
             MagneticImpact(a.enemy, crown, Vector3.up, 1.9f);
-            game.Combat.Secondary(a.shot, a.enemy, a.shot.FromBase(sp.PrimaryRatio));
+            game.Combat.Secondary(a.shot, a.enemy, a.shot.FromBase(sp.PrimaryRatio), DamageKind.Magnet);
         }
 
         static void DrawMerge(Pole pole, Vector3 startOffset, Quaternion startRotation, Vector3 head, Quaternion facing, float t)
@@ -241,7 +241,7 @@ namespace S.AppServices.SpecialAmmoServices
                             Vector3 view = (game.eyes.transform.position - hit).normalized;
                             var surface = contacts.Sample(e, view, hit);
                             MagneticImpact(e, surface, view, 1.35f);
-                            game.Combat.Secondary(a.shot, e, damage);
+                            game.Combat.Secondary(a.shot, e, damage, DamageKind.Magnet);
                         }
                     }
                     yield return null;

@@ -26,18 +26,20 @@ namespace S.Core.Progression
             Water = water;
         }
 
+        internal static List<ExchangeContract> CreatePool() => new List<ExchangeContract>
+        {
+            new ExchangeContract(ContractKind.Fragile, "薄冰", "受到伤害增加 50%", "击败敌人", 35, 120),
+            new ExchangeContract(ContractKind.Fasting, "枯泉", "无法恢复生命", "存活秒数", 75, 100),
+            new ExchangeContract(ContractKind.Tithe, "献纳", "击败敌人不获得水源", "击败敌人", 25, 110),
+            new ExchangeContract(ContractKind.Pursuit, "追猎", "受伤保护时间减半", "击败精英或首领", 1, 150)
+        };
+
         public static ExchangeContract[] Roll(int seed, int stage)
         {
             if (stage <= 1) return null;
             var random = new Random(unchecked(seed ^ (stage * 16777619)));
             if (random.Next(100) >= ChancePercent) return null;
-            var pool = new List<ExchangeContract>
-            {
-                new ExchangeContract(ContractKind.Fragile, "薄冰", "受到伤害增加 50%", "击败敌人", 35, 120),
-                new ExchangeContract(ContractKind.Fasting, "枯泉", "无法恢复生命", "存活秒数", 75, 100),
-                new ExchangeContract(ContractKind.Tithe, "献纳", "击败敌人不获得水源", "击败敌人", 25, 110),
-                new ExchangeContract(ContractKind.Pursuit, "追猎", "受伤保护时间减半", "击败精英或首领", 1, 150)
-            };
+            var pool = CreatePool();
             var choices = new ExchangeContract[3];
             for (int i = 0; i < choices.Length; i++)
             {

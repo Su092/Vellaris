@@ -1,0 +1,61 @@
+id	zh-TW	en
+weapon.DewCore	青鰭哨	Bluefin Whistle
+weapon.FocusCore	喀噠鱷	Snapjaw
+weapon.SeedCore	桃苞鈴	Peach Bell
+weapon.HornCore	叭叭花	Trumpet Bloom
+weapon.GrenadeCore	呼呼果	Puff Fruit
+weapon.JellyfishFrame	飄飄水母	Drift Jelly
+weapon.CrescentStaffFrame	新月枝	Crescent Bough
+weapon.LilyBellStaffFrame	鈴蘭枝	Lilybell
+weapon.LeafFluteFrame	葉耳笛	Leaf Flute
+weapon.VineHornFrame	藤花號	Vine Horn
+weapon.TwinStarLeafFrame	雙星葉	Twinleaf
+weapon.ButterflyConchFrame	飛花螺	Bloom Conch
+trial.Trial_MagnetFan.name	扇面磁網	Magnetic Fan
+trial.Trial_MagnetFan.detail	以扇形射出交替的正負磁標，和水滴彈同時發射。	Fire a fan of alternating magnetic poles alongside Dew Shots.
+trial.Trial_FireGrenade.name	燃燼花火	Ember Burst
+trial.Trial_FireGrenade.detail	拋出點燃敵人的水花彈，在落點接射水滴彈。	Lob a fiery Splash Bomb that releases Dew Shots on impact.
+trial.Trial_SporeEcho.name	孢潮回聲	Spore Echo
+trial.Trial_SporeEcho.detail	連發的碎瓷片與音浪同時命中，擴散疫毒。	Spread blight with a barrage of porcelain shards and sound waves.
+trial.Trial_FrostDuet.name	冰稜合奏	Frost Duet
+trial.Trial_FrostDuet.detail	連發水滴和聚焦光束同時疊霜，五層凍結，解凍時射出冰錐。	Drops and beams freeze at five Frost stacks. Thawing fires icicles.
+trial.Trial_Starfall.name	引力星落	Starfall
+trial.Trial_Starfall.detail	黑洞擊敗敵人或命中首領五次後追加隕星。	Black holes summon a meteor on a kill or after five boss hits.
+trial.Trial_FireSentry.name	飛蝶花火	Firewings
+trial.Trial_FireSentry.detail	蝶舞曲分裂出追蹤蝶翼彈，命中後點燃並引發閃電。	Homing butterflies ignite enemies and trigger lightning on hit.
+trial.Trial_ThunderLoom.name	雷光織梭	Thunder Loom
+trial.Trial_ThunderLoom.detail	光束貫穿敵人，彈射閃電，命中點接射正負交替的磁標。	Piercing beams chain lightning and fire magnetic poles on impact.
+character.Qingci.name	青瓷	Qingci
+character.Qingci.greeting	休息夠啦！這次換我帶路，好嗎？	All rested up! Can I lead the way this time?
+character.DouKui.name	兜盔	Helm
+character.DouKui.greeting	頭盔戴穩了！這次讓我打頭陣吧？	Helmet strapped on tight! Let me go first this time.
+character.LiMao.name	禮帽	Topper
+character.LiMao.greeting	帽子扶正，準備登場。輪到我了嗎？	Hat straight, ready for my entrance. Is it my turn?
+character.SanYe.name	三葉	Clover
+character.SanYe.greeting	葉子在晃呢，風正好！讓我出發吧？	The leaves are dancing. Perfect breeze! Shall I head out?
+character.ShuangJiao.name	雙角	Twinhorn
+character.ShuangJiao.greeting	我都熱完身啦！這次換我上場吧？	I'm all warmed up! Can I take this one?
+contract.Fragile.name	薄冰	Thin Ice
+contract.Fragile.penalty	受到傷害增加 50%	Take 50% more damage
+contract.Fragile.goal	擊敗敵人	Enemies defeated
+contract.Fasting.name	枯泉	Dry Spring
+contract.Fasting.penalty	無法恢復生命	Healing disabled
+contract.Fasting.goal	存活秒數	Seconds survived
+contract.Tithe.name	獻納	Tithe
+contract.Tithe.penalty	擊敗敵人不獲得水源	Kills grant no Water
+contract.Tithe.goal	擊敗敵人	Enemies defeated
+contract.Pursuit.name	追獵	Pursuit
+contract.Pursuit.penalty	受傷保護時間減半	Half invulnerability time after damage
+contract.Pursuit.goal	擊敗菁英或首領	Elite or boss kills
+magic.Purse.name	潮汐錢袋	Tide Purse
+magic.Purse.effect	每開啟一個菁英寶箱，額外獲得 20 水源	Earn 20 extra Water from each elite chest.
+magic.Purse.condition	初始解鎖	Available at start
+magic.Sprout.name	常青芽	Evergreen Sprout
+magic.Sprout.effect	每擊敗 20 個敵人，恢復 8% 生命上限	Recover 8% of max HP every 20 kills.
+magic.Sprout.condition	單局擊敗 60 個敵人	60 kills in a run
+magic.Prism.name	星露稜鏡	Stardew Prism
+magic.Prism.effect	拾取經驗時，經驗值增加 25%	Gain 25% more XP from pickups.
+magic.Prism.condition	擊敗菁英	Defeat an elite
+magic.Bell.name	守夜鈴	Night Bell
+magic.Bell.effect	每張地圖抵擋第一次傷害	Block the first hit on each map.
+magic.Bell.condition	擊敗地圖首領	Defeat a map boss

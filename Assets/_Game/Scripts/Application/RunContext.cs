@@ -113,6 +113,8 @@ namespace S.AppServices
                 Debug.Log($"本局地图种子 {opening.Seed}  {opening[0]} → {opening[1]} → {opening[2]} → {opening[3]}");
             }
             new RunContext(opening, BattleSession.StartingLoadout).Load();
+            // A resume or map transfer does not start another adventure.
+            if (SaveSlots.Current != null) SaveSlots.Current.adventures++;
         }
 
         internal void Load()

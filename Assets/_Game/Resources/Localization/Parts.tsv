@@ -1,0 +1,237 @@
+id	zh-TW	en
+part.DewCore.name	水滴彈	Dew Shot
+part.DewCore.tag	核心 · 水滴	Core · Dew
+part.DewCore.simple	普通的露珠。	An ordinary dewdrop.
+part.DewCore.detail	普通的露珠，命中敵人後造成 {0}% 傷害。	A dewdrop that deals {0}% damage on hit.
+part.FocusCore.name	聚焦核心	Focus Beam
+part.FocusCore.tag	核心 · 聚焦	Core · Focus
+part.FocusCore.simple	自動鎖定敵人的光束，命中敵人後造成傷害並附加 {0} 層[聚焦]，疊加至 {1} 層清空[聚焦]造成額外傷害。	Locks on and adds {0} Focus per hit. At {1} stacks, Focus bursts for extra damage.
+part.FocusCore.detail	自動鎖定敵人的光束，命中敵人後造成 {0}% 傷害並附加 {1} 層[聚焦]，疊加至 {2} 層清空[聚焦]造成 {3}% 傷害。（聚焦持續 {4} 秒）	Locks on for {0}% damage and {1} Focus per hit. At {2} stacks, consume them to deal {3}% more damage. Focus lasts {4}s.
+part.SeedCore.name	梨花雨	Pear Blossom
+part.SeedCore.tag	核心 · 霰射	Core · Spread
+part.SeedCore.simple	向前方發射大量瓷片，對命中的敵人造成傷害。	Sprays porcelain shards. Each shard hits separately.
+part.SeedCore.detail	向前方發射 {0} 枚瓷片，對命中的敵人造成 {1}% 傷害，每枚瓷片獨立判定。	Fires {0} porcelain shards for {1}% damage each. Each hits separately.
+part.HornCore.name	漣音	Ripple
+part.HornCore.tag	核心 · 聲波	Core · Sound
+part.HornCore.simple	會隨飛行距離變大的聲波，可穿透命中的敵人並造成傷害。	A sound wave that grows as it travels and pierces all enemies.
+part.HornCore.detail	會隨飛行距離變大的聲波，可穿透命中的敵人並造成 {0}% 傷害。[無限穿透]	A widening sound wave deals {0}% damage and pierces all enemies.
+part.ChargeLaser.name	蓄光炮	Sunbeam
+part.ChargeLaser.tag	核心 · 蓄力	Core · Charge
+part.ChargeLaser.simple	可通過蓄力提升持續時間和傷害的激光，可穿透命中的敵人造成傷害。	Charge to increase beam damage and duration. Pierces enemies.
+part.ChargeLaser.detail	可通過蓄力提升持續時間和傷害的激光，可穿透命中的敵人造成 {0}% 傷害，至多可提高 {1}% 傷害和 {2}% 持續時間。	Piercing beam deals {0}% damage. Charge for up to +{1}% damage and +{2}% duration.
+part.Bubble.name	浮泡	Bubble
+part.Bubble.tag	核心 · 水泡	Core · Bubble
+part.Bubble.simple	會持續飛行的水泡，對接觸的敵人造成傷害並擊退，持續時間結束後造成一次範圍傷害。	A drifting bubble damages and pushes enemies on contact, then bursts in an area.
+part.Bubble.detail	會持續飛行的水泡，對接觸的敵人造成傷害並擊退，持續時間結束後造成一次範圍傷害。	A drifting bubble deals damage and pushes enemies on contact. It bursts for area damage when it expires.
+part.MoonSlash.name	月斬	Moon Slash
+part.MoonSlash.tag	核心 · 橫掃	Core · Sweep
+part.MoonSlash.simple	對身前大範圍造成傷害的魔法，可消弭敵方的彈體。	Sweeps a wide arc ahead, clearing enemy projectiles.
+part.MoonSlash.detail	對身前大範圍造成 {0}% 傷害的魔法，可消弭敵方的彈體。	Sweeps a wide arc ahead for {0}% damage and clears enemy projectiles.
+part.Meteor.name	隕星	Meteor
+part.Meteor.tag	核心 · 落星	Core · Impact
+part.Meteor.simple	標記目標後召喚隕星墜落，以目標為中心造成範圍傷害。	Marks a target and calls down a meteor that hits nearby enemies.
+part.Meteor.detail	標記目標後召喚隕星墜落，以目標為中心造成 {0}% 範圍傷害。	A meteor strikes a marked target for {0}% area damage.
+part.GrenadeCore.name	水花彈	Splash Bomb
+part.GrenadeCore.tag	核心 · 水爆	Core · Splash
+part.GrenadeCore.simple	落地後可造成範圍傷害的水球。	Lob a water bomb that bursts on landing.
+part.GrenadeCore.detail	落地後可造成 {0}% 範圍傷害的水球。	Lob a water bomb that bursts on landing for {0}% area damage.
+part.Lance.name	穿鋒	Lance
+part.Lance.tag	核心 · 貫穿	Core · Pierce
+part.Lance.simple	可造成高額傷害的瓷釘，擊敗敵人後可繼續飛行並造成更高傷害。	A porcelain spike flies on after a kill and gains damage.
+part.Lance.detail	可造成 {0}% 傷害的瓷釘，擊敗敵人後可繼續飛行並造成更高傷害，每次擊敗提高 {1}% 傷害。	A porcelain spike deals {0}% damage. Each kill lets it fly on and adds {1}% damage.
+part.TwinLeaf.name	雙旋葉	Leaf Duo
+part.TwinLeaf.tag	核心 · 雙葉	Core · Pair
+part.TwinLeaf.simple	兩枚螺旋飛行的葉片，命中敵人造成傷害，兩枚葉片命中同一敵人時造成額外傷害。	Two spiraling leaves deal bonus damage if both hit the same enemy.
+part.TwinLeaf.detail	兩枚螺旋飛行的葉片，命中敵人造成 {0}% 傷害，兩枚葉片命中同一敵人時造成額外 {1}% 傷害。	Two spiraling leaves deal {0}% damage each. Both hitting one enemy adds {1}% damage.
+part.Butterfly.name	蝶舞曲	Flutter
+part.Butterfly.tag	核心 · 追蹤	Core · Homing
+part.Butterfly.simple	命中後可分裂為多枚具有追蹤的蝶翼彈。	Splits into multiple homing butterflies on hit.
+part.Butterfly.detail	命中後造成 {0}% 傷害，並分裂為 {1} 枚具有追蹤的蝶翼彈造成 {2}% 傷害。	Deals {0}% damage, then splits into {1} homing butterflies for {2}% damage each.
+part.Gravity.name	引力黑洞	Black Hole
+part.Gravity.tag	核心 · 引力	Core · Gravity
+part.Gravity.simple	可持續吸引敵人並對其中敵人造成傷害的黑洞。	Pulls in nearby enemies and damages those inside.
+part.Gravity.detail	可持續吸引敵人並對其中敵人造成 {0}% 傷害的黑洞，持續 {1}s。	Pulls enemies in for {1}s and deals {0}% damage to those inside.
+part.Magnet.name	雙生星	Twin Stars
+part.Magnet.tag	核心 · 磁標	Core · Magnet
+part.Magnet.simple	交替發射正負磁標造成傷害，命中地面可附著在地面，不同的磁標附著同一敵人可共鳴造成額外傷害，相近的磁標可連線並對接觸的敵人造成傷害。	Alternating poles stick to the ground or enemies. Opposites on one target resonate. Links hurt enemies on contact.
+part.Magnet.detail	交替發射不同的磁標造成 {0}% 傷害，命中地面可附著在地面，不同的磁標附著同一敵人可共鳴造成額外 {1}% 傷害，相近的磁標可連線並對接觸的敵人造成 {2}% 傷害。	Alternate poles for {0}% damage. They stick to the ground. Opposites on one enemy add {1}% damage. Links deal {2}% on contact.
+part.Scatter.name	散射	Scatter
+part.Scatter.tag	右側 · 散射	Right · Spread
+part.Scatter.simple	右側一枚核心，每次攻擊以一定角度額外發射兩枚子彈，子彈造成傷害降低。	The core to the right fires two extra shots at an angle with reduced damage.
+part.Scatter.detail	右側一枚核心，每次攻擊以一定角度額外發射兩枚子彈，子彈造成傷害降低 {0}%。	The core to the right fires two extra shots at an angle. Shot damage falls by {0}%.
+part.Burst.name	再來一發	One More
+part.Burst.tag	右側 · 連發	Right · Burst
+part.Burst.simple	右側相鄰的核心，每次攻擊額外發射 {0} 次子彈，子彈造成傷害降低同時消耗提高 {1}。	Right core: shots per attack +{0}, reduced damage, ammo cost +{1}.
+part.Burst.detail	右側一枚核心，每次攻擊額外發射 {0} 次子彈，子彈造成傷害降低 {1}% 同時消耗提高 {2}。	Right core: shots per attack +{0}, damage -{1}%, ammo cost +{2}.
+part.Pierce.name	破竹	Breakthrough
+part.Pierce.tag	右側 · 穿透	Right · Pierce
+part.Pierce.simple	右側一枚核心，子彈可以穿透 {0} 名敵人，穿透後造成傷害提高。	Core on the right: +{0} pierce. Damage rises after piercing.
+part.Pierce.detail	右側一枚核心，子彈可以穿透 {0} 名敵人，穿透後造成傷害提高 {1}%。	Core on the right: +{0} pierce. Damage rises by {1}% after piercing.
+part.Homing.name	尋跡	Seeker
+part.Homing.tag	右側 · 追蹤	Right · Homing
+part.Homing.simple	右側一枚核心，子彈獲得跟蹤效果且子彈飛行速度提高，可在一定範圍內自動索敵。	The core to the right fires faster projectiles that seek nearby enemies.
+part.Homing.detail	右側一枚核心，子彈獲得跟蹤效果且子彈飛行速度提高 {0}%，可在一定範圍內自動索敵。	The core to the right gains homing within range and +{0}% shot speed.
+part.Orbit.name	迴環	Orbit
+part.Orbit.tag	右二 · 環繞	Right 2 · Orbit
+part.Orbit.simple	右側兩枚核心，子彈發射後會以一定速度繞角色旋轉。	Shots from the two cores to the right circle around you.
+part.Orbit.detail	右側兩枚核心，子彈發射後會以 {0}m/s 的速度繞角色旋轉。	Shots from the two cores to the right orbit you at {0} m/s.
+part.Encore.name	安可曲	Encore
+part.Encore.tag	右側 · 重播	Right · Repeat
+part.Encore.simple	右側一枚核心，攻擊時有機率不消耗彈藥，且額外攻擊一次。	The core to the right may fire twice without using ammo.
+part.Encore.detail	右側一枚核心，攻擊時有 {0}% 機率不消耗彈藥，且額外攻擊一次。	The core to the right has a {0}% chance to fire twice without using ammo.
+part.Trail.name	曳光	Afterglow
+part.Trail.tag	右側 · 尾跡	Right · Trail
+part.Trail.simple	右側一枚核心，子彈會留下尾跡，敵人接觸到尾跡會受到傷害。	The core to the right leaves trails that damage enemies on contact.
+part.Trail.detail	右側一枚核心，子彈會留下尾跡 {0}s，敵人接觸到尾跡會受到 {1}% 傷害。	The core to the right leaves trails for {0}s that deal {1}% damage on contact.
+part.ReturnShot.name	回聲	Echo
+part.ReturnShot.tag	右側 · 返射	Right · Return
+part.ReturnShot.simple	右側一枚核心，命中目標或消失後，朝玩家發射一枚額外的子彈，造成傷害降低。	When shots from the core to the right hit or expire, a weaker shot flies back to you.
+part.ReturnShot.detail	右側一枚核心，命中目標或消失後，朝玩家發射一枚額外的子彈，造成傷害降低 {0}%。	When shots from the core to the right hit or expire, a shot flies back to you for {0}% less damage.
+part.Blast.name	火絨花	Firebloom
+part.Blast.tag	右側 · 爆炸	Right · Blast
+part.Blast.simple	右側一枚核心，子彈命中後產生一次爆炸對範圍內敵人造成傷害。	The core to the right explodes on hit, damaging nearby enemies.
+part.Blast.detail	右側一枚核心，子彈命中後產生一次爆炸對範圍內敵人造成 {0}% 傷害。	The core to the right explodes on hit for {0}% area damage.
+part.Overload.name	強攻	Overdrive
+part.Overload.tag	右側 · 增傷	Right · Power
+part.Overload.simple	右側相鄰的核心，彈藥消耗提高，但子彈造成的最終傷害提高。	The core to the right spends more ammo for higher final damage.
+part.Overload.detail	右側一枚核心，彈藥消耗提高 {0}%，但子彈造成的最終傷害提高。	The core to the right spends {0}% more ammo for higher final damage.
+part.Throttle.name	精打細算	Thrift
+part.Throttle.tag	右側 · 節彈	Right · Saver
+part.Throttle.simple	右側一枚核心，彈藥消耗降低 {0}，擊敗敵人時有機率恢復一定比例彈藥。	The core to the right costs {0} less ammo. Kills may restore ammo.
+part.Throttle.detail	右側一枚核心，彈藥消耗降低 {0}，擊敗敵人時有 {1}% 機率恢復 {2}% 彈藥。	The core to the right costs {0} less ammo. Kills have a {1}% chance to restore {2}% ammo.
+part.Knockback.name	保齡球	Bowling
+part.Knockback.tag	右側 · 擊退	Right · Push
+part.Knockback.simple	右側一枚核心，子彈的擊退效果增強，被擊退的敵人撞擊其他敵人後造成傷害。	The core to the right knocks enemies farther and causes collision damage.
+part.Knockback.detail	右側一枚核心，子彈的擊退效果增強 {0}%，被擊退的敵人撞擊其他敵人後造成 {1}% 傷害。	The core to the right gains {0}% knockback. Enemies knocked into others deal {1}% damage.
+part.Pull.name	回流渦	Whirlpool
+part.Pull.tag	右側 · 牽引	Right · Pull
+part.Pull.simple	右側相鄰的核心，子彈命中後產生一次範圍牽引，聚集小範圍敵人。	The adjacent core on the right pulls enemies together on hit.
+part.Pull.detail	右側相鄰的核心，子彈命中後產生一次 {0}m 範圍牽引，聚集小範圍敵人。	On hit, the adjacent core on the right pulls in enemies within {0} m.
+part.TwinCast.name	二重奏	Duet
+part.TwinCast.tag	右二 · 齊射	Right 2 · Sync
+part.TwinCast.simple	右側兩枚核心，同時發射兩枚影響的核心。	The two cores to the right fire together.
+part.TwinCast.detail	右側兩枚核心，同時發射兩枚影響的核心，彈藥消耗為二者總和的 {0}%。	The two cores to the right fire together for {0}% of their combined ammo cost.
+part.ImpactRelay.name	謝幕	Curtain Call
+part.ImpactRelay.tag	兩側 · 命中接力	Both · Hit
+part.ImpactRelay.simple	兩側兩枚核心，右側核心不再參與發射，左側子彈命中後發射右側核心，左側核心彈藥消耗提高。	The right core fires only when the left core hits. The left core costs more ammo.
+part.ImpactRelay.detail	兩側兩枚核心，右側核心不再參與發射，左側子彈命中後發射右側核心，左側核心彈藥消耗提高。	The right core fires only when the left core hits. The left core costs more ammo.
+part.KillRelay.name	獵隼	Falcon
+part.KillRelay.tag	兩側 · 擊敗接力	Both · Kill
+part.KillRelay.simple	兩側兩枚核心，右側核心不再參與發射，左側核心擊敗敵人或命中首領指定次數後發射右側核心。	The right core fires only when the left core kills an enemy or repeatedly hits a boss.
+part.KillRelay.detail	兩側兩枚核心，右側核心不再參與發射，左側核心擊敗敵人或命中首領 {0} 次後發射右側核心，右側核心傷害提高{1}%。	The right core fires for +{1}% damage only when the left core kills an enemy or hits a boss {0} times.
+part.Echo.name	鏡像	Mirror
+part.Echo.tag	左鄰 · 複製	Left · Copy
+part.Echo.simple	左側相鄰的插件，此插件變為該插件的複製，等級取決於自身等級。	Copies the adjacent part on the left at Mirror's own level.
+part.Echo.detail	左側相鄰的插件，此插件變為該插件的複製，等級取決於自身等級。	Copies the adjacent part on the left at Mirror's own level.
+part.Rest.name	休止符	Rest
+part.Rest.tag	右側 · 空槽	Right · Slots
+part.Rest.simple	右側相鄰的核心，武器中每有一個空插件槽位，該核心造成傷害提高，至多計算{0}個。	Empty slots boost damage for the adjacent core on the right. Counts up to {0} slots.
+part.Rest.detail	右側相鄰的核心，武器中每有一個空插件槽位，該核心造成傷害提高 {0}%，至多計算{1}個。	The adjacent core on the right gains {0}% damage per empty slot, up to {1} slots.
+part.Promote.name	更上一層	Step Up
+part.Promote.tag	左鄰 · 升階	Left · Upgrade
+part.Promote.simple	左側相鄰的插件，使該插件的等級額外提高 {0} 級，若該插件為 {1} 級則使其傷害或效果進行強化。	Adds {0} level to the part on the left. At Lv. {1}, boosts damage or effect instead.
+part.Promote.detail	左側相鄰的插件，使該插件的等級額外提高 {0} 級，若該插件為 {1} 級則使其最終傷害提高 {2}% 或效果強化 {3}%。	Adds {0} level to the part on the left. At Lv. {1}, grants +{2}% final damage or +{3}% effect.
+part.Volley.name	萬箭歸宗	Volley
+part.Volley.tag	全槍 · 蓄陣	Weapon · Volley
+part.Volley.simple	長按可將子彈懸浮於自身周圍，鬆手後全部向準心發射。	Hold to gather shots around you. Release to fire them all at the crosshair.
+part.Volley.detail	長按可將至多 {0} 枚子彈懸浮於自身周圍，鬆手後全部向準心發射，這些子彈造成的傷害提高 {1}%。	Hold to gather up to {0} shots. Release to fire them at the crosshair for +{1}% damage.
+part.Burn.name	餘燼	Ember
+part.Burn.tag	右側 · 灼燒	Right · Burn
+part.Burn.simple	右側一枚核心，命中後點燃敵人 {0}s，期間造成灼燒傷害。	The core to the right sets enemies on fire for {0}s.
+part.Burn.detail	右側一枚核心，命中後點燃敵人 {0}s，期間每 {1}s 造成 {2}% 灼燒傷害。	The core to the right burns enemies for {0}s, dealing {2}% damage every {1}s.
+part.Freeze.name	凝霜	Frost
+part.Freeze.tag	右側 · 冰凍	Right · Freeze
+part.Freeze.simple	右側一枚核心，命中後附加 {0} 層霜凍，期間移速降低，到達 {1} 層後造成一次額外傷害和冰凍。	The core to the right adds {0} Frost per hit, slowing enemies. At {1} stacks, freeze and deal bonus damage.
+part.Freeze.detail	右側一枚核心，命中後附加 {0} 層霜凍，期間移速降低，到達 {1} 層後造成一次 {2}% 傷害和 {3}s 冰凍。	The core to the right adds {0} Frost per hit to slow enemies. At {1} stacks, deal {2}% damage and freeze for {3}s.
+part.Lightning.name	驚雷	Thunder
+part.Lightning.tag	右側 · 閃電	Right · Bolt
+part.Lightning.simple	右側一枚核心，命中後向周圍敵人發射可彈射 {0} 次的閃電造成傷害。	The core to the right triggers chain lightning on hit. Bounces: {0}.
+part.Lightning.detail	右側一枚核心，命中後向周圍敵人發射可彈射 {0} 次的閃電造成傷害 {1}%。	The core to the right triggers chain lightning on hit for {1}% damage. Bounces: {0}.
+part.Plague.name	蔓延孢子	Spore
+part.Plague.tag	右側 · 疫毒	Right · Blight
+part.Plague.simple	右側一枚核心，命中後疊加 {0} 層疫毒，每秒造成傷害，敵人死亡時將一半的疫毒層數傳播給附近敵人。	The core to the right adds {0} Blight per hit. It hurts each second. Half the stacks spread on death.
+part.Plague.detail	右側一枚核心，命中後疊加 {0} 層疫毒，每秒造成{1}%×層數傷害，敵人死亡時將一半的疫毒層數傳播給附近敵人。	The core to the right adds {0} Blight per hit for {1}% damage per stack each second. Half the stacks spread on death.
+part.Wildfire.name	餘燼爆	Wildfire
+part.Wildfire.tag	全槍 · 灼爆	Weapon · Burn
+part.Wildfire.simple	灼燒最終傷害提高，燃燒中的敵人死亡時爆炸造成範圍傷害。	Burns deal more damage. Burning enemies explode on death.
+part.Wildfire.detail	灼燒最終傷害提高 {0}%，燃燒中的敵人死亡時爆炸造成 {1}% 範圍傷害。	Burns deal {0}% more final damage. Burning enemies explode on death for {1}% area damage.
+part.Icicle.name	冰稜花	Ice Bloom
+part.Icicle.tag	全槍 · 冰錐	Weapon · Ice
+part.Icicle.simple	敵人冰凍效果結束時，向四周發射具有穿透效果的冰錐。	Enemies fire piercing icicles in all directions when they thaw.
+part.Icicle.detail	敵人冰凍效果結束時，向四周發射 {0} 枚具有穿透效果的冰錐。	Enemies fire {0} piercing icicles in all directions when they thaw.
+part.Conductor.name	引雷針	Conductor
+part.Conductor.tag	全槍 · 光電	Weapon · Chain
+part.Conductor.simple	光束和閃電造成傷害提高，且在命中敵人後額外彈射 {0} 次。	Beams and lightning deal more damage and bounce {0} extra time.
+part.Conductor.detail	光束和閃電造成傷害提高 {0}%，且在命中敵人後額外彈射 {1} 次。	Beams and lightning deal {0}% more damage and bounce {1} extra time.
+part.Bounce.name	彈射	Ricochet
+part.Bounce.tag	右側 · 彈射	Right · Bounce
+part.Bounce.simple	右側一枚核心，命中後造成 {0} 次彈射。	Core on the right gains ricochet. Bounces: {0}.
+part.Bounce.detail	右側一枚核心，命中後造成 {0} 次彈射。	Core on the right gains ricochet. Bounces: {0}.
+part.Amplifier.name	增幅	Amplify
+part.Amplifier.tag	全槍 · 增傷	Weapon · Power
+part.Amplifier.simple	造成的最終傷害提高。	Increases final damage.
+part.Amplifier.detail	造成的最終傷害提高 {0}%。	Increases final damage by {0}%.
+part.FireRate.name	快板	Allegro
+part.FireRate.tag	全槍 · 射速	Weapon · Rate
+part.FireRate.simple	射速提高。	Increases fire rate.
+part.FireRate.detail	射速提高 {0}%。	Increases fire rate by {0}%.
+part.Magazine.name	擴容	Capacity
+part.Magazine.tag	全槍 · 彈容	Weapon · Ammo
+part.Magazine.simple	彈藥容量提高。	Increases ammo capacity.
+part.Magazine.detail	彈藥容量提高 {0}%。	Increases ammo capacity by {0}%.
+part.Caliber.name	放大鏡	Lens
+part.Caliber.tag	全槍 · 體積	Weapon · Size
+part.Caliber.simple	子彈體積和作用範圍提高。	Increases projectile size and area of effect.
+part.Caliber.detail	子彈體積和作用範圍提高 {0}%。	Increases projectile size and area of effect by {0}%.
+part.Duration.name	長音	Sustain
+part.Duration.tag	全槍 · 持續	Weapon · Time
+part.Duration.simple	子彈持續時間和效果持續時間提高。	Projectiles and effects last longer.
+part.Duration.detail	子彈持續時間和效果持續時間提高 {0}%。	Projectiles and effects last {0}% longer.
+part.QuickReload.name	換拍	Upbeat
+part.QuickReload.tag	全槍 · 換彈	Weapon · Reload
+part.QuickReload.simple	換彈速度提高。	Increases reload speed.
+part.QuickReload.detail	換彈速度提高 {0}%。	Increases reload speed by {0}%.
+part.Lucky.name	幸運星	Lucky Star
+part.Lucky.tag	全槍 · 幸運	Weapon · Luck
+part.Lucky.simple	提高幸運一擊率，冰封狀態額外提高。	Boosts lucky hit chance, with an extra bonus against frozen enemies.
+part.Lucky.detail	提高 {0}% 幸運一擊率，冰封狀態額外提高 {1}%。	Lucky hit chance rises by {0}%, plus another {1}% against frozen enemies.
+part.Critical.name	幸運禮	Lucky Gift
+part.Critical.tag	全槍 · 回彈	Weapon · Refill
+part.Critical.simple	幸運一擊傷害提高，暴擊時恢復 {0} 彈藥。	Boosts lucky hit damage. Critical hits restore {0} ammo.
+part.Critical.detail	幸運一擊傷害提高 {0}%，暴擊時恢復 {1} 彈藥（{2}s觸發CD）。	Lucky hit damage rises by {0}%. Critical hits restore {1} ammo. Cooldown: {2}s.
+part.FarShot.name	鷹眼	Hawkeye
+part.FarShot.tag	全槍 · 遠距	Weapon · Range
+part.FarShot.simple	對遠處的敵人造成傷害提高。	Deal more damage to distant enemies.
+part.FarShot.detail	對遠處的敵人造成傷害提高至多 {0}%。	Deal up to {0}% more damage to distant enemies.
+part.Guard.name	近衛	Guard
+part.Guard.tag	全槍 · 近身	Weapon · Close
+part.Guard.simple	對近處的敵人造成傷害提高，受到傷害降低。	Deal more damage at close range and take less damage.
+part.Guard.detail	對近處的敵人造成傷害提高 {0}%，受到傷害降低 {1}%。	Deal {0}% more damage at close range and take {1}% less damage.
+part.Overflow.name	先聲	Overture
+part.Overflow.tag	全槍 · 開匣	Weapon · Opener
+part.Overflow.simple	完成換彈後前 {0} 次射擊不消耗彈藥，這些射擊造成傷害提高。	The first {0} shots after reloading cost no ammo and deal more damage.
+part.Overflow.detail	完成換彈後前 {0} 次射擊不消耗彈藥，這些射擊造成傷害提高 {1}%。	The first {0} shots after reloading cost no ammo and deal {1}% more damage.
+part.Fireworks.name	謝幕花火	Fireworks
+part.Fireworks.tag	全槍 · 禮花	Weapon · Salvo
+part.Fireworks.simple	每次換彈時，向周圍敵人發射 {0} 枚追蹤彈造成傷害。	Each reload fires {0} homing shots at nearby enemies.
+part.Fireworks.detail	每次換彈時，向周圍敵人發射 {0} 枚追蹤彈造成 {1}% 傷害。	Each reload fires {0} homing shots at nearby enemies for {1}% damage.
+part.ShortMag.name	短促強音	Staccato
+part.ShortMag.tag	全槍 · 短匣	Weapon · Clip
+part.ShortMag.simple	彈藥容量減半，換彈速度提高，最終傷害提高。	Halves ammo capacity but increases reload speed and final damage.
+part.ShortMag.detail	彈藥容量減半，換彈速度提高 {0}%，最終傷害提高 {1}%。	Halves ammo capacity. Gain +{0}% reload speed and +{1}% final damage.
+part.Refill.name	續杯	Refill
+part.Refill.tag	全槍 · 後備	Weapon · Reserve
+part.Refill.simple	武器處於後備時會自動換彈，再次切出來時獲得持續 {0}s 時間的傷害提高。	Reloads while holstered. Gain bonus damage for {0}s after switching back.
+part.Refill.detail	武器處於後備時會自動換彈，再次切出來時獲得持續 {0}s 時間的 {1}% 傷害提高。	Reloads while holstered. Gain +{1}% damage for {0}s after switching back.
+part.SwitchRate.name	接力	Relay
+part.SwitchRate.tag	全槍 · 切換	Weapon · Swap
+part.SwitchRate.simple	切換至前臺後射速提高持續 {0}s。	Gain fire rate for {0}s when switching to this weapon.
+part.SwitchRate.detail	切換至前臺後射速提高{0}%持續 {1}s。	Gain +{0}% fire rate for {1}s when switching to this weapon.
+part.Momentum.name	馬拉松	Marathon
+part.Momentum.tag	全槍 · 移速	Weapon · Speed
+part.Momentum.simple	攻擊命中後移速提高持續{0}s。	Hits increase move speed for {0}s.
+part.Momentum.detail	攻擊命中後移速提高 {0}% 持續{1}s。	Hits increase move speed by {0}% for {1}s.
+part.Steady.name	堅持不懈	Steady
+part.Steady.tag	全槍 · 站定	Weapon · Still
+part.Steady.simple	站立不動射擊時有機率不消耗彈藥，造成傷害提高。	While still, shots may cost no ammo and deal more damage.
+part.Steady.detail	站立不動射擊時有 {0}% 機率不消耗彈藥，造成傷害提高 {1}%。	While still, shots have a {0}% chance to cost no ammo and deal {1}% more damage.

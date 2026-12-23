@@ -87,18 +87,18 @@ namespace S.Battle.UI
             {
                 ref readonly var partRow = ref catalog.GetPart(part);
                 var scope = (PartScope)partRow.UiScope;
-                var textRow = catalog.GetPartText(part);
+                var textRow = GameText.PartText(part);
                 if (textRow != null)
                     return new PartDisplayInfo(partRow.Rarity, scope, textRow.Tag, textRow.Description(level));
-                return new PartDisplayInfo(partRow.Rarity, scope, "配件", "强化武器表现。");
+                return new PartDisplayInfo(partRow.Rarity, scope, Loc.T("common.part"), Loc.T("part.fallback"));
             }
-            return new PartDisplayInfo(PartRarity.Common, PartScope.WholeGun, "配件", "强化武器表现。");
+            return new PartDisplayInfo(PartRarity.Common, PartScope.WholeGun, Loc.T("common.part"), Loc.T("part.fallback"));
         }
 
         public static string GetHighlightedDescription(Part part, int level = 1, bool detailed = true)
         {
-            var textRow = GameDataCatalog.Current.GetPartText(part);
-            return textRow != null ? textRow.HighlightedDescription(level, detailed) : "强化武器表现。";
+            var textRow = GameText.PartText(part);
+            return textRow != null ? textRow.HighlightedDescription(level, detailed) : Loc.T("part.fallback");
         }
     }
 }

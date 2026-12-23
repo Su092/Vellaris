@@ -11,6 +11,62 @@ namespace S.UI
         float velocity;
         float wave;
 
+        float rimPhase, liquidPhase;
+
+        public void StartFlow(float phase)
+        {
+            rimPhase = phase;
+            liquidPhase = 1.2f - phase;
+        }
+
+        public void AdvanceFlow()
+        {
+            float dt = Time.unscaledDeltaTime;
+            rimPhase = Mathf.Repeat(rimPhase + dt * (1.65f + 0.9f * weight), 2f * Mathf.PI);
+            liquidPhase = Mathf.Repeat(liquidPhase + dt * (2.85f + 1.75f * weight), 2f * Mathf.PI);
+        }
+
+        public Vector3 DeformFlow(Vector3 position, Rect rect, bool liquid)
+        {
+            float dx = position.x - rect.center.x, dy = position.y - rect.center.y;
+            float side = 2f * dx / Mathf.Max(1f, rect.width);
+            float height = dy / Mathf.Max(1f, rect.height) + 0.5f;
+            float pulse = compression * Mathf.Min(1f, 3f * weight);
+            float rim = Mathf.Sin(rimPhase - 2.7f * side);
+            float bend = (0.012f + 0.024f * weight) * rim;
+
+            // Let the meniscus travel against the rim. Keep the base and ends close
+            // to the glass, and share the spring so the liquid stays inside on press.
+            if (liquid)
+            {
+                float crest = Mathf.Sin(liquidPhase + 3.8f * side);
+                float depth = Mathf.Lerp(0.18f, 1f, height) * (1f - 0.72f * side * side);
+                bend += depth * ((0.026f + 0.025f * weight) * crest - 0.014f * weight);
+            }
+
+            position.x += dx * (0.025f * weight + 0.24f * pulse);
+            position.y += dy * (0.012f * rim - 0.72f * pulse)
+                + rect.height * (bend + 0.12f * pulse * side);
+            return position;
+        }
+
+        // The notch in the painted surface sits about a quarter of the way across.
+        // Shift that part of the wave while pinning the side seams and base.
+        public Vector3 DeformCardLiquid(Vector3 position, Rect rect, Vector2 notchOffset)
+        {
+            float side = (position.x - rect.center.x) * 2f / Mathf.Max(1f, rect.width);
+            float height = Mathf.InverseLerp(rect.yMin, rect.yMax, position.y);
+            float strength = Mathf.Clamp01(1f - side * side) * height;
+            float crest = .72f * Mathf.Sin(liquidPhase + 4.2f * side)
+                        + .28f * Mathf.Sin(rimPhase - 6.1f * side);
+            float slosh = (.015f + .011f * weight) * crest - .10f * compression;
+            float distance = 2f * side + 1f;
+            float notch = Mathf.Clamp01(1f - distance * distance);
+            position += (Vector3)notchOffset * (height * notch * notch);
+            position.y += rect.height * strength * (slosh - .005f);
+            return position;
+        }
+
         public void SetFocus(bool value)
         {
             if (focused == value) return;

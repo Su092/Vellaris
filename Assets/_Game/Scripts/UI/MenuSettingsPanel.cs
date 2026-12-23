@@ -8,22 +8,26 @@ namespace S.UI
 {
     public sealed class MenuSettingsPanel : MonoBehaviour
     {
-        static readonly Color Ivory = new Color32(255, 244, 219, 255);
-        static readonly Color Plum = new Color32(81, 35, 62, 255);
+        static readonly Color Ivory = new Color32(255, 247, 216, 255);
+        static readonly Color Plum = new Color32(161, 71, 94, 255);
         static readonly Color Mint = new Color32(165, 234, 208, 255);
         static readonly Color Rose = new Color32(118, 61, 89, 255);
-        static readonly Color Well = new Color32(58, 26, 48, 255);
+        static readonly Color Well = new Color32(128, 56, 78, 232);
         const float VisibleResolutionRows = 3.25f;
-        static readonly string[] Titles = { "画面", "音效", "操控及按键", "游戏性", "按键绑定" };
-        static readonly string[] Actions = {
-            "主要攻击模式", "攻击模式切换", "向前移动", "向后移动", "向左移动", "向右移动",
-            "跳跃", "交互", "翻滚", "切换武器", "快捷切换 1", "快捷切换 2", "快捷切换 3",
-            "使用道具", "切换道具", "装填", "切换视角", "背包", "显示鼠标", "靶场清零"
-        };
-        const int Row = 80, ViewHeight = 320;
-        readonly WaveButton[] tabs = new WaveButton[4];
+        static readonly string[] Titles = { "settings.graphics", "settings.audio", "settings.controls", "settings.gameplay", "settings.bindings" };
+        static readonly string[] Actions = Array.ConvertAll((GameAction[])Enum.GetValues(typeof(GameAction)),
+            action => "action." + action);
+        static readonly GameLanguage[] Languages = { GameLanguage.System, GameLanguage.Simplified,
+            GameLanguage.Traditional, GameLanguage.English };
+        GameLanguage preview;
+        SettingsValueSlide languageValue;
+
+        string T(string id) => Loc.T(id, preview);
+        const int Row = 84, ViewHeight = Row * 3, PageY = 28;
+        const int FieldX = 175, FieldWidth = 288, FieldHeight = 52, ArrowX = 117;
+        [SerializeField] WaveButton[] tabs;
         readonly ScrollRect[] pages = new ScrollRect[Titles.Length];
-        readonly Button[] footer = new Button[3];
+        [SerializeField] Button[] footer;
         readonly Button[] bindings = new Button[Actions.Length];
         readonly Text[] keyNames = new Text[Actions.Length];
         readonly System.Collections.Generic.List<Action> refresh = new();
@@ -33,12 +37,13 @@ namespace S.UI
         KeyCode capturedKey;
         GameSettings settings;
         Text hint, backTitle;
-        Button keyPage, closeButton;
+        Button keyPage;
+        [SerializeField] Button closeButton;
         Action refreshVsync;
-        Font font;
-        Sprite rounded, slicedTrack;
-        Material arrowMaterial;
-        RectTransform layout, sheet;
+        [SerializeField] Font font;
+        [SerializeField] Sprite rounded;
+        [SerializeField] Sprite fieldArt, arrowArt;
+        [SerializeField] RectTransform layout, sheet;
         float entrance = 1, pageBlend = 1;
         CanvasGroup controls;
         MenuDisplaySettings draft;
@@ -57,43 +62,23 @@ namespace S.UI
         float reveal;
         bool opening;
 
-        public void Build(Button source, Sprite track, Sprite[] icons, Material arrow, Action onClose)
+        public void Build(Action onClose)
         {
             close = onClose;
-            rounded = source.GetComponent<Image>().sprite;
-            arrowMaterial = arrow;
-            font = source.GetComponentInChildren<Text>().font;
-            var overlay = (RectTransform)transform;
-            Fill(overlay);
-            gameObject.AddComponent<Image>().color = new Color32(28, 14, 28, 178);
-            layout = Place(overlay, "Settings layout", 0, 0, 820, 580);
-            controls = layout.gameObject.AddComponent<CanvasGroup>();
-            closeButton = ProgressionPanel.CloseButton(overlay, CloseTopPage);
-
+            controls = layout.GetComponent<CanvasGroup>();
+            closeButton.onClick.AddListener(CloseTopPage);
             for (int i = 0; i < tabs.Length; i++)
             {
                 int index = i;
-                var tab = MakeButton(layout, Titles[i], (i - 1.5f) * 202, 302, 196, 88,
-                    Plum, () => ShowPage(index));
-                tabs[i] = tab;
-                Picture(tab.transform, "Icon", 0, 16, 46, 42, icons[i], Ivory).preserveAspect = true;
+                tabs[i].onClick.AddListener(() => ShowPage(index));
             }
 
-            var rect = track.rect;
-            var cap = Mathf.Floor(rect.height * 0.48f);
-            slicedTrack = Sprite.Create(track.texture, rect, Vector2.one * 0.5f, track.pixelsPerUnit,
-                0, SpriteMeshType.FullRect, new Vector4(cap + 4, cap, cap + 4, cap));
-            var backing = Picture(layout, "Sheet backing", 0, 0, 816, 576, rounded, Plum);
-            backing.type = Image.Type.Sliced;
-            var panel = Picture(layout, "Settings sheet", 0, 0, 820, 580, slicedTrack, Color.white);
-            panel.type = Image.Type.Sliced;
-            sheet = panel.rectTransform;
-            sectionTitle = Label(sheet, "", -199, 211, 270, 58, 42, TextAnchor.MiddleLeft);
-            hint = Label(sheet, "", 140, 211, 390, 46, 21, TextAnchor.MiddleRight);
-            hint.color = Mint;
+            sectionTitle = Label(sheet, "", -139, 216, 306, 80, 60, TextAnchor.MiddleLeft);
+            sectionTitle.color = Color.white;
+            hint = Label(sheet, "", 153, 210, 318, 64, 20, TextAnchor.MiddleRight);
 
-            var display = Page(0, 7);
-            frameValue = Stepper(display, "帧率上限", Y(0), delta => {
+            var display = Page(0, 8);
+            frameValue = Stepper(display, "settings.frameCap", Y(0), delta => {
                 displayEdited = true;
                 draft.VSync = false;
                 refreshVsync();
@@ -101,72 +86,82 @@ namespace S.UI
                 frameValue.Show(FrameName(), delta);
                 Hint();
             });
-            RowLabel(display, "分辨率", Y(1));
-            resolutionButton = MakeButton(display, "分辨率列表", 146, Y(1), 342, 62, Well, ToggleList);
-            resolutionValue = Label(resolutionButton.transform, "", -16, 0, 270, 58, 29, TextAnchor.MiddleCenter);
-            Arrow(resolutionButton.transform, 133, -90);
-            modeValue = Stepper(display, "窗口模式", Y(2), delta => {
+            RowLabel(display, "settings.resolution", Y(1));
+            resolutionButton = MakeButton(display, "分辨率列表", FieldX, Y(1), FieldWidth, FieldHeight, Color.white, ToggleList, fieldArt);
+            resolutionValue = Label(resolutionButton.transform, "", -9, 0, 196, 54, 32, TextAnchor.MiddleCenter);
+            Arrow(resolutionButton.transform, 0);
+            modeValue = Stepper(display, "settings.window", Y(2), delta => {
                 displayEdited = true;
                 draft.ChangeMode(delta);
                 modeValue.Show(ModeName(), delta);
                 resolutionValue.text = SizeName(draft.SizeIndex);
             });
-            refreshVsync = CheckBox(display, "垂直同步", 3, () => draft.VSync, v => {
+            refreshVsync = CheckBox(display, "settings.vsync", 3, () => draft.VSync, v => {
                 draft.VSync = v;
                 frameValue.Show(FrameName());
                 displayEdited = true;
                 Hint();
             });
-            Range(display, "伽马矫正", 4, -100, 100, () => settings.gamma, v => settings.gamma = v);
-            Range(display, "文本字体大小", 5, 50, 200, () => settings.textSize, v => settings.textSize = v);
-            CheckBox(display, "护眼模式", 6, () => settings.eyeCare, v => settings.eyeCare = v);
+            Range(display, "settings.gamma", 4, -100, 100, () => settings.gamma, v => settings.gamma = v);
+            Range(display, "settings.textSize", 5, 50, 200, () => settings.textSize, v => settings.textSize = v);
+            CheckBox(display, "settings.eyeCare", 6, () => settings.eyeCare, v => settings.eyeCare = v);
+
+            var reset = MakeButton(display, "恢复默认", 0, Y(7), FieldWidth, FieldHeight, Color.white, () => {
+                LoadDraft(true);
+                hint.text = T("settings.resetHint");
+            }, fieldArt);
+            Label(reset.transform, "settings.reset", 0, 0, 265, 54, 28, TextAnchor.MiddleCenter);
 
             var audio = Page(1, 4);
-            Range(audio, "主音量", 0, 0, 100, () => settings.master, v => settings.master = v);
-            Range(audio, "音效音量", 1, 0, 100, () => settings.sound, v => settings.sound = v);
-            Range(audio, "音乐音量", 2, 0, 100, () => settings.music, v => settings.music = v);
-            CheckBox(audio, "后台静音", 3, () => settings.muteInBackground, v => settings.muteInBackground = v);
+            Range(audio, "settings.master", 0, 0, 100, () => settings.master, v => settings.master = v);
+            Range(audio, "settings.sound", 1, 0, 100, () => settings.sound, v => settings.sound = v);
+            Range(audio, "settings.music", 2, 0, 100, () => settings.music, v => settings.music = v);
+            CheckBox(audio, "settings.mute", 3, () => settings.muteInBackground, v => settings.muteInBackground = v);
 
             var input = Page(2, 7);
-            Range(input, "鼠标灵敏度", 0, 1, 200, () => settings.sensitivity, v => settings.sensitivity = v);
-            Range(input, "水平灵敏度", 1, 1, 200, () => settings.horizontal, v => settings.horizontal = v, true);
-            Range(input, "垂直灵敏度", 2, 1, 200, () => settings.vertical, v => settings.vertical = v, true);
-            CheckBox(input, "水平反转", 3, () => settings.invertX, v => settings.invertX = v);
-            CheckBox(input, "垂直反转", 4, () => settings.invertY, v => settings.invertY = v);
-            Choice(input, "辅助瞄准强度", 5, () => settings.assist, v => settings.assist = v, "关", "低", "中", "高");
-            RowLabel(input, "按键绑定", Y(6));
-            keyPage = MakeButton(input, "修改按键", 146, Y(6), 342, 62, Well, () => {
+            Range(input, "settings.sensitivity", 0, 1, 200, () => settings.sensitivity, v => settings.sensitivity = v);
+            Range(input, "settings.horizontal", 1, 1, 200, () => settings.horizontal, v => settings.horizontal = v, true);
+            Range(input, "settings.vertical", 2, 1, 200, () => settings.vertical, v => settings.vertical = v, true);
+            CheckBox(input, "settings.invertX", 3, () => settings.invertX, v => settings.invertX = v);
+            CheckBox(input, "settings.invertY", 4, () => settings.invertY, v => settings.invertY = v);
+            Choice(input, "settings.assist", 5, () => settings.assist, v => settings.assist = v, "settings.off", "settings.low", "settings.medium", "settings.high");
+            RowLabel(input, "settings.bindings", Y(6));
+            keyPage = MakeButton(input, Loc.Source("settings.rebind"), FieldX, Y(6), FieldWidth, FieldHeight, Color.white, () => {
                 ShowPage(4);
                 MenuNavigation.Open(bindings[0]);
-            });
-            Label(keyPage.transform, "修改按键", 0, 0, 218, 60, 27, TextAnchor.MiddleCenter);
-            Arrow(keyPage.transform, 132, 0);
+            }, fieldArt);
+            Label(keyPage.transform, "settings.rebind", 0, 0, 218, 60, 27, TextAnchor.MiddleCenter);
+            Arrow(keyPage.transform, 90);
 
-            var play = Page(3, 4);
-            CheckBox(play, "沉浸模式", 0, () => settings.immersive, v => settings.immersive = v);
-            Choice(play, "伤害数字", 1, () => settings.damageSize, v => settings.damageSize = v, "关", "小", "大");
-            Range(play, "特效透明度", 2, 0, 100, () => settings.effects, v => settings.effects = v);
-            Choice(play, "小地图指向", 3, () => settings.followPlayer ? 1 : 0,
-                v => settings.followPlayer = v == 1, "指向前方", "跟随玩家");
+            var play = Page(3, 5);
+            languageValue = Stepper(play, "settings.language", Y(0), delta => {
+                int index = Array.IndexOf(Languages, settings.language);
+                settings.language = Languages[Cycle(index, delta, Languages.Length)];
+                RefreshLanguage();
+            });
+            CheckBox(play, "settings.immersive", 1, () => settings.immersive, v => settings.immersive = v);
+            Choice(play, "settings.damage", 2, () => settings.damageSize, v => settings.damageSize = v, "settings.off", "settings.small", "settings.large");
+            Range(play, "settings.effects", 3, 0, 100, () => settings.effects, v => settings.effects = v);
+            Choice(play, "settings.map", 4, () => settings.followPlayer ? 1 : 0,
+                v => settings.followPlayer = v == 1, "settings.forward", "settings.follow");
 
             var keys = Page(4, Actions.Length);
             for (int i = 0; i < Actions.Length; i++)
             {
                 int index = i;
                 RowLabel(keys, Actions[i], Y(i));
-                bindings[i] = MakeButton(keys, Actions[i], 146, Y(i), 342, 62, Well, () => Listen(index));
-                keyNames[i] = Label(bindings[i].transform, "", 0, 0, 322, 58, 26, TextAnchor.MiddleCenter);
+                bindings[i] = MakeButton(keys, Loc.Source(Actions[i]), FieldX, Y(i), FieldWidth, FieldHeight, Color.white, () => Listen(index), fieldArt);
+                keyNames[i] = Label(bindings[i].transform, "", 0, 0, 262, 54, 26, TextAnchor.MiddleCenter);
             }
             foreach (var list in pages)
                 foreach (RectTransform child in list.content)
                     child.anchorMin = child.anchorMax = new Vector2(.5f, 1);
 
-            Footer("恢复默认", -224, Rose, () => {
-                LoadDraft(true);
-                hint.text = "已恢复默认，保存后生效";
-            });
-            backTitle = Footer("返回", 0, Rose, Back);
-            Footer("保存", 224, Mint, () => {
+            backTitle = Label(footer[0].transform, "", 0, -2, 170, 58, 38, TextAnchor.MiddleCenter);
+            backTitle.color = new Color32(207, 110, 125, 255);
+            Label(footer[1].transform, "common.save", 0, -2, 170, 58, 38, TextAnchor.MiddleCenter).color = Color.white;
+            footer[0].onClick.AddListener(Back);
+            footer[1].onClick.AddListener(() => {
                 if (displayEdited) draft.Apply(true);
                 settings.Save();
                 close();
@@ -197,6 +192,24 @@ namespace S.UI
             settings = defaults ? new GameSettings() : GameSettings.Load();
             draft = new MenuDisplaySettings(defaults);
             displayEdited = defaults;
+            RefreshLanguage();
+        }
+
+        void RefreshLanguage()
+        {
+            // Preview only in this panel. Back / Esc can discard the entire draft without
+            // changing the world, pausing animations, or overwriting unsaved controls.
+            preview = Loc.Resolve(settings.language);
+            foreach (var label in GetComponentsInChildren<Text>(true))
+                label.font = preview == GameLanguage.Simplified ? font : LanguageFonts.For(preview);
+            languageValue.Show(settings.language switch
+            {
+                GameLanguage.Simplified => "简体中文",
+                GameLanguage.Traditional => "繁體中文",
+                GameLanguage.English => "English",
+                _ => T("settings.system")
+            });
+            RefreshHeadings();
             frameValue.Show(FrameName());
             modeValue.Show(ModeName());
             resolutionValue.text = SizeName(draft.SizeIndex);
@@ -210,14 +223,13 @@ namespace S.UI
             pageBlend = 0;
             previousFocus = null;
             pages[page].GetComponent<CanvasGroup>().alpha = 0;
-            sectionTitle.text = Titles[page];
-            backTitle.text = page == 4 ? "上一级" : "返回";
-            Hint();
+            RefreshHeadings();
             for (int i = 0; i < pages.Length; i++)
                 pages[i].gameObject.SetActive(i == page);
             LinkRows(page == 4 ? 2 : page);
             for (int i = 0; i < tabs.Length; i++)
-                tabs[i].transform.Find("Icon").GetComponent<Image>().color = i == (page == 4 ? 2 : page) ? Mint : Ivory;
+                tabs[i].transform.Find("Glyph").GetComponent<Image>().color =
+                    i == (page == 4 ? 2 : page) ? Color.white : new Color(1, 1, 1, .82f);
         }
 
         // Automatic navigation can jump directly to the fixed footer across clipped rows.
@@ -241,7 +253,7 @@ namespace S.UI
                 int end = stepper ? i + 1 : i;
                 Link(stepper ? new[] { fields[i], fields[end] } : new[] { fields[i] },
                     i == 0 ? tabs[activeTab] : fields[i - 1],
-                    end + 1 == fields.Length ? footer[2] : fields[end + 1]);
+                    end + 1 == fields.Length ? footer[1] : fields[end + 1]);
                 i = end;
             }
         }
@@ -260,13 +272,19 @@ namespace S.UI
             MenuNavigation.Open(keyPage);
         }
 
+        void RefreshHeadings()
+        {
+            sectionTitle.text = T(Titles[page]);
+            backTitle.text = T(page == 4 ? "settings.up" : "common.back");
+            Hint();
+        }
+
         void Hint()
         {
             hint.text = page switch {
-                0 => draft.VSync ? "垂直同步中，帧率跟随显示器" : "滚动查看更多",
-                2 => "滚动查看更多及按键绑定",
-                3 => "沉浸模式会隐藏游戏界面",
-                4 => "点击按键修改，重复按键将互换",
+                2 => T("settings.controlsHint"),
+                3 => T("settings.playHint"),
+                4 => T("settings.keysHint"),
                 _ => ""
             };
         }
@@ -275,7 +293,7 @@ namespace S.UI
 
         RectTransform Page(int index, int rows)
         {
-            var root = Place(sheet, Titles[index] + "选项", 0, 0, 720, ViewHeight);
+            var root = Place(sheet, Loc.Source(Titles[index]) + "选项", 0, PageY, 700, ViewHeight);
             root.gameObject.AddComponent<CanvasGroup>();
             var viewport = Place(root, "Viewport", 0, 0, 696, ViewHeight);
             viewport.gameObject.AddComponent<Image>().color = Color.clear;
@@ -287,16 +305,17 @@ namespace S.UI
             list.content = content;
             list.horizontal = false;
             list.vertical = rows * Row > ViewHeight;
-            list.scrollSensitivity = 44;
+            list.scrollSensitivity = Row;
             list.movementType = ScrollRect.MovementType.Clamped;
             if (list.vertical)
             {
-                var rail = Picture(root, "滚动条", 350, 0, 8, ViewHeight, rounded, Well);
+                var rail = Picture(root, "滚动条", 338, 0, 16, ViewHeight, rounded, Color.clear);
                 rail.type = Image.Type.Sliced;
                 rail.raycastTarget = true;
-                var thumb = Picture(rail.transform, "滑块", 0, 0, 8, 1, rounded, Mint);
+                var thumb = Picture(rail.transform, "滑块", 0, 0, 4, 1, rounded, new Color(1, 1, 1, .20f));
                 thumb.type = Image.Type.Sliced;
                 Fill(thumb.rectTransform);
+                thumb.rectTransform.sizeDelta = new Vector2(-12, 0);
                 var bar = rail.gameObject.AddComponent<Scrollbar>();
                 bar.handleRect = thumb.rectTransform;
                 bar.targetGraphic = thumb;
@@ -312,15 +331,15 @@ namespace S.UI
             SettingsValueSlide field = null;
             field = Stepper(parent, caption, Y(row), delta => {
                 set(Cycle(get(), delta, values.Length));
-                field.Show(values[get()], delta);
+                field.Show(T(values[get()]), delta);
             });
-            refresh.Add(() => field.Show(values[get()]));
+            refresh.Add(() => field.Show(T(values[get()])));
         }
 
         Action CheckBox(Transform parent, string caption, int row, Func<bool> get, Action<bool> set)
         {
             RowLabel(parent, caption, Y(row));
-            var button = MakeButton(parent, caption, 146, Y(row), 342, 62, Well, null);
+            var button = MakeButton(parent, Loc.Source(caption), FieldX, Y(row), FieldWidth, FieldHeight, Color.white, null, fieldArt);
             var box = Picture(button.transform, "Box", -52, 0, 32, 32, rounded, Ivory);
             box.type = Image.Type.Sliced;
             var inner = Picture(box.transform, "Inset", 0, 0, 26, 26, rounded, Plum);
@@ -332,7 +351,7 @@ namespace S.UI
             void Draw()
             {
                 check.gameObject.SetActive(get());
-                value.text = get() ? "开启" : "关闭";
+                value.text = T(get() ? "settings.enabled" : "settings.disabled");
                 value.color = get() ? Mint : Ivory;
             }
             button.onClick.AddListener(() => { set(!get()); Draw(); });
@@ -343,18 +362,17 @@ namespace S.UI
         void Range(Transform parent, string caption, int row, int min, int max, Func<int> get, Action<int> set, bool sub = false)
         {
             int y = Y(row);
-            if (sub) Label(parent, caption, -170, y, 257, 58, 26, TextAnchor.MiddleLeft).color = Mint;
+            if (sub) Label(parent, caption, -136, y, 257, 58, 32, TextAnchor.MiddleLeft).color = Mint;
             else RowLabel(parent, caption, y);
-            var field = Picture(parent, caption, 146, y, 342, 62, rounded, Well);
-            field.type = Image.Type.Sliced;
-            var value = Label(field.transform, "", 110, 0, 106, 58, 25, TextAnchor.MiddleCenter);
-            var hit = Picture(field.transform, "Slider", -53, 0, 230, 60, null, Color.clear);
+            var field = Picture(parent, Loc.Source(caption), FieldX, y, FieldWidth, FieldHeight, fieldArt, Color.white);
+            var value = Label(field.transform, "", 92, 0, 94, 52, 23, TextAnchor.MiddleCenter);
+            var hit = Picture(field.transform, "Slider", -47, 0, 184, 52, null, Color.clear);
             hit.raycastTarget = true;
-            var rail = Picture(hit.transform, "Track", 0, 0, 192, 10, rounded, Rose);
+            var rail = Picture(hit.transform, "Track", 0, 0, 156, 10, rounded, Rose);
             rail.type = Image.Type.Sliced;
             var fill = Picture(rail.transform, "Fill", 0, 0, 0, 0, rounded, Mint);
             fill.type = Image.Type.Sliced;
-            var handleArea = Place(hit.transform, "Handle area", 0, 0, 192, 32);
+            var handleArea = Place(hit.transform, "Handle area", 0, 0, 156, 32);
             var handle = Picture(handleArea, "Handle", 0, 0, 25, 0, rounded, Color.white);
             handle.type = Image.Type.Sliced;
             var slider = hit.gameObject.AddComponent<Slider>();
@@ -381,7 +399,7 @@ namespace S.UI
         {
             for (int i = 0; i < bindings.Length; i++)
             {
-                keyNames[i].text = GameSettings.Caption(settings.keys[i]);
+                keyNames[i].text = GameSettings.Caption(settings.keys[i], preview);
                 keyNames[i].color = Ivory;
             }
         }
@@ -393,8 +411,8 @@ namespace S.UI
             controls.interactable = false;
             MenuNavigation.Open();
             keyNames[index].color = Mint;
-            keyNames[index].text = "请按下新按键";
-            hint.text = "支持键盘或鼠标，Esc 取消";
+            keyNames[index].text = T("settings.press");
+            hint.text = T("settings.listen");
         }
 
         void ReadBinding()
@@ -410,9 +428,13 @@ namespace S.UI
                 return;
             }
             if (Time.frameCount == listenFrame || !Input.anyKeyDown) return;
-            // A click on the close control cancels listening instead of binding Mouse0.
-            if (Input.GetMouseButtonDown(0) && RectTransformUtility.RectangleContainsScreenPoint(
-                (RectTransform)closeButton.transform, Input.mousePosition)) return;
+            // Clicking the backdrop cancels listening instead of binding Mouse0.
+            if (Input.GetMouseButtonDown(0))
+            {
+                var canvas = closeButton.image.canvas;
+                var camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+                if (!RectTransformUtility.RectangleContainsScreenPoint(sheet, Input.mousePosition, camera)) return;
+            }
             CaptureKey(Input.GetKeyDown(KeyCode.Escape) ? KeyCode.Escape :
                 Array.Find(Keys, key => key != KeyCode.None && Input.GetKeyDown(key)));
         }
@@ -423,9 +445,9 @@ namespace S.UI
             Hint();
             if (key != KeyCode.Escape)
             {
-                if (!GameSettings.Allowed(key)) { hint.text = "请使用键盘或鼠标，Esc 取消"; return; }
+                if (!GameSettings.Allowed(key)) { hint.text = T("settings.invalid"); return; }
                 int index = Array.IndexOf(settings.keys, key);
-                if (index >= 0 && index != listening) hint.text = "已与「" + Actions[index] + "」互换";
+                if (index >= 0 && index != listening) hint.text = Loc.FormatFor(preview, "settings.swapped", T(Actions[index]));
                 settings.Bind(listening, key);
             }
             RefreshKeys();
@@ -452,60 +474,52 @@ namespace S.UI
         string FrameName()
         {
             int fps = MenuDisplaySettings.FrameRates[draft.FrameIndex];
-            if (draft.VSync) return "跟随刷新率";
-            return fps < 0 ? "无限制" : fps + " FPS";
+            if (draft.VSync) return T("settings.vsync");
+            return fps < 0 ? T("settings.unlimited") : fps + " FPS";
         }
 
         string ModeName()
         {
             var mode = draft.Modes[draft.ModeIndex];
-            return mode == FullScreenMode.Windowed ? "窗口化" :
-                mode == FullScreenMode.ExclusiveFullScreen ? "独占全屏" : "全屏无边框";
+            return mode == FullScreenMode.Windowed ? T("settings.windowed") :
+                mode == FullScreenMode.ExclusiveFullScreen ? T("settings.fullscreen") : T("settings.borderless");
         }
 
         string SizeName(int index)
         {
             var size = draft.Sizes[index];
-            return $"{size.x} × {size.y}";
+            return $"{size.x}×{size.y}";
         }
 
-        Text Footer(string name, int x, Color color, UnityAction action)
+        void RowLabel(Transform parent, string name, int y)
         {
-            var button = MakeButton(sheet, name, x, -212, 184, 62, color, action);
-            footer[1 + Math.Sign(x)] = button;
-            var label = Label(button.transform, name, 0, 0, 164, 60, 30, TextAnchor.MiddleCenter);
-            if (color == Mint) label.color = Plum;
-            return label;
+            Label(parent, name, -140, y, 304, 68, Loc.Source(name).Length > 5 ? 39 : 49, TextAnchor.MiddleLeft);
         }
-
-        void RowLabel(Transform parent, string name, int y) =>
-            Label(parent, name, -197, y, 270, 62, 31, TextAnchor.MiddleLeft);
 
         SettingsValueSlide Stepper(Transform parent, string name, int y, Action<int> change)
         {
             RowLabel(parent, name, y);
-            var field = Picture(parent, name, 146, y, 342, 62, rounded, Well);
-            field.type = Image.Type.Sliced;
-            var clip = Place(field.transform, "Value viewport", 0, 0, 219, 58);
+            var field = Picture(parent, Loc.Source(name), FieldX, y, FieldWidth, FieldHeight, fieldArt, Color.white);
+            var clip = Place(field.transform, "Value viewport", 0, 0, 192, 54);
             clip.gameObject.AddComponent<RectMask2D>();
-            var back = Label(clip, "", 0, 0, 219, 58, 29, TextAnchor.MiddleCenter);
-            var front = Label(clip, "", 0, 0, 219, 58, 29, TextAnchor.MiddleCenter);
+            var back = Label(clip, "", 0, 0, 180, 54, 39, TextAnchor.MiddleCenter);
+            var front = Label(clip, "", 0, 0, 180, 54, 39, TextAnchor.MiddleCenter);
             front.name = "当前值";
             var slide = clip.gameObject.AddComponent<SettingsValueSlide>();
             slide.Bind(front, back);
             foreach (int direction in new[] { -1, 1 })
             {
                 var button = MakeButton(field.transform, direction < 0 ? "上一项" : "下一项",
-                    direction * 138, 0, 49, 49, Plum, () => change(direction));
-                Arrow(button.transform, 0, direction < 0 ? 180 : 0);
+                    direction * ArrowX, 0, 36, 40, Color.white, () => change(direction), arrowArt);
+                button.transform.localRotation = Quaternion.Euler(0, 0, direction * 90);
+                button.image.raycastPadding = new Vector4(-10, -8, -10, -8);
             }
             return slide;
         }
 
-        void Arrow(Transform parent, int x, int angle)
+        void Arrow(Transform parent, int angle)
         {
-            var image = Picture(parent, "Arrow", x, 0, 36, 36, null, Color.white);
-            image.material = arrowMaterial;
+            var image = Picture(parent, "Arrow", ArrowX, 0, 40, 36, arrowArt, Color.white);
             image.rectTransform.localRotation = Quaternion.Euler(0, 0, angle);
         }
 
@@ -516,7 +530,6 @@ namespace S.UI
             controls.interactable = false;
             popup = Place(transform, "Resolution popup", 0, 0, 0, 0);
             Fill(popup);
-            closeButton.transform.SetAsLastSibling();
             var outside = popup.gameObject.AddComponent<Image>();
             outside.color = Color.clear;
             var dismiss = popup.gameObject.AddComponent<Button>();
@@ -527,7 +540,7 @@ namespace S.UI
             int count = draft.Sizes.Count;
             float height = Mathf.Min(count, VisibleResolutionRows) * 44 + 12;
             int y = Mathf.RoundToInt(transform.InverseTransformPoint(resolutionButton.transform.position).y);
-            var box = Picture(popup, "Resolution options", 146, y - 35, 342, height, rounded, Well);
+            var box = Picture(popup, "Resolution options", FieldX, y - 29, FieldWidth, height, rounded, Well);
             box.type = Image.Type.Sliced;
             box.raycastTarget = true;
             listBox = box.rectTransform;
@@ -538,13 +551,13 @@ namespace S.UI
             view.offsetMin = new Vector2(7, 6);
             view.offsetMax = new Vector2(-7, -6);
             view.gameObject.AddComponent<RectMask2D>();
-            listContent = Place(view, "Sizes", 0, 0, 328, count * 44);
+            listContent = Place(view, "Sizes", 0, 0, FieldWidth - 14, count * 44);
             listContent.anchorMin = listContent.anchorMax = listContent.pivot = new Vector2(0.5f, 1);
             options = new Button[count];
             for (int i = 0; i < count; i++)
             {
                 int index = i;
-                var option = MakeButton(listContent, SizeName(i), 0, -22 - 44 * i, 322, 42,
+                var option = MakeButton(listContent, SizeName(i), 0, -22 - 44 * i, FieldWidth - 20, 42,
                     Plum, () => {
                         if (!opening) return;
                         displayEdited |= draft.SizeIndex != index;
@@ -554,7 +567,7 @@ namespace S.UI
                     });
                 var rt = (RectTransform)option.transform;
                 rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1);
-                Label(rt, SizeName(i), 0, 0, 310, 42, 24, TextAnchor.MiddleCenter);
+                Label(rt, "", 0, 0, FieldWidth - 26, 42, 24, TextAnchor.MiddleCenter).text = SizeName(i);
                 options[i] = option;
             }
             scroll = box.gameObject.AddComponent<ScrollRect>();
@@ -597,7 +610,7 @@ namespace S.UI
                 pageBlend = Mathf.Min(1f, pageBlend + dt / .18f);
                 float eased = Mathf.SmoothStep(0f, 1f, pageBlend);
                 pages[page].GetComponent<CanvasGroup>().alpha = eased;
-                ((RectTransform)pages[page].transform).anchoredPosition = Vector2.down * (1 - eased) * 9;
+                ((RectTransform)pages[page].transform).anchoredPosition = Vector2.up * (PageY - (1 - eased) * 9);
             }
             if (!popup) { KeepVisible(); return; }
             reveal = Mathf.MoveTowards(reveal, opening ? 1f : 0f, Time.unscaledDeltaTime / 0.19f);
@@ -629,7 +642,6 @@ namespace S.UI
             listGroup.alpha = eased;
         }
 
-        void OnDestroy() { if (slicedTrack) Destroy(slicedTrack); }
 
         internal static void Fill(RectTransform rect)
         {
@@ -661,25 +673,28 @@ namespace S.UI
             var label = Place(parent, "Label", x, y, w, h).gameObject.AddComponent<Text>();
             label.font = font;
             label.fontSize = size;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 16;
+            label.resizeTextMaxSize = size;
             label.alignment = align;
-            label.text = caption;
+            if (caption.Length > 0) refresh.Add(() => label.text = T(caption));
             label.color = Ivory;
             label.raycastTarget = false;
             return label;
         }
 
         WaveButton MakeButton(Transform parent, string name, float x, int y, int w, int h, Color tint,
-            UnityAction action)
+            UnityAction action, Sprite art = null)
         {
             var rect = Place(parent, name, x, y, w, h);
             var image = rect.gameObject.AddComponent<StartMenuButtonSurface>();
-            image.sprite = rounded;
-            image.type = Image.Type.Sliced;
+            image.sprite = art ? art : rounded;
+            image.type = art ? Image.Type.Simple : Image.Type.Sliced;
             var button = rect.gameObject.AddComponent<WaveButton>();
             button.targetGraphic = image;
             var colors = button.colors;
             colors.normalColor = tint;
-            colors.highlightedColor = colors.selectedColor = tint == Mint ? Ivory : Color.Lerp(tint, Rose, 0.5f) * 1.20f;
+            colors.highlightedColor = colors.selectedColor = art ? new Color(1, .83f, .84f) : Color.Lerp(tint, Rose, 0.5f) * 1.20f;
             colors.pressedColor = Color.Lerp(tint, Plum, .25f);
             colors.disabledColor = tint;
             button.colors = colors;

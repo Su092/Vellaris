@@ -1,5 +1,4 @@
 using System;
-using S.Battle.UI;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -10,13 +9,14 @@ namespace S.UI
     {
         const int AtlasColumns = 4, AtlasRows = 4;
         const float StrideSeconds = .75f;
-        static readonly Color32 Coral = new Color32(246, 83, 85, 255);
         static SceneLoadingView current;
         public static bool IsLoading => current;
 
         AsyncOperation operation;
-        RectTransform chase;
-        RawImage ivory, coral;
+        [SerializeField] RectTransform chase;
+        [SerializeField] RawImage ivory, coral;
+        [SerializeField] Text notice;
+        [SerializeField] Button close;
         float elapsed, fill;
         S.AppServices.RunContext rejected;
 
@@ -37,13 +37,15 @@ namespace S.UI
         {
             if (current) return current.operation;
 
-            var root = new GameObject("Scene loading", typeof(RectTransform), typeof(Canvas),
-                typeof(GraphicRaycaster), typeof(Image));
+            var prefab = Resources.Load<SceneLoadingView>("Common_Prefab_Loading");
+            if (!prefab) throw new InvalidOperationException("Missing Common_Prefab_Loading.");
+            current = Instantiate(prefab);
+            var root = current.gameObject;
+            root.name = "Scene loading";
             DontDestroyOnLoad(root);
-            current = root.AddComponent<SceneLoadingView>();
             try
             {
-                current.Build();
+                current.Draw();
                 current.operation = start() ?? throw new InvalidOperationException("Scene load did not start.");
                 current.operation.allowSceneActivation = false;
                 current.operation.completed += current.Finish;
@@ -55,33 +57,6 @@ namespace S.UI
                 Destroy(root);
                 throw;
             }
-        }
-
-        void Build()
-        {
-            var canvas = GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = short.MaxValue;
-            GetComponent<Image>().color = Color.black;
-
-            var atlas = Resources.Load<Texture2D>("com_atlas_LoadingChase");
-            if (!atlas) throw new InvalidOperationException("Missing com_atlas_LoadingChase animation.");
-            chase = new GameObject("Chase", typeof(RectTransform)).GetComponent<RectTransform>();
-            chase.SetParent(transform, false);
-            chase.anchorMin = chase.anchorMax = chase.pivot = new Vector2(1f, 0f);
-            ivory = CreateBand("Ivory", atlas, BattleItemChoiceView.IvoryInk);
-            coral = CreateBand("Coral", atlas, Coral);
-            Draw();
-        }
-
-        RawImage CreateBand(string label, Texture texture, Color color)
-        {
-            var image = new GameObject(label, typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
-            image.rectTransform.SetParent(chase, false);
-            image.texture = texture;
-            image.color = color;
-            image.raycastTarget = false;
-            return image;
         }
 
         void Update()
@@ -151,16 +126,15 @@ namespace S.UI
             {
                 Time.timeScale = 0;
                 chase.gameObject.SetActive(false);
-                var notice = new GameObject("Transfer failed", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
-                notice.transform.SetParent(transform,false);
-                notice.rectTransform.sizeDelta = new Vector2(Screen.width,Screen.height);
-                notice.font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "SimHei", "PingFang SC", "Noto Sans CJK SC" }, 32);
+                notice.gameObject.SetActive(true);
+                LanguageFonts.Apply(notice);
                 notice.fontSize = Mathf.Clamp(Screen.width / 40, 18, 36);
                 notice.alignment = TextAnchor.MiddleCenter;
-                notice.text = $"未能进入 {rejected.MapId}，本局进度已保留\n\nR  重试      Esc  返回开始房间";
+                notice.text = Loc.Format("menu.mapError", rejected.MapId);
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
-                ProgressionPanel.CloseButton(transform, () => Recover(true));
+                close.gameObject.SetActive(true);
+                close.onClick.AddListener(() => Recover(true));
                 return;
             }
             current = null;

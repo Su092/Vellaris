@@ -1,0 +1,57 @@
+id	zh-CN	zh-TW	en
+mode.Single	单发	單發	Single Shot
+mode.Burst3	三连发	三連發	Burst
+mode.SemiAuto	半自动	半自動	Semi-Auto
+mode.FullAuto	全自动	全自動	Full Auto
+mode.Charge	蓄力	蓄力	Charge
+battle.stage	第 {0}/{1} 关	第 {0}/{1} 關	Stage {0}/{1}
+battle.final	最终关  {0}/{0}	最終關  {0}/{0}	Final Stage  {0}/{0}
+battle.portal	前往传送门	前往傳送門	Reach the portal
+battle.bossDown	首领已击败	已擊敗首領	Boss defeated
+battle.bossFight	首领战	首領戰	Boss fight
+battle.nextBoss	下一轮首领	下一輪首領	Next boss
+battle.elite	或击败精英 {0}/{1}	或擊敗菁英 {0}/{1}	or defeat elites {0}/{1}
+battle.countdown	首领倒计时	首領倒數	Boss in
+battle.reload	装填中	裝填中	Reloading
+battle.distance	传送门  {0} m	傳送門  {0} m	Portal  {0} m
+battle.retry	重试传送	重試傳送	Retry portal
+battle.goFinal	前往最终关	前往最終關	Enter final stage
+battle.goStage	前往第 {0} 关	前往第 {0} 關	Enter stage {0}
+battle.chest	打开宝箱	開啟寶箱	Open chest
+battle.shop	商店	商店	Shop
+battle.station	装配配件	裝配配件	Equip parts
+battle.bell	守夜铃  ·  已抵挡伤害	守夜鈴  ·  已抵擋傷害	Night Bell  ·  Damage blocked
+battle.magnet	磁铁  ·  吸取全图掉落物	磁鐵  ·  吸取全圖掉落物	Magnet  ·  All drops collected
+battle.unlock	解锁魔法物品  ·  {0}	解鎖魔法物品  ·  {0}	Magic item unlocked  ·  {0}
+battle.contractDone	合约完成  ·  {0}	合約完成  ·  {0}	Contract complete  ·  {0}
+practice.keys	{0} 装配     {1} 换枪     {2} 清零	{0} 裝配     {1} 換槍     {2} 歸零	{0} Equip    {1} Swap    {2} Reset
+practice.weapon	靶场   /   {0}	靶場   /   {0}	Range   /   {0}
+practice.total	总秒伤   {0:0.#}	總秒傷   {0:0.#}	Total DPS   {0:0.#}
+practice.record	峰值  {0:0.#}     累计  {1:0.#}	峰值  {0:0.#}     累計  {1:0.#}	Peak  {0:0.#}     Total  {1:0.#}
+practice.dps	秒伤  {0:0.#}	秒傷  {0:0.#}	DPS  {0:0.#}
+upgrade.choose	选择一项升级	選擇一項升級	Choose an Upgrade
+reward.boss	首领奖励 · 五选二	首領獎勵 · 五選二	Boss Rewards · Pick 2 of 5
+reward.two	选择两项奖励	選擇兩項獎勵	Pick Two Rewards
+reward.one	背包空间有限，选择一项奖励	背包空間有限，選擇一項獎勵	Limited bag space · Pick one
+reward.confirm	确定奖励  {0}/{1}	確認獎勵  {0}/{1}	Claim  {0}/{1}
+reward.noRoom	背包空间不足	背包空間不足	Not enough space
+reward.full	背包已满	背包已滿	Bag full
+reward.hide	收起奖励	收起獎勵	Hide Rewards
+reward.skip	跳过奖励	跳過獎勵	Skip Rewards
+reward.reopen	继续选择首领奖励	繼續選擇首領獎勵	Resume Boss Rewards
+reward.replaceWeapon	替换武器	替換武器	Swap Weapon
+reward.back	返回宝箱	返回寶箱	Back to Chest
+reward.makeSpace	还需腾出 {0} 格，请选择要替换的配件	還需騰出 {0} 格，請選擇要替換的配件	Choose parts to replace. Slots needed: {0}
+reward.get	获得  {0}	獲得  {0}	Gain  {0}
+reward.replaceClaim	确认替换并领取	確認替換並領取	Replace and Claim
+reward.cards	返回选卡	返回選卡	Back to Cards
+reward.arrange	整理与合成	整理與合成	Sort and Fuse
+reward.discard	将移除  {0}	將移除  {0}	Remove  {0}
+reward.replace	替换	替換	Replace
+reward.missing	背包还缺 {0} 格	背包還缺 {0} 格	Slots needed: {0}
+station.discard	丢弃	丟棄	Discard
+station.hold	停留 1.5 秒丢弃	停留 1.5 秒丟棄	Hold 1.5s to discard
+station.release	松手丢弃	放開丟棄	Release to discard
+station.back	{0} / Esc 返回	{0} / Esc 返回	{0} / Esc Back
+station.free	无限取用    点击装卸 · 拖动替换 · 至少保留一枚弹芯	無限取用    點選裝卸 · 拖曳替換 · 至少保留一枚彈芯	Unlimited · Click to equip or remove · Drag to swap · Keep one core
+station.tier	{0} 级	{0} 級	Lv. {0}

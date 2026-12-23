@@ -11,19 +11,17 @@ namespace S.Battle.UI
         {
             if (slots.Length >= capacity) return;
             var template = slots[0];
-            var topLeft = template.root.anchoredPosition;
-            var lastColumn = slots[7].root.anchoredPosition;
-            var bottomLeft = slots[8].root.anchoredPosition;
-            var size = template.root.rect.size;
-            float width = lastColumn.x - topLeft.x + size.x;
-            float height = topLeft.y - bottomLeft.y + size.y;
-            if (practice)
+            var min = template.root.anchoredPosition;
+            var max = min;
+            foreach (var slot in slots)
             {
-                // Use the broad centre of the station tray for the complete catalogue.
-                width += 150;
-                height += 32;
-                topLeft += new Vector2(-75, 29);
+                min = Vector2.Min(min, slot.root.anchoredPosition);
+                max = Vector2.Max(max, slot.root.anchoredPosition);
             }
+            var topLeft = new Vector2(min.x, max.y);
+            var size = template.root.rect.size;
+            float width = max.x - min.x + size.x;
+            float height = max.y - min.y + size.y;
             int rows = Mathf.Max(2, Mathf.RoundToInt(Mathf.Sqrt(capacity * height / width)));
             int columns = Mathf.CeilToInt((float)capacity / rows);
             var cell = new Vector2(width / columns, height / rows);

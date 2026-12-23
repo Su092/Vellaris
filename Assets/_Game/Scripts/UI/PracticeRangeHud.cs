@@ -11,57 +11,33 @@ namespace S.Battle.UI
         readonly RectTransform root;
         readonly Text current, record, weapon, shortcuts;
         GameSettings shownSettings;
+        GameLanguage shownLanguage;
         readonly Text[] labels;
         readonly double[] values;
         double lastPeak = -1, lastTotal = -1, lastCurrent = -1;
         S.Core.GunRuntime shownGun;
         static readonly Color32 Mint = new(165, 234, 208, 255);
-        static readonly Color32 Panel = new(61, 30, 52, 212);
 
-        internal PracticeRangeHud(RectTransform parent, BattleSession owner, PracticeRange practice)
+        internal PracticeRangeHud(RectTransform parent, BattleSession owner, PracticeRange practice, RectTransform prefab)
         {
             game = owner;
             range = practice;
-            root = MenuSettingsPanel.Place(parent, "靶场统计", 0, 0, 0, 0);
-            MenuSettingsPanel.Fill(root);
-            var panel = MenuSettingsPanel.Place(root, "全场", -112, -28, 390, 198);
-            panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.one;
-            Background(panel);
-            weapon = Label(panel, "", 0, 68, 350, 24);
-            current = Label(panel, "", 0, 21, 364, 38);
-            current.color = Mint;
-            record = Label(panel, "", 0, -26, 366, 23);
-            shortcuts = Label(panel, "", 0, -69, 354, 23);
+            root = Object.Instantiate(prefab, parent, false);
+            root.name = "靶场统计";
+            var panel = root.Find("全场");
+            weapon = panel.Find("Weapon").GetComponent<Text>();
+            current = panel.Find("Current").GetComponent<Text>();
+            record = panel.Find("Record").GetComponent<Text>();
+            shortcuts = panel.Find("Shortcuts").GetComponent<Text>();
             labels = new Text[range.Targets.Length];
             values = new double[labels.Length];
+            var template = root.Find("Target");
             for (int i = 0; i < labels.Length; i++)
             {
-                var plate = MenuSettingsPanel.Place(root, "单靶 " + (i + 1), 0, 0, 176, 42);
-                Background(plate);
-                labels[i] = Label(plate, "秒伤  0", 0, 0, 166, 24);
+                var plate = Object.Instantiate(template, root, false);
+                plate.name = "单靶 " + (i + 1);
+                labels[i] = plate.GetComponentInChildren<Text>(true);
             }
-        }
-
-        static void Background(RectTransform rect)
-        {
-            var fill = rect.gameObject.AddComponent<Image>();
-            fill.color = Panel;
-            fill.raycastTarget = false;
-        }
-
-        Text Label(Transform parent, string caption, int x, int y, int width, int size)
-        {
-            var label = MenuSettingsPanel.Place(parent, "Label", x, y, width, size + 12).gameObject.AddComponent<Text>();
-            label.font = game.Menus.LocalizedFont;
-            label.fontSize = size;
-            label.resizeTextForBestFit = true;
-            label.resizeTextMinSize = 14;
-            label.resizeTextMaxSize = size;
-            label.color = PartVisualLibrary.IvoryInk;
-            label.alignment = TextAnchor.MiddleCenter;
-            label.raycastTarget = false;
-            label.text = caption;
-            return label;
         }
 
         internal void SetVisible(bool visible) => root.gameObject.SetActive(visible);
@@ -69,15 +45,32 @@ namespace S.Battle.UI
         internal void Refresh()
         {
             if (!game.Playing) return;
+            if (shownLanguage != Loc.Current)
+            {
+                shownLanguage = Loc.Current;
+                shownGun = null;
+                shownSettings = null;
+                lastCurrent = lastTotal = lastPeak = -1;
+                LanguageFonts.Apply(shortcuts);
+                LanguageFonts.Apply(weapon);
+                LanguageFonts.Apply(current);
+                LanguageFonts.Apply(record);
+                for (int i = 0; i < labels.Length; i++)
+                {
+                    LanguageFonts.Apply(labels[i]);
+                    values[i] = -1;
+                }
+            }
             if (shownSettings != GameSettings.Current)
             {
                 shownSettings = GameSettings.Current;
-                shortcuts.text = $"{GameSettings.Caption(GameAction.Bag)} 装配     {GameSettings.Caption(GameAction.Cycle)} 换枪     {GameSettings.Caption(GameAction.ResetStats)} 清零";
+                shortcuts.text = Loc.Format("practice.keys", GameSettings.Caption(GameAction.Bag),
+                    GameSettings.Caption(GameAction.Cycle), GameSettings.Caption(GameAction.ResetStats));
             }
             if (shownGun != game.Gun)
             {
                 shownGun = game.Gun;
-                weapon.text = "靶场   /   " + BattlePauseView.WeaponName(game.EquippedFrame);
+                weapon.text = Loc.Format("practice.weapon", BattlePauseView.WeaponName(game.EquippedFrame));
             }
             double now = Time.timeAsDouble;
             var all = range.Combined;
@@ -85,13 +78,13 @@ namespace S.Battle.UI
             if (lastCurrent != all.Current)
             {
                 lastCurrent = all.Current;
-                current.text = $"总秒伤   {lastCurrent:0.#}";
+                current.text = Loc.Format("practice.total", lastCurrent);
             }
             if (lastPeak != all.Peak || lastTotal != all.Total)
             {
                 lastPeak = all.Peak;
                 lastTotal = all.Total;
-                record.text = $"峰值  {lastPeak:0.#}     累计  {lastTotal:0.#}";
+                record.text = Loc.Format("practice.record", lastPeak, lastTotal);
             }
 
             for (int i = 0; i < labels.Length; i++)
@@ -109,7 +102,7 @@ namespace S.Battle.UI
                 if (values[i] == meter.Current) continue;
                 values[i] = meter.Current;
                 labels[i].color = values[i] > 0 ? Mint : PartVisualLibrary.IvoryInk;
-                labels[i].text = $"秒伤  {values[i]:0.#}";
+                labels[i].text = Loc.Format("practice.dps", values[i]);
             }
         }
     }

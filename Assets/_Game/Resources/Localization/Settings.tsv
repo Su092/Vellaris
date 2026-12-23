@@ -1,0 +1,89 @@
+id	zh-CN	zh-TW	en
+settings.graphics	画面	畫面	Display
+settings.audio	音效	音效	Audio
+settings.controls	操控及按键	操作與按鍵	Controls
+settings.gameplay	游戏性	遊戲性	Gameplay
+settings.bindings	按键绑定	按鍵綁定	Key Bindings
+settings.language	语言 / Language	語言 / Language	Language
+settings.system	跟随系统	跟隨系統	System
+settings.frameCap	帧率上限	幀率上限	Frame Rate Limit
+settings.resolution	分辨率	解析度	Resolution
+settings.window	窗口模式	視窗模式	Window Mode
+settings.vsync	垂直同步	垂直同步	VSync
+settings.gamma	伽马矫正	伽瑪校正	Gamma
+settings.textSize	文本字体大小	文字大小	Text Size
+settings.eyeCare	护眼模式	護眼模式	Eye Comfort
+settings.reset	恢复全部默认设置	還原所有預設值	Reset All Settings
+settings.resetHint	已恢复默认，保存后生效	已還原預設值，儲存後生效	Defaults restored. Save to apply.
+settings.master	主音量	主音量	Master Volume
+settings.sound	音效音量	音效音量	Effects Volume
+settings.music	音乐音量	音樂音量	Music Volume
+settings.mute	后台静音	背景靜音	Mute in Background
+settings.sensitivity	鼠标灵敏度	滑鼠靈敏度	Mouse Sensitivity
+settings.horizontal	水平灵敏度	水平靈敏度	Horizontal
+settings.vertical	垂直灵敏度	垂直靈敏度	Vertical
+settings.invertX	水平反转	水平反轉	Invert X
+settings.invertY	垂直反转	垂直反轉	Invert Y
+settings.assist	辅助瞄准强度	輔助瞄準強度	Aim Assist
+settings.rebind	修改按键	變更按鍵	Rebind
+settings.immersive	沉浸模式	沉浸模式	Immersive Mode
+settings.damage	伤害数字	傷害數字	Damage Numbers
+settings.effects	特效透明度	特效透明度	Effect Opacity
+settings.map	小地图指向	小地圖方向	Minimap
+settings.forward	指向前方	指向前方	Fixed
+settings.follow	跟随玩家	跟隨玩家	Rotate
+settings.off	关	關	Off
+settings.low	低	低	Low
+settings.medium	中	中	Medium
+settings.high	高	高	High
+settings.small	小	小	Small
+settings.large	大	大	Large
+settings.enabled	开启	開啟	On
+settings.disabled	关闭	關閉	Off
+settings.controlsHint	滚动查看更多及按键绑定	捲動查看更多選項及按鍵綁定	Scroll down for key bindings
+settings.playHint	沉浸模式会隐藏游戏界面	沉浸模式會隱藏遊戲介面	Immersive mode hides the HUD
+settings.keysHint	点击按键修改，重复按键将互换	點選按鍵修改，重複按鍵將互換	Click to rebind. Duplicate keys swap.
+settings.press	请按下新按键	請按下新按鍵	Press a key
+settings.listen	支持键盘或鼠标，Esc 取消	支援鍵盤或滑鼠，Esc 取消	Keyboard or mouse. Esc to cancel.
+settings.invalid	请使用键盘或鼠标，Esc 取消	請使用鍵盤或滑鼠，Esc 取消	Use a key or mouse button. Esc to cancel.
+settings.swapped	已与「{0}」互换	已與「{0}」互換	Swapped with {0}
+settings.unlimited	不限	無限制	Unlimited
+settings.windowed	窗口化	視窗化	Windowed
+settings.fullscreen	独占全屏	獨佔全螢幕	Fullscreen
+settings.borderless	全屏无边框	無邊框全螢幕	Borderless
+settings.up	上一级	上一層	Back
+action.Fire	主要攻击模式	主要攻擊模式	Fire
+action.AttackMode	攻击模式切换	切換攻擊模式	Switch Fire Mode
+action.Forward	向前移动	向前移動	Move Forward
+action.Backward	向后移动	向後移動	Move Back
+action.Left	向左移动	向左移動	Move Left
+action.Right	向右移动	向右移動	Move Right
+action.Jump	跳跃	跳躍	Jump
+action.Interact	交互	互動	Interact
+action.Roll	翻滚	翻滾	Roll
+action.Cycle	切换武器	切換武器	Switch Weapon
+action.Slot1	快捷切换 1	快速切換 1	Quick Slot 1
+action.Slot2	快捷切换 2	快速切換 2	Quick Slot 2
+action.Slot3	快捷切换 3	快速切換 3	Quick Slot 3
+action.UseItem	使用道具	使用道具	Use Item
+action.CycleItem	切换道具	切換道具	Switch Item
+action.Reload	装填	裝填	Reload
+action.View	切换视角	切換視角	Switch View
+action.Bag	背包	背包	Bag
+action.Pointer	显示鼠标	顯示游標	Show Cursor
+action.ResetStats	靶场清零	靶場歸零	Reset Range Stats
+key.Mouse0	鼠标左键	滑鼠左鍵	Left Click
+key.Mouse1	鼠标右键	滑鼠右鍵	Right Click
+key.Mouse2	鼠标中键	滑鼠中鍵	Middle Click
+key.Mouse3	鼠标键 4	滑鼠鍵 4	Mouse 4
+key.Mouse4	鼠标键 5	滑鼠鍵 5	Mouse 5
+key.Mouse5	鼠标键 6	滑鼠鍵 6	Mouse 6
+key.Mouse6	鼠标键 7	滑鼠鍵 7	Mouse 7
+key.LeftShift	左 Shift	左 Shift	Left Shift
+key.RightShift	右 Shift	右 Shift	Right Shift
+key.LeftAlt	左 Alt	左 Alt	Left Alt
+key.RightAlt	右 Alt	右 Alt	Right Alt
+key.LeftControl	左 Ctrl	左 Ctrl	Left Ctrl
+key.RightControl	右 Ctrl	右 Ctrl	Right Ctrl
+key.Space	空格	空白鍵	Space
+key.Return	Enter	Enter	Enter

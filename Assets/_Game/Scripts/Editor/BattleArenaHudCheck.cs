@@ -88,18 +88,35 @@ public static class BattleArenaHudCheck
             hud.SetAmmo(23, 30);
             hud.SetBoss(26, 100);
             Canvas.ForceUpdateCanvases();
-            var bold = AssetDatabase.LoadAssetAtPath<Font>(FontDir+"Common_Font_Baloo2Bold.ttf");
-            var extra = AssetDatabase.LoadAssetAtPath<Font>(FontDir+"Common_Font_Baloo2ExtraBold.ttf");
+            var face = AssetDatabase.LoadAssetAtPath<Font>(FontDir+"VellarisDigits.fontsettings");
             var labels = hud.GetComponentsInChildren<Text>();
-            Require(labels.Length == 5 && bold && extra, "Expected five labels and both Baloo faces");
-            foreach (var label in labels)
+            var pause = hud.PauseButton.image;
+            var liquid = pause.transform.Find("Liquid").GetComponent<Image>();
+            var glyph = bindings.FindProperty("pauseGlyph").objectReferenceValue as Image;
+            Require(face && pause.sprite.name == "com_panel_start_4_0" &&
+                    liquid.sprite.name == "com_panel_start_3_0" && !liquid.raycastTarget &&
+                    glyph && glyph.sprite.name == "com_panel_start_2_0" && !glyph.raycastTarget &&
+                    bindings.FindProperty("resumeArt").objectReferenceValue.name == "com_panel_start_1_0",
+                    "Missing HUD pause layers or resume glyph");
+            foreach (string field in new[]{"timerText","healthText","bossText","levelText","ammoText","waterLabel"})
             {
-                Require(label.font == (label == hud.PauseButton.targetGraphic ? bold : extra) &&
-                        label.color == Color.white && label.GetComponent<Shadow>(),
-                        "Unexpected typography on "+label.name);
+                var label = bindings.FindProperty(field).objectReferenceValue as Text;
+                Require(label && label.font == face && label.color == Color.white,
+                        "Unexpected typography on " + field);
             }
             Require(labels.Any(t=>t.text=="02:46") && labels.Any(t=>t.text=="76 / 100") &&
-                    labels.Any(t=>t.text=="Lv. 3") && labels.Any(t=>t.text=="23 / 30"), "HUD value bindings");
+                    labels.Any(t=>t.text=="Lv.3") && labels.Any(t=>t.text=="23/30"), "HUD value bindings");
+            var boss = hud.BossBar.transform;
+            var bossText = bindings.FindProperty("bossText").objectReferenceValue as Text;
+            Require(bossText.transform.IsChildOf(boss) && bossText.text == "26 / 100", "Boss health value");
+            var portraitMask = boss.Find("Portrait Mask").GetComponent<Image>();
+            var portrait = portraitMask.transform.Find("Portrait").GetComponent<Image>();
+            var frame = portraitMask.transform.Find("Frame").GetComponent<Image>();
+            Require(portrait.sprite && !portrait.raycastTarget && !frame.raycastTarget &&
+                    AssetDatabase.GetAssetPath(frame.sprite) == "Assets/_Game/Res/UI/inside/com_panel_touxiangkuang.png" &&
+                    portraitMask.sprite == frame.sprite && !portraitMask.GetComponent<Mask>().showMaskGraphic &&
+                    portraitMask.rectTransform.anchoredPosition.x + portraitMask.rectTransform.rect.xMax <= 0,
+                    "Expected a framed portrait to the left of boss HP");
             var bars = hud.GetComponentsInChildren<BattleHudBar>();
             Require(bars.Length == 3, "Expected three bars");
             foreach (var bar in bars)
@@ -109,8 +126,9 @@ public static class BattleArenaHudCheck
                 var mask = (RectTransform)rt.Find("Fill Mask");
                 var fill = mask.Find("Fill").GetComponent<Image>();
                 Require(mask.offsetMin == Vector2.zero && mask.offsetMax == Vector2.zero &&
-                        fill.sprite == track.sprite && fill.material == track.material &&
-                        ((Color32)track.color).Equals(new Color32(223,211,230,144)) &&
+                        track.sprite.name == "com_loading_1_0" && mask.GetComponent<Image>().sprite == track.sprite &&
+                        fill is BattleHudLiquid && fill.type == Image.Type.Sliced &&
+                        fill.sprite.name == (bar.name.Contains("XPBar") ? "com_loading_2_0" : "com_loading_3_0") &&
                         !mask.GetComponent<Mask>().showMaskGraphic,
                         "Track and fill should have the same edge: "+bar.name);
                 foreach (float value in new[]{0f,.01f,.5f,1f})

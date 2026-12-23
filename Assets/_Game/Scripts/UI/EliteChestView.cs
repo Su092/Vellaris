@@ -16,24 +16,18 @@ namespace S.Battle.UI
         Font font;
         BattleItemChoiceView library;
         RectTransform layout;
-        RectTransform rewardLayout;
-        BattleItemChoiceView rewardChoices;
-        Button reopenReward;
+        [SerializeField] RectTransform rewardLayout, replacementPrefab;
+        [SerializeField] BattleItemChoiceView rewardChoices;
+        [SerializeField] Button reopenReward;
         RectTransform replacementLayout;
         Part[] lastOffers;
         bool lastReplacing;
 
-        internal static EliteChestView Create(Transform parent, Font font, BattleItemChoiceView library)
+        internal EliteChestView Create(Transform parent, Font font, BattleItemChoiceView library)
         {
-            var root = new GameObject("Elite chest", typeof(RectTransform), typeof(Image), typeof(EliteChestView));
-            var rect = (RectTransform)root.transform;
-            rect.gameObject.layer = parent.gameObject.layer;
-            rect.SetParent(parent, false);
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = rect.offsetMax = Vector2.zero;
-            root.GetComponent<Image>().color = Color.clear;
-            var view = root.GetComponent<EliteChestView>();
+            var view = Instantiate(this, parent, false);
+            view.name = "Elite chest";
+            LocalizedText.Button(view.reopenReward, "reward.reopen");
             view.font = font;
             view.library = library;
             return view;
@@ -55,12 +49,12 @@ namespace S.Battle.UI
         // Boss rewards are mandatory. Keep the current offers and picks until confirmed.
         internal void CollapseBossReward(BattleSession game)
         {
-            if (!reopenReward)
-                reopenReward = ActionButton(rewardLayout, "继续选择首领奖励", 0, -390, 340, () =>
-                {
-                    reopenReward.gameObject.SetActive(false);
-                    rewardChoices.ShowChest(game);
-                });
+            reopenReward.onClick.RemoveAllListeners();
+            reopenReward.onClick.AddListener(() =>
+            {
+                reopenReward.gameObject.SetActive(false);
+                rewardChoices.ShowChest(game);
+            });
             rewardChoices.Hide();
             reopenReward.gameObject.SetActive(true);
             S.UI.MenuNavigation.Open(reopenReward);
@@ -77,11 +71,6 @@ namespace S.Battle.UI
             if (!replacing)
             {
                 if (replacementLayout) replacementLayout.gameObject.SetActive(false);
-                if (!rewardLayout)
-                {
-                    rewardLayout = Node(transform, "Reward layout", 0f, 0f, 1920f, 1080f);
-                    rewardChoices = Instantiate(library, rewardLayout, false);
-                }
                 rewardLayout.gameObject.SetActive(true);
                 layout = rewardLayout;
                 rewardChoices.ShowChest(game);
@@ -95,46 +84,54 @@ namespace S.Battle.UI
                     Destroy(replacementLayout.gameObject);
                 }
                 S.UI.MenuNavigation.Open();
-                replacementLayout = Node(transform, "Replacement layout", 0f, 0f, 1600f, 900f);
+                replacementLayout = Instantiate(replacementPrefab, transform, false);
+                replacementLayout.name = "Replacement layout";
                 layout = replacementLayout;
+                LocalizedText.Bind(layout, "Weapon title", "reward.replaceWeapon");
+                LocalizedText.Bind(layout, "返回宝箱/Face/Label", "reward.back");
+                var cancel = layout.Find("CloseButton").GetComponent<Button>();
+                layout.Find("Weapon title").gameObject.SetActive(!game.ReplacingParts);
+                layout.Find("返回宝箱").gameObject.SetActive(!game.ReplacingParts);
+                layout.Find("Paper").gameObject.SetActive(game.ReplacingParts);
                 if (game.ReplacingParts)
                 {
+                    cancel.onClick.AddListener(game.CancelPartReplacement);
                     ShowBagReplacement(game);
                     LateUpdate();
                     return;
                 }
-                Label(layout, "替换武器", -495f, 305f, 470f, 90f, 62, Cream);
+                cancel.onClick.AddListener(game.CancelReplacement);
                 WeaponCard(game, game.ChestGun, -480, true);
                 int index = 0;
                 foreach (var gun in catalog)
                     if (game.CanSelectWeapon(gun)) WeaponCard(game, gun, 20 + 453 * index++, false);
-                ActionButton(layout, "返回宝箱", 0f, -325f, 245f, game.CancelReplacement);
-                S.UI.ProgressionPanel.CloseButton(layout, game.CancelReplacement);
+                layout.Find("返回宝箱").GetComponent<Button>().onClick.AddListener(game.CancelReplacement);
             }
             LateUpdate();
         }
 
         void ShowBagReplacement(BattleSession game)
         {
-            Fill(layout, "Paper", 0, 0, 1470, 770, Cream);
             int need = 2 - game.Run.FreeBagSlots;
-            Label(layout, $"还需腾出 {need} 格，请选择要替换的配件", 0, 306, 1350, 72, 46, Ink);
+            Label(layout, Loc.Format("reward.makeSpace", need), 0, 306, 1350, 72, 46, Ink);
             var names = new List<string>();
             for (int i = 0; i < game.Offers.Length; i++)
-                if (game.ChestSelected[i]) names.Add(Parts.Name(game.Offers[i]) + " Lv.1");
-            Label(layout, "获得  " + string.Join("    ", names), 0, 223, 1320, 56, 31, Ink);
+                if (game.ChestSelected[i]) names.Add(GameText.PartName(game.Offers[i]) + " Lv.1");
+            Label(layout, Loc.Format("reward.get", string.Join("    ", names)), 0, 223, 1320, 56, 31, Ink);
             var selected = new List<BagReplacement>();
             var bag = game.Run.Bag;
             var discard = Node(layout, "Replace preview", 0, -179, 1300, 55).gameObject.AddComponent<Text>();
-            discard.font = font;
+            LanguageFonts.Apply(discard);
+            discard.resizeTextForBestFit = true;
+            discard.resizeTextMaxSize = 30;
+            discard.resizeTextMinSize = 16;
             discard.color = Ink;
             discard.fontSize = 30;
             discard.alignment = TextAnchor.MiddleCenter;
-            var confirm = ActionButton(layout, "确认替换并领取", 380, -293, 320,
+            var confirm = ActionButton(layout, "reward.replaceClaim", 380, -293, 320,
                 () => game.ConfirmBoss(selected.ToArray()), false);
-            ActionButton(layout, "返回选卡", -380, -293, 280, game.CancelPartReplacement);
-            S.UI.ProgressionPanel.CloseButton(layout, game.CancelPartReplacement);
-            ActionButton(layout, "整理与合成", 0, -293, 280, game.ArrangeBossBag);
+            ActionButton(layout, "reward.cards", -380, -293, 280, game.CancelPartReplacement);
+            ActionButton(layout, "reward.arrange", 0, -293, 280, game.ArrangeBossBag);
             int rows = (bag.Length + 4) / 5;
             float height = 300f / rows;
             for (int i = 0; i < bag.Length; i++)
@@ -145,7 +142,7 @@ namespace S.Battle.UI
                 var face = Fill(layout, "Bag " + i, (i % 5 - 2) * 270, 175 - (i / 5 + .5f) * height, 249, height - 10, Mint);
                 var button = face.gameObject.AddComponent<Button>();
                 button.targetGraphic = face;
-                Label(face.transform, $"{Parts.Name(item.Kind)}  Lv.{item.Level}", 0, 0, 244, height - 12, 25, Ink);
+                Label(face.transform, $"{GameText.PartName(item.Kind)}  Lv.{item.Level}", 0, 0, 244, height - 12, 25, Ink);
                 button.onClick.AddListener(() =>
                 {
                     int found = selected.FindIndex(slot => slot.Index == index);
@@ -154,15 +151,15 @@ namespace S.Battle.UI
                     else return;
                     face.color = found >= 0 ? Mint : new Color32(249, 168, 151, 255);
                     confirm.interactable = selected.Count == need;
-                    discard.text = "将移除  " + string.Join("    ", selected.ConvertAll(slot =>
-                        Parts.Name(bag[slot.Index].Kind) + " Lv." + bag[slot.Index].Level));
+                    discard.text = Loc.Format("reward.discard", string.Join("    ", selected.ConvertAll(slot =>
+                        GameText.PartName(bag[slot.Index].Kind) + " Lv." + bag[slot.Index].Level)));
                 });
             }
         }
 
         void WeaponCard(BattleSession game, BattleHeldWeapon weapon, int x, bool incoming)
         {
-            var card = CardAt(x, 1f);
+            var card = CardAt(x, .83f);
             BindWeapon(card, weapon, "");
             card.descText.rectTransform.anchoredPosition += Vector2.up * 36f;
             card.button.enabled = false;
@@ -174,8 +171,8 @@ namespace S.Battle.UI
             int overflow = RunState.Overflow(game.RackFor(weapon), game.ChestGun.Frame);
             int free = game.Run.FreeBagSlots - game.SelectedParts;
             bool room = overflow <= free;
-            ActionButton(card.root.transform, room ? "替换" : $"背包还缺 {overflow - free} 格",
-                0f, -196f, 220f, () => game.ReplaceGun(weapon), room);
+            ActionButton(card.root.transform, room ? "reward.replace" : "reward.missing",
+                0f, -196f, 220f, () => game.ReplaceGun(weapon), room, overflow - free);
         }
 
         BattleItemChoiceView.CardSlot CardAt(float x, float scale)
@@ -190,10 +187,16 @@ namespace S.Battle.UI
 
         internal static void BindWeapon(BattleItemChoiceView.CardSlot card, BattleHeldWeapon weapon, string tag)
         {
+            LanguageFonts.Apply(card.nameText);
+            LanguageFonts.Apply(card.tagText);
+            LanguageFonts.Apply(card.descText);
             card.nameText.text = BattlePauseView.WeaponName(weapon.Frame);
             card.tagText.text = tag;
             card.descText.text = PartDetailView.GunDescription(weapon.Frame);
             card.descText.alignment = TextAnchor.UpperCenter;
+            card.descText.resizeTextForBestFit = true;
+            card.descText.resizeTextMinSize = 16;
+            card.descText.resizeTextMaxSize = card.descText.fontSize;
             card.iconFrame.enabled = false;
             PartVisualLibrary.BindIcon(card.iconImage, null, null);
             card.levelText.enabled = false;
@@ -217,10 +220,11 @@ namespace S.Battle.UI
             preview.Show(weapon);
         }
 
-        Button ActionButton(Transform parent, string caption, float x, float y, float width, Action action, bool enabled = true)
+        Button ActionButton(Transform parent, string key, float x, float y, float width, Action action, bool enabled = true, int missing = 0)
         {
             bool footer = parent == layout;
-            var face = Fill(parent, caption, x, y, width, 52f, footer ? Cream : enabled ? Ink : Muted);
+            string caption = missing > 0 ? Loc.Format(key, missing) : Loc.T(key);
+            var face = Fill(parent, Loc.Source(key), x, y, width, 52f, footer ? Cream : enabled ? Ink : Muted);
             var button = face.gameObject.AddComponent<Button>();
             button.targetGraphic = face;
             button.interactable = enabled;
@@ -232,7 +236,7 @@ namespace S.Battle.UI
         void Label(Transform parent, string caption, float x, float y, float w, float h, int size, Color color)
         {
             var label = Node(parent, "Caption", x, y, w, h).gameObject.AddComponent<Text>();
-            label.font = font;
+            label.font = Loc.Current == GameLanguage.English ? LanguageFonts.For(Loc.Current) : font;
             label.fontSize = size;
             label.resizeTextForBestFit = true;
             label.resizeTextMinSize = size - 5;

@@ -1,82 +1,87 @@
 using System;
 using S.AppServices;
-using S.Player;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace S.UI
 {
-    internal sealed class SaveMenu : MenuCards
+    public sealed class SaveMenu : MonoBehaviour
     {
-        readonly RectTransform overlay;
-        readonly Button[] cards = new Button[SaveSlots.Count], deletes = new Button[SaveSlots.Count];
-        readonly Text[] titles = new Text[SaveSlots.Count], details = new Text[SaveSlots.Count];
-        readonly Text message, backLabel;
-        readonly Button back;
-        readonly Action close;
-        int pending = -1;
-        internal bool IsOpen => overlay.gameObject.activeSelf;
+        [Serializable]
+        public class Slot
+        {
+            public Button card, action, remove;
+            public GameObject data, empty;
+            public Image caption;
+            public Text title, date, adventures;
+        }
 
-        internal SaveMenu(Button source, Action<int> load, Action close) : base(source)
+        public Slot[] slots;
+        public Sprite selectArt, createArt;
+        public Button back, trial, range;
+        public Text notice;
+        int pending = -1;
+        Action close;
+        internal bool IsOpen => gameObject.activeSelf;
+
+        internal void Bind(Action<int> load, Action<int> create, Action close)
         {
             this.close = close;
-            var parent = source.GetComponentInParent<Canvas>().rootCanvas.transform;
-            overlay = MenuSettingsPanel.Place(parent, "选择存档", 0, 0, 0, 0);
-            MenuSettingsPanel.Fill(overlay);
-            overlay.gameObject.AddComponent<Image>().color = new Color32(28, 14, 28, 226);
-            Label(overlay, "选择存档", 0, 298, 840, 72, 48, TextAnchor.MiddleCenter);
-            message = Label(overlay, "", 0, 226, 960, 54, 26, TextAnchor.MiddleCenter);
-            message.color = new Color32(179, 237, 211, 255);
-            for (int i = 0; i < cards.Length; i++)
+            LocalizedText.Button(trial, "menu.trials");
+            LocalizedText.Button(range, "menu.range");
+            LocalizedText.Art(transform.Find("Slots/存档界面").GetComponent<Image>(), "save.title", 66);
+            LocalizedText.Art(back.transform.Find("Face/Lettering").GetComponent<Image>(), "menu.main", 39);
+            for (int i = 0; i < slots.Length; i++)
             {
-                int index = i, y = 124 - i * 142;
-                var card = cards[i] = MakeButton(overlay, $"读取存档 {i + 1}", -96, y, 706, 120,
-                    () => load(index));
-                titles[i] = Label(card.transform, "", 0, 22, 632, 48, 31);
-                details[i] = Label(card.transform, "", 0, -23, 632, 42, 24);
-                details[i].color = new Color32(179, 237, 211, 255);
-                var remove = deletes[i] = MakeButton(overlay, $"删除存档 {i + 1}", 363, y, 172, 88,
-                    () => Delete(index));
-                Label(remove.transform, "删除", 0, 0, 160, 60, 26, TextAnchor.MiddleCenter);
+                int index = i;
+                var slot = slots[i];
+                LocalizedText.Bind(slot.data.transform, "Time label", "save.time");
+                LocalizedText.Bind(slot.data.transform, "Count label", "save.runs");
+                void Choose()
+                {
+                    if (pending >= 0 || !slot.action.interactable) return;
+                    if (SaveSlots.Occupied(index)) load(index);
+                    else create(index);
+                }
+                slot.action.onClick.AddListener(Choose);
+                slot.card.onClick.AddListener(Choose);
+                slot.remove.onClick.AddListener(() => Delete(index));
             }
-            back = MakeButton(overlay, "返回", 0, -296, 220, 76, Back);
-            backLabel = Label(back.transform, "返回", 0, 0, 200, 60, 28, TextAnchor.MiddleCenter);
-            ProgressionPanel.CloseButton(overlay, Back);
+            back.onClick.AddListener(Back);
             Hide();
         }
 
-        internal void Hide() => overlay.gameObject.SetActive(false);
+        internal void Hide() => gameObject.SetActive(false);
 
-        internal void Open(string notice = null)
+        internal void Open(string message = null)
         {
-            overlay.gameObject.SetActive(true);
-            overlay.SetAsLastSibling();
+            gameObject.SetActive(true);
+            transform.SetAsLastSibling();
             pending = -1;
-            backLabel.text = "返回";
-            message.text = notice ?? (SaveSlots.Full ? "存档已满，请删除一份旧存档后再新建游戏" :
-                "选择已有存档继续游戏，新游戏将使用第一个空位");
-            for (int i = 0; i < cards.Length; i++)
+            LanguageFonts.Apply(notice);
+            trial.interactable = range.interactable = true;
+            notice.text = message ?? (SaveSlots.Full ? Loc.T("save.full") : "");
+            for (int i = 0; i < slots.Length; i++)
             {
-                var data = SaveSlots.At(i);
-                cards[i].interactable = data != null;
-                deletes[i].gameObject.SetActive(SaveSlots.Occupied(i));
-                deletes[i].interactable = true;
-                deletes[i].GetComponentInChildren<Text>(true).text = "删除";
-                string title = $"存档 {i + 1}    ";
-                details[i].text = "";
-                if (data == null)
-                {
-                    titles[i].text = title + (SaveSlots.Occupied(i) ? "无法读取" : "空存档");
-                    continue;
-                }
-                string status = data.inBattle ? $"第 {data.battle.index + 1} 关   Lv. {data.battle.level}" :
-                    (string.IsNullOrEmpty(data.result) ? "准备房" : $"准备房   上次{data.result}");
-                var character = Array.Find(PlayerRoster.Load().Characters, c => c.id == data.character);
-                titles[i].text = title + status + (SaveSlots.Latest == i ? "    ·    最近游玩" : "");
-                string date = new DateTime(data.utc, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd  HH:mm");
-                details[i].text = $"{date}     {character?.displayName}     {data.trial}";
+                var s = slots[i];
+                var save = SaveSlots.At(i);
+                bool occupied = SaveSlots.Occupied(i);
+                s.data.SetActive(occupied);
+                s.empty.SetActive(!occupied);
+                s.remove.gameObject.SetActive(occupied);
+                s.remove.interactable = true;
+                s.card.interactable = s.action.interactable = !occupied || save != null;
+                s.caption.sprite = occupied ? selectArt : createArt;
+                LocalizedText.Art(s.caption, occupied ? "save.select" : "save.new", 29);
+                LanguageFonts.Apply(s.title);
+                LanguageFonts.Apply(s.date);
+                if (!occupied) continue;
+                s.title.text = save == null ? Loc.T("save.unreadable") : Loc.Format("save.slot", i + 1);
+                s.date.text = save == null ? "—" :
+                    Loc.Date(new DateTime(save.utc, DateTimeKind.Utc).ToLocalTime());
+                s.adventures.text = save == null ? "—" : save.adventures.ToString();
             }
-            MenuNavigation.Open(SaveSlots.Latest < 0 ? back : cards[SaveSlots.Latest]);
+            MenuNavigation.Open(slots[Math.Max(0, SaveSlots.Latest)].action);
         }
 
         internal void Back()
@@ -90,26 +95,25 @@ namespace S.UI
             if (pending != index)
             {
                 pending = index;
-                message.text = $"确定删除存档 {index + 1}？删除后无法恢复";
-                backLabel.text = "取消";
-                for (int i = 0; i < cards.Length; i++)
+                notice.text = Loc.Format("save.confirm", index + 1);
+                trial.interactable = range.interactable = false;
+                for (int i = 0; i < slots.Length; i++)
                 {
-                    cards[i].interactable = false;
-                    deletes[i].interactable = i == index;
+                    slots[i].action.interactable = slots[i].card.interactable = false;
+                    slots[i].remove.interactable = i == index;
                 }
-                deletes[index].GetComponentInChildren<Text>().text = "确认删除";
                 MenuNavigation.Open(back);
                 return;
             }
             try
             {
                 SaveSlots.Delete(index);
-                Open($"存档 {index + 1} 已删除，返回主页即可新建游戏");
+                Open(Loc.Format("save.deleted", index + 1));
             }
             catch (Exception ex)
             {
                 Debug.LogWarning(ex.Message);
-                Open("删除失败，请检查存档文件是否被占用");
+                Open(Loc.T("save.deleteError"));
             }
         }
     }

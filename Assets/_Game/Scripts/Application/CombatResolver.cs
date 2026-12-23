@@ -29,20 +29,21 @@ namespace S.AppServices
             if (shot.TrailKey != null) trails.Append(shot, start, end);
         }
 
-        public bool ApplySecondaryHit(BattleEnemy enemy, float amount, Part sourceFrame, Vector3 direction = default)
+        public bool ApplySecondaryHit(BattleEnemy enemy, float amount, Part sourceFrame,
+            DamageKind kind, Vector3 direction = default)
         {
             if (!enemy) return false;
             int breaks = enemy.PracticeBreaks;
-            if (!enemy.Hit(amount, direction, sourceFrame)) return false;
+            if (!enemy.Hit(amount, direction, sourceFrame, kind)) return false;
             bool killed = enemy.Hp <= 0f;
             session.Hud.ConfirmHit(killed);
             return killed || enemy.PracticeBreaks != breaks;
         }
 
         // Damage from a secondary effect can deliver the finishing blow, but does not spawn another copy of itself.
-        internal void Secondary(Shot shot, BattleEnemy enemy, float amount, Vector3 direction = default)
+        internal void Secondary(Shot shot, BattleEnemy enemy, float amount, DamageKind kind, Vector3 direction = default)
         {
-            if (ApplySecondaryHit(enemy, amount, shot.SourceFrame, direction))
+            if (ApplySecondaryHit(enemy, amount, shot.SourceFrame, kind, direction))
                 OnKill(shot, enemy.Aim, direction);
         }
 
@@ -61,6 +62,7 @@ namespace S.AppServices
         {
             if (!target || target.IsDead || target.Hp <= 0f || !session.Playing) return;
             int breaks = target.PracticeBreaks;
+            var kind = DamageKind.Direct;
             var fx = shot.Effects;
             if (shot.Kind == Part.FocusCore && target.CountFocusHit(shot))
             {
@@ -74,12 +76,13 @@ namespace S.AppServices
                 float chance = fx.CriticalChance + (target.Frozen ? fx.FrozenChance : 0f);
                 if (chance > 0f && Random.value < chance)
                 {
+                    kind = DamageKind.Critical;
                     amount *= 2f + fx.CriticalBonus;
                     if (fx.CriticalRefund > 0)
                         session.SourceGun(shot.SourceFrame)?.LuckyRefund(fx.CriticalRefund, fx.RefundCooldown);
                 }
             }
-            if (direct && !target.Hit(amount, dir, shot.SourceFrame)) return;
+            if (direct && !target.Hit(amount, dir, shot.SourceFrame, kind)) return;
             if (fx?.MoveBonus > 0f) session.GrantMovement(fx.MoveBonus, fx.MoveTime * shot.Duration);
             if (target.Hp > 0f)
             {
@@ -151,7 +154,7 @@ namespace S.AppServices
             using var scope = PhysicsQueryService.OverlapSphere(point, radius, EnemyMask);
             for (int i = 0; i < scope.Count; i++)
                 if (scope.Buffer[i].TryGetComponent<BattleEnemy>(out var target))
-                    Secondary(shot, target, damage, target.Aim - point);
+                    Secondary(shot, target, damage, DamageKind.Blast, target.Aim - point);
         }
 
         internal BattleEnemy Nearest(Vector3 from, float radius, List<BattleEnemy> excluded = null)
@@ -198,7 +201,8 @@ namespace S.AppServices
                     if (dir.sqrMagnitude < .001f) dir = Vector3.forward;
                     session.ModifierArt.Lightning(point, to, next.BodyRadius);
                     if (lightning)
-                        Secondary(shot, next, damage * shot.Lightning * (shot.IsBeam ? 1f : 1f + fx.BeamBonus), dir);
+                        Secondary(shot, next, damage * shot.Lightning * (shot.IsBeam ? 1f : 1f + fx.BeamBonus),
+                            DamageKind.Lightning, dir);
                     else
                     {
                         HitTarget(shot, next, to, dir, damage, true);
@@ -295,7 +299,7 @@ namespace S.AppServices
                     {
                         if (!scope.Buffer[i].TryGetComponent<BattleEnemy>(out var e)) continue;
                         e.PullToward(point, pullSpeed);
-                        if (ticks > 0) Secondary(shot, e, ticks * tick);
+                        if (ticks > 0) Secondary(shot, e, ticks * tick, DamageKind.Gravity);
                     }
                 }
             }

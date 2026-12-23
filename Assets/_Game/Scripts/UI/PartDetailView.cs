@@ -41,32 +41,52 @@ namespace S.Battle.UI
         {
             if (kind == Part.Echo)
             {
-                if (!equipped) return "装配后 · 复制左侧紧邻核心或插件";
+                if (!equipped) return Loc.T("scope.copy");
                 int source = gun?.CopySource(sourceSlot) ?? -1;
-                return source < 0 ? "左侧相邻槽为空" : $"复制左侧第 {source + 1} 槽物品";
+                return source < 0 ? Loc.T("scope.empty") : Loc.Format("scope.copySlot", source + 1);
             }
-            if (kind == Part.Promote) return !equipped ? "装配后 · 强化左侧紧邻核心或插件" :
-                count == 0 ? "当前无生效目标" : "强化左侧相邻槽";
+            if (kind == Part.Promote) return !equipped ? Loc.T("scope.boost") :
+                count == 0 ? Loc.T("scope.none") : Loc.T("scope.boostLeft");
             if (kind == Part.Rest || kind == Part.Pull)
-                return !equipped ? "装配后 · 右侧紧邻核心" : count == 0 ? "当前无生效目标" : "影响右侧紧邻核心";
+                return !equipped ? Loc.T("scope.adjacent") : count == 0 ? Loc.T("scope.none") : Loc.T("scope.rightCore");
             bool weaponStat = GameDataCatalog.Current.HasPart(kind)
                 && GameDataCatalog.Current.GetPart(kind).LogicScope == PartLogicScope.WholeGunWeapon;
             if (!equipped)
             {
                 string rule = scope switch
                 {
-                    PartScope.Self => "自身",
-                    PartScope.RightOne => "右侧最近一枚弹芯",
-                    PartScope.LeftOne => "左侧最近一个配件",
-                    PartScope.RightTwo => "右侧最近两枚弹芯",
-                    PartScope.BothSides => "左右各一枚弹芯",
-                    _ => weaponStat ? "整把武器" : "全枪弹芯"
+                    PartScope.Self => Loc.T("scope.self"),
+                    PartScope.RightOne => Loc.T("scope.rightOne"),
+                    PartScope.LeftOne => Loc.T("scope.leftOne"),
+                    PartScope.RightTwo => Loc.T("scope.rightTwo"),
+                    PartScope.BothSides => Loc.T("scope.both"),
+                    _ => weaponStat ? Loc.T("scope.weapon") : Loc.T("scope.cores")
                 };
-                return $"装配后 · {rule}";
+                return Loc.Format("scope.equip", rule);
             }
-            if (weaponStat) return "作用于整把武器";
-            if (scope == PartScope.Self) return "作用于自身";
-            return count == 0 ? "当前无生效目标" : $"影响 {count} 枚弹芯";
+            if (weaponStat) return Loc.T("scope.all");
+            if (scope == PartScope.Self) return Loc.T("scope.itself");
+            return count == 0 ? Loc.T("scope.none") : Loc.Format("scope.count", count);
+        }
+
+        void OnEnable()
+        {
+            LanguageFonts.Apply(title);
+            LanguageFonts.Apply(tag);
+            LanguageFonts.Apply(description);
+            // Keep the lower bound independent of the player's text size. Long descriptions
+            // must still fit the fixed tooltip when a large accessibility scale is selected.
+            Fit(title, 17);
+            Fit(tag, 15);
+            Fit(description, 16);
+            description.verticalOverflow = VerticalWrapMode.Truncate;
+        }
+
+        static void Fit(Text text, int minimum)
+        {
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = Mathf.Min(text.fontSize, minimum);
+            text.resizeTextMaxSize = text.fontSize;
         }
 
         void Awake()
@@ -94,15 +114,11 @@ namespace S.Battle.UI
         void SetItem(ChainItem item, int index)
         {
             var info = PartVisualLibrary.GetInfo(item.Kind, item.Level);
-            title.text = Parts.Name(item.Kind);
+            title.text = GameText.PartName(item.Kind);
             tier.text = PartVisualLibrary.TierLabel(item.Level);
             tag.text = info.Tag;
             int countAffected = HighlightTargets(index);
             bool equipped = equipment != null && index >= 0 && index < equipment.Length;
-            description.resizeTextForBestFit = true;
-            description.resizeTextMaxSize = description.fontSize;
-            description.resizeTextMinSize = Mathf.RoundToInt(description.fontSize * .65f);
-            description.verticalOverflow = VerticalWrapMode.Truncate;
             description.text = RangeCaption(item.Kind, info.Scope, equipped, countAffected, index)
                 + "\n" + info.Description;
             bool ammo = info.Rarity == PartRarity.Ammo;
@@ -122,7 +138,7 @@ namespace S.Battle.UI
         internal static string GunDescription(Part frame)
         {
             var stats = GunStats.For(frame);
-            return $"伤害 {stats.Damage}\n射速 {stats.Rate:0.#}\n配件槽 {stats.Slots}\n弹药量 {stats.Magazine}";
+            return Loc.Format("weapon.stats", stats.Damage, stats.Rate, stats.Slots, stats.Magazine);
         }
 
         internal void ShowGun(Component anchor, BattleHeldWeapon weapon)
@@ -133,7 +149,7 @@ namespace S.Battle.UI
             title.text = BattlePauseView.WeaponName(weapon.Frame);
             var frame = weapon.Frame;
             tier.text = "";
-            tag.text = "武器";
+            tag.text = Loc.T("common.weapon");
             description.text = GunDescription(frame);
             foreach (var mark in marks) mark.enabled = false;
             HighlightTargets(-1);

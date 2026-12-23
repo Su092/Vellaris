@@ -13,8 +13,11 @@ Shader "S/Outdoor/Procedural Sky"
             #pragma target 3.0
             #include "UnityCG.cginc"
             float _Night, _ArenaGreenBlend;
-            float3 SkyTone(float3 day, float3 night, float3 green)
+            float _ArenaTonePreview;
+            float3 _ToneZenith, _ToneHorizon, _ToneCloud, _ToneFarHills, _ToneCliffLight, _ToneCliffShade;
+            float3 SkyTone(float3 day, float3 night, float3 green, float3 preview)
             {
+                if (_ArenaTonePreview > .5) return preview;
                 return lerp(lerp(day / 255., night, saturate(_Night)),green / 255.,_ArenaGreenBlend);
             }
             struct Interpolators { float4 pos : SV_POSITION; float3 ray : TEXCOORD0; };
@@ -56,20 +59,20 @@ Shader "S/Outdoor/Procedural Sky"
                 float a = atan2(ray.x,ray.z);
                 float turns = a / (2*UNITY_PI);
                 float y = ray.y;
-                float3 horizon = SkyTone(float3(203,173,151),float3(.415,.145,.46),float3(203,216,155));
-                float3 zenith = SkyTone(float3(211,133,121),float3(.22,.047,.33),float3(101,175,144));
+                float3 horizon = SkyTone(float3(203,173,151),float3(.415,.145,.46),float3(203,216,155),_ToneHorizon);
+                float3 zenith = SkyTone(float3(211,133,121),float3(.22,.047,.33),float3(101,175,144),_ToneZenith);
                 float3 col = lerp(horizon,zenith,smoothstep(-.035,.73,y));
 
                 // One broad wind-swept bank dissolves at its ends like a flat painted shape.
                 float wind = .37 + .032*sin(3*a+.4) + .022*cos(5*a);
                 float depth = .014 + .020*cos(2*a-.7) + .011*sin(7*a);
                 float cloud = cover(abs(y-wind), depth) * smoothstep(.002,.015,depth);
-                col = lerp(col,SkyTone(float3(217,167,152),float3(.45,.17,.47),float3(184,211,161)),cloud*.36);
+                col = lerp(col,SkyTone(float3(217,167,152),float3(.45,.17,.47),float3(184,211,161),_ToneCloud),cloud*.36);
 
                 float face;
                 float farHeight = .069 + .028*sin(3*a-.4) + .016*cos(7*a)
                                 + mesa(turns,11,15,.77,face);
-                float3 farTone = SkyTone(float3(207,153,153),float3(.33,.112,.398),float3(163,193,141));
+                float3 farTone = SkyTone(float3(207,153,153),float3(.33,.112,.398),float3(163,193,141),_ToneFarHills);
                 col = lerp(col,farTone,cover(y,farHeight));
 
                 float nearHeight = .004 + .018*cos(5*a+.7) + .011*sin(9*a)
@@ -84,8 +87,8 @@ Shader "S/Outdoor/Procedural Sky"
                     nearHeight = spur;
                     face = smoothstep(-.016,-.013,spurAxis);
                 }
-                float3 rockLight = SkyTone(float3(210,143,138),float3(.292,.092,.366),float3(145,179,123));
-                float3 rockShade = SkyTone(float3(212,124,131),float3(.248,.065,.329),float3(124,162,111));
+                float3 rockLight = SkyTone(float3(210,143,138),float3(.292,.092,.366),float3(145,179,123),_ToneCliffLight);
+                float3 rockShade = SkyTone(float3(212,124,131),float3(.248,.065,.329),float3(124,162,111),_ToneCliffShade);
                 col = lerp(col,lerp(rockLight,rockShade,face),cover(y,nearHeight));
                 #ifndef UNITY_COLORSPACE_GAMMA
                     col = GammaToLinearSpace(col);

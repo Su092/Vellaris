@@ -600,7 +600,7 @@ namespace S.Battle
             {
                 bellReady = false;
                 grace = PlayerDef.HitGrace;
-                Hud.NotifyProgress("守夜铃  ·  已抵挡伤害");
+                Hud.NotifyProgress("battle.bell");
                 return;
             }
             if (Restricted(ContractKind.Fragile)) damage *= 1.5f;
@@ -645,7 +645,7 @@ namespace S.Battle
         internal void ActivateMagnet()
         {
             MagnetPulse++;
-            Hud.NotifyProgress("磁铁  ·  吸取全图掉落物");
+            Hud.NotifyProgress("battle.magnet");
         }
 
         internal bool RollMagnetDrop()

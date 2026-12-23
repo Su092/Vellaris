@@ -102,7 +102,7 @@ namespace S.AppServices
                 for (int j = 0; j < scope.Count; j++)
                 {
                     if (!scope.Buffer[j].TryGetComponent<BattleEnemy>(out var enemy) || !path.Hit.Add(enemy)) continue;
-                    game.Combat.Secondary(path.Shot, enemy, path.Shot.Damage * path.Shot.Effects.TrailRatio);
+                    game.Combat.Secondary(path.Shot, enemy, path.Shot.Damage * path.Shot.Effects.TrailRatio, DamageKind.Trail);
                 }
             }
         }

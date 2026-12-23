@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using S.Core;
+using S.Core.Progression;
+using S.Core.Spawning;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -10,7 +12,7 @@ namespace S.Battle.UI
     {
         public enum Marker { Enemy, Chest, Upgrade, Shop, Exit }
         [SerializeField] BattleHudBar boss, health, experience;
-        [SerializeField] Text timerText, healthText, levelText, ammoText;
+        [SerializeField] Text timerText, healthText, bossText, levelText, ammoText;
         [SerializeField] Image reticle, playerArrow;
         [SerializeField] BattleHitMarker hitMarker;
         [SerializeField] RectTransform map;
@@ -24,42 +26,26 @@ namespace S.Battle.UI
         public BattleHudBar BossBar => boss;
         public event Action PauseRequested;
 
-        Text attackModeLabel;
+        [SerializeField] Text attackModeLabel;
+        [SerializeField] CanvasGroup[] cornerGroups;
+        [SerializeField] Image pauseGlyph;
+        [SerializeField] Sprite pauseArt, resumeArt;
         (AttackMode mode, int count, KeyCode key) shownMode;
+        float modeUntil;
 
         void SyncAttackMode(GunRuntime gun)
         {
             var key = GameSettings.Key(GameAction.AttackMode);
-            if (attackModeLabel && shownMode == (gun.Mode, gun.ModeCount, key)) return;
-            if (!attackModeLabel)
-            {
-                var rect = S.UI.MenuSettingsPanel.Place(ammoText.transform.parent, "攻击模式", -42, 232, 338, 42);
-                rect.anchorMin = rect.anchorMax = new Vector2(1, 0);
-                rect.pivot = new Vector2(1, .5f);
-                attackModeLabel = rect.gameObject.AddComponent<Text>();
-                attackModeLabel.font = game.Menus.LocalizedFont;
-                attackModeLabel.fontSize = 25;
-                attackModeLabel.resizeTextForBestFit = true;
-                attackModeLabel.resizeTextMinSize = 16;
-                attackModeLabel.resizeTextMaxSize = 25;
-                attackModeLabel.raycastTarget = false;
-                attackModeLabel.alignment = TextAnchor.MiddleRight;
-                attackModeLabel.color = PartVisualLibrary.IvoryInk;
-                var shadow = rect.gameObject.AddComponent<Shadow>();
-                shadow.effectDistance = Vector2.down * 2f;
-                shadow.effectColor = new Color32(50, 23, 49, 200);
-            }
+            attackModeLabel.enabled = game.Playing && Time.time < modeUntil;
+            if (shownMode == (gun.Mode, gun.ModeCount, key)) return;
+            if (shownMode.count > 0) modeUntil = Time.time + 2.5f;
             shownMode = (gun.Mode, gun.ModeCount, key);
-            string mode = gun.Mode switch {
-                AttackMode.Single => "单发", AttackMode.Burst3 => "三连发",
-                AttackMode.SemiAuto => "半自动", AttackMode.FullAuto => "全自动",
-                AttackMode.Charge => "蓄力", _ => ""
-            };
+            string mode = Loc.T("mode." + gun.Mode);
             attackModeLabel.text = gun.ModeCount > 1 ? $"[{GameSettings.Caption(key)}]  {mode}" : mode;
         }
 
-        Text waterLabel;
-        RectTransform waterIconRect;
+        [SerializeField] Text waterLabel;
+        [SerializeField] RectTransform waterIconRect;
         int shownWater = -1;
         Text interactionPromptLabel;
         string shownPrompt;
@@ -69,9 +55,11 @@ namespace S.Battle.UI
         readonly Stack<Image> unusedEnemyMarkers = new Stack<Image>();
         readonly ChainItem[] shownItems = new ChainItem[3];
         BattleSession game;
-        BattleHudHealthFeedback healthFeedback;
+        BattleHudHealthFeedback healthFeedback, bossFeedback;
         int shownSeconds = -1, selectedSlot = -1;
         (int xp, int need, int level) shownExperience;
+        float experienceFrom, experienceTarget;
+        double experienceStarted;
         (int ammo, int capacity, bool reloading) shownWeapon;
         float shownBossHp = -1f, shownBossMax = -1f;
         Transform player;
@@ -84,6 +72,7 @@ namespace S.Battle.UI
         Vector2 bossHome;
         float bossEntrance;
 
+        [SerializeField] RectTransform practicePrefab;
         PracticeRangeHud rangeHud;
         CanvasGroup visibility;
         DamageNumbers damage;
@@ -145,51 +134,19 @@ namespace S.Battle.UI
             visibleBars = count;
         }
 
-        internal void ShowDamage(Vector3 point, float amount)
+        internal void ShowDamage(BattleEnemy enemy, float amount, DamageKind kind)
         {
             var settings = GameSettings.Current;
             if (!game || settings.immersive || settings.damageSize == 0 || amount <= 0) return;
-            damage ??= new DamageNumbers((RectTransform)transform, timerText.font);
-            damage.Show(point, amount, settings.damageSize);
+            damage ??= new DamageNumbers((RectTransform)transform, healthText);
+            damage.Show(enemy, kind, amount, settings.damageSize);
         }
 
         internal void BindRange(PracticeRange range)
         {
             timerText.gameObject.SetActive(false);
             waterLabel.transform.parent.gameObject.SetActive(false);
-            rangeHud = new PracticeRangeHud((RectTransform)transform, game, range);
-        }
-
-        void CreateWaterCounter()
-        {
-            var group = (RectTransform)new GameObject("Water points", typeof(RectTransform), typeof(Canvas)).transform;
-            group.SetParent(timerText.transform.parent, false);
-            group.anchorMin = group.anchorMax = Vector2.one;
-            group.pivot = new Vector2(1f, .5f);
-            group.sizeDelta = new Vector2(215f, 76f);
-            group.anchoredPosition = new Vector2(timerText.rectTransform.anchoredPosition.x + timerText.rectTransform.rect.xMax, -123f);
-            var overlay = group.GetComponent<Canvas>();
-            overlay.overrideSorting = true;
-            overlay.sortingOrder = 80;
-
-            var image = new GameObject("Water icon", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-            image.rectTransform.SetParent(group, false);
-            waterIconRect = image.rectTransform;
-            waterIconRect.anchorMin = waterIconRect.anchorMax = new Vector2(1f, .5f);
-            waterIconRect.pivot = new Vector2(1f, .5f);
-            waterIconRect.sizeDelta = new Vector2(72f, 72f);
-            image.sprite = waterIcon;
-            image.raycastTarget = false;
-            waterLabel = Instantiate(timerText, group, false);
-            waterLabel.name = "Balance";
-            var labelRect = waterLabel.rectTransform;
-            labelRect.anchorMin = labelRect.anchorMax = new Vector2(1f, .5f);
-            labelRect.pivot = new Vector2(1f, .5f);
-            labelRect.sizeDelta = new Vector2(144f, 72f);
-            labelRect.anchoredPosition = Vector2.zero;
-            waterLabel.alignment = TextAnchor.MiddleRight;
-            waterLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
-            waterLabel.verticalOverflow = VerticalWrapMode.Overflow;
+            rangeHud = new PracticeRangeHud((RectTransform)transform, game, range, practicePrefab);
         }
 
         void CreateInteractionPrompt(Font promptFont)
@@ -225,8 +182,10 @@ namespace S.Battle.UI
         void OnDisable()
         {
             pauseButton.onClick.RemoveListener(RequestPause);
+            damage?.Clear();
             hitMarker.enabled = false;
             healthFeedback?.Clear();
+            bossFeedback?.Clear();
         }
 
         internal void Bind(BattleSession session)
@@ -250,12 +209,13 @@ namespace S.Battle.UI
                 if (!boss.TryGetComponent(out bossAppearance)) bossAppearance = boss.gameObject.AddComponent<CanvasGroup>();
                 bossHome = ((RectTransform)boss.transform).anchoredPosition;
             }
-            if (!waterLabel) CreateWaterCounter();
             if (!interactionPromptLabel) CreateInteractionPrompt(session.Menus ? session.Menus.LocalizedFont : null);
             SetMapPlayer(session.transform);
             healthFeedback ??= new BattleHudHealthFeedback(health, BattleDamageVignette.Create(transform));
-            SetHealthLabel(session.Hp, PlayerDef.MaxHp);
+            bossFeedback ??= new BattleHudHealthFeedback(boss);
+            SetHealthLabel(healthText, session.Hp, PlayerDef.MaxHp);
             healthFeedback.Snap(Fraction(session.Hp, PlayerDef.MaxHp));
+            shownExperience = default;
             SyncValues();
         }
 
@@ -269,7 +229,25 @@ namespace S.Battle.UI
                 visibility.blocksRaycasts = !hidden;
                 visibility.interactable = !hidden;
             }
-            if (waterIconRect) waterIconRect.parent.GetComponent<Canvas>().enabled = !hidden;
+            bool clearCorners = game.Screen == ScreenState.Pause;
+            foreach (var corner in cornerGroups)
+                corner.alpha = clearCorners ? 0 : 1;
+            if (!game.IsPractice)
+            {
+                var balance = waterIconRect.parent.GetComponent<Canvas>();
+                balance.enabled = !hidden;
+                balance.overrideSorting = game.Screen == ScreenState.Shop;
+                if (balance.overrideSorting) balance.sortingOrder = 80;
+                balance.gameObject.SetActive(game.Screen != ScreenState.Pause);
+            }
+            bool resume = game.Screen == ScreenState.Bag;
+            var glyph = resume ? resumeArt : pauseArt;
+            if (pauseGlyph.sprite != glyph)
+            {
+                pauseGlyph.sprite = glyph;
+                pauseGlyph.SetNativeSize();
+                pauseGlyph.rectTransform.anchoredPosition = new Vector2(resume ? 3 : -1, 0);
+            }
             if (!value)
             {
                 damage?.Clear();
@@ -285,20 +263,29 @@ namespace S.Battle.UI
                 shownPrompt = null;
                 interactionPromptLabel.gameObject.SetActive(false);
             }
-            if (!value && !keepHealthFeedback) healthFeedback?.Clear();
+            if (!value && !keepHealthFeedback)
+            {
+                healthFeedback?.Clear();
+                bossFeedback?.Clear();
+            }
         }
 
         Text stageLabel, progressLabel;
-        string notice;
+        readonly List<(string key, MagicItem item, int water)> notices = new();
         float noticeUntil;
         int shownProgress = -1;
 
-        internal void NotifyProgress(string message)
+        internal void NotifyProgress(string key, MagicItem item = MagicItem.None, int water = 0)
         {
-            notice = Time.time < noticeUntil ? notice + "\n" + message : message;
+            if (Time.time >= noticeUntil) notices.Clear();
+            notices.Add((key, item, water));
             noticeUntil = Time.time + 4f;
             shownProgress = -1;
         }
+
+        string NoticeText() => string.Join("\n", notices.ConvertAll(n =>
+            n.item != MagicItem.None ? Loc.Format(n.key, GameText.Magic(n.item)) :
+            n.water != 0 ? Loc.Format(n.key, Loc.Format("contract.prize", n.water)) : Loc.T(n.key)));
 
         void SyncContract()
         {
@@ -317,17 +304,17 @@ namespace S.Battle.UI
                 progressLabel.name = "Contract progress";
                 var rect = progressLabel.rectTransform;
                 rect.pivot = Vector2.one;
-                rect.anchoredPosition = new Vector2(-36, -220);
+                rect.anchoredPosition = new Vector2(-75, -260);
                 rect.sizeDelta = new Vector2(670, 166);
                 progressLabel.alignment = TextAnchor.UpperRight;
-                progressLabel.fontSize = 25;
+                progressLabel.fontSize = progressLabel.resizeTextMaxSize = 25;
             }
             progressLabel.enabled = true;
             int value = notify ? -2 : contract.Progress;
             if (value == shownProgress) return;
             shownProgress = value;
-            progressLabel.text = notify ? notice :
-                $"{contract.Name}  ·  {contract.Goal} {value}/{contract.Target}\n{contract.Restriction}";
+            progressLabel.text = notify ? NoticeText() :
+                $"{GameText.ContractName(contract)}  ·  {GameText.Goal(contract)} {value}/{contract.Target}\n{GameText.Penalty(contract)}";
         }
 
         (int stage, int kills, int round, bool safe, bool active, bool exit) shownStage;
@@ -336,15 +323,22 @@ namespace S.Battle.UI
         {
             if (game.IsPractice) return;
             var value = (game.Stage, game.Director.EliteKills, game.Round, game.Safe, game.Boss && game.Boss.Hp > 0, game.CanExit);
-            if (stageLabel && shownStage == value) return;
+            bool showGoal = game.Playing && (game.Safe || value.Item5 || game.Round > 0 || game.Director.EliteKills > 0);
+            if (stageLabel)
+            {
+                stageLabel.enabled = showGoal;
+                if (shownStage == value) return;
+            }
             shownStage = value;
             if (!stageLabel)
             {
                 stageLabel = Instantiate(timerText, timerText.transform.parent, false);
                 stageLabel.name = "Map progress";
-                stageLabel.font = game.Menus.LocalizedFont;
+                LanguageFonts.Apply(stageLabel);
                 stageLabel.fontSize = 27;
-                stageLabel.resizeTextForBestFit = false;
+                stageLabel.resizeTextForBestFit = true;
+                stageLabel.resizeTextMinSize = 16;
+                stageLabel.resizeTextMaxSize = 27;
                 stageLabel.alignment = TextAnchor.MiddleRight;
                 var rect = stageLabel.rectTransform;
                 rect.anchorMin = rect.anchorMax = Vector2.one;
@@ -353,16 +347,35 @@ namespace S.Battle.UI
                 var timer = timerText.rectTransform;
                 rect.anchoredPosition = timer.anchoredPosition + Vector2.right * (timer.rect.xMin - 16f);
                 stageLabel.raycastTarget = false;
+                stageLabel.enabled = showGoal;
             }
-            string stage = game.FinalStage ? "最终关  4/4" : $"第 {game.Stage}/4 关";
-            string goal = game.Safe ? shownStage.exit ? "前往传送门" : "首领已击败" :
-                shownStage.active ? "首领战" : game.Round > 0 ? "下一轮首领" :
-                game.waves.EliteTarget > 0 ? $"或击败精英 {shownStage.kills}/{game.waves.EliteTarget}" : "首领倒计时";
+            string stage = game.FinalStage ? Loc.Format("battle.final", MapRoute.Length) :
+                Loc.Format("battle.stage", game.Stage, MapRoute.Length);
+            string goal = game.Safe ? Loc.T(shownStage.exit ? "battle.portal" : "battle.bossDown") :
+                shownStage.active ? Loc.T("battle.bossFight") : game.Round > 0 ? Loc.T("battle.nextBoss") :
+                game.waves.EliteTarget > 0 ? Loc.Format("battle.elite", shownStage.kills, game.waves.EliteTarget) :
+                Loc.T("battle.countdown");
             stageLabel.text = stage + "    " + goal;
         }
 
+        GameLanguage shownLanguage;
+
         void SyncValues()
         {
+            // Also applies to a paused or temporarily hidden HUD, without rebuilding the scene.
+            if (shownLanguage != Loc.Current)
+            {
+                shownLanguage = Loc.Current;
+                shownMode = default;
+                shownStage = default;
+                shownWeapon = default;
+                shownExitDistance = shownProgress = -1;
+                if (attackModeLabel) LanguageFonts.Apply(attackModeLabel);
+                if (interactionPromptLabel) LanguageFonts.Apply(interactionPromptLabel);
+                if (stageLabel) LanguageFonts.Apply(stageLabel);
+                if (progressLabel) LanguageFonts.Apply(progressLabel);
+                if (exitLabel) LanguageFonts.Apply(exitLabel);
+            }
             if (interactionPromptLabel)
             {
                 string prompt = game.Playing ? game.InteractionPrompt : null;
@@ -385,10 +398,12 @@ namespace S.Battle.UI
                 waterIconRect.anchoredPosition = new Vector2(-waterLabel.preferredWidth - 5f, 0f);
             }
             var xp = (run.Xp, run.Need, run.Level);
-            if (xp != shownExperience)
+            if (xp != shownExperience) SetExperience(xp.Xp, xp.Need, xp.Level);
+            if (experience.Value != experienceTarget)
             {
-                SetExperience(xp.Xp, xp.Need, xp.Level);
-                shownExperience = xp;
+                float t = Mathf.Clamp01((float)(Time.unscaledTimeAsDouble - experienceStarted) / .18f);
+                experience.SetValue(t >= 1f ? experienceTarget :
+                    Mathf.Lerp(experienceFrom, experienceTarget, 1f - (1f - t) * (1f - t)));
             }
             SyncStage();
             SyncContract();
@@ -403,7 +418,11 @@ namespace S.Battle.UI
             var weapon = (gun.Ammo, gun.Capacity, reloading: gun.ReloadLeft > 0f);
             if (weapon != shownWeapon)
             {
-                if (weapon.reloading) SetText(ammoText, "装填中");
+                if (weapon.reloading)
+                {
+                    LanguageFonts.Apply(ammoText);
+                    SetText(ammoText, Loc.T("battle.reload"));
+                }
                 else SetAmmo(weapon.Ammo, weapon.Capacity);
                 if (shownWeapon.reloading && !weapon.reloading && gun.Ammo == gun.Capacity)
                 {
@@ -460,9 +479,14 @@ namespace S.Battle.UI
 
         public void SetBoss(float current, float max)
         {
-            boss.SetValue(Fraction(current, max));
             bool visible = current > 0f && max > 0f;
-            if (visible && !boss.gameObject.activeSelf && bossAppearance)
+            bool entering = visible && !boss.gameObject.activeSelf;
+            float normalized = Fraction(current, max);
+            if (bossFeedback == null) boss.SetValue(normalized);
+            else if (entering || !visible || !isActiveAndEnabled) bossFeedback.Snap(normalized);
+            else bossFeedback.Change(normalized, Time.unscaledTimeAsDouble);
+            if (visible) SetHealthLabel(bossText, current, max);
+            if (entering && bossAppearance)
             {
                 bossEntrance = 0f;
                 DrawBossEntrance();
@@ -473,7 +497,7 @@ namespace S.Battle.UI
         void DrawBossEntrance()
         {
             float t = Mathf.SmoothStep(0f, 1f, bossEntrance);
-            bossAppearance.alpha = Mathf.Lerp(.15f, 1f, t);
+            bossAppearance.alpha = game && game.Screen == ScreenState.Pause ? 0f : Mathf.Lerp(.15f, 1f, t);
             ((RectTransform)boss.transform).anchoredPosition = bossHome + Vector2.up * (8f * (1f - t));
         }
 
@@ -482,28 +506,46 @@ namespace S.Battle.UI
             float normalized = Fraction(current, max);
             if (healthFeedback == null) health.SetValue(normalized);
             else healthFeedback.Snap(normalized);
-            SetHealthLabel(current, max);
+            SetHealthLabel(healthText, current, max);
         }
 
         internal void AnimateHealth(float current, float max)
         {
-            SetHealthLabel(current, max);
+            SetHealthLabel(healthText, current, max);
             float normalized = Fraction(current, max);
             if (isActiveAndEnabled) healthFeedback.Change(normalized, Time.unscaledTimeAsDouble);
             else healthFeedback.Snap(normalized);
         }
 
-        void SetHealthLabel(float current, float max)
-            => SetText(healthText, $"{Mathf.CeilToInt(current)} / {Mathf.CeilToInt(max)}");
+        static void SetHealthLabel(Text label, float current, float max)
+            => SetText(label, $"{Mathf.CeilToInt(current)} / {Mathf.CeilToInt(max)}");
 
         public void SetExperience(int current, int max, int level)
         {
-            experience.SetValue(Fraction(current, max));
-            SetText(levelText, $"Lv. {level}");
+            experienceTarget = Fraction(current, max);
+            // On level-up the new gauge grows from empty, never draining the previous level.
+            if (game && shownExperience.need > 0 && level >= shownExperience.level)
+            {
+                experienceFrom = level > shownExperience.level ? 0f : experience.Value;
+                experienceStarted = Time.unscaledTimeAsDouble;
+                experience.SetValue(experienceFrom);
+                experience.Stir(experienceTarget - experienceFrom);
+            }
+            else
+            {
+                experience.SetValue(experienceTarget);
+                experience.Stir(0f);
+            }
+            shownExperience = (current, max, level);
+            SetText(levelText, $"Lv.{level}");
         }
 
         public void SetTime(int seconds) => SetText(timerText, $"{seconds / 60:00}:{seconds % 60:00}");
-        public void SetAmmo(int current, int max) => SetText(ammoText, $"{current} / {max}");
+        public void SetAmmo(int current, int max)
+        {
+            ammoText.font = timerText.font;
+            SetText(ammoText, $"{current}/{max}");
+        }
 
         public void ConfirmHit(bool lethal = false) => hitMarker.Show(lethal);
         public void SetMapPlayer(Transform target) => player = target;
@@ -554,7 +596,7 @@ namespace S.Battle.UI
             int metres = Mathf.RoundToInt(distance);
             if (metres != shownExitDistance)
             {
-                exitLabel.text = $"传送门  {metres} m";
+                exitLabel.text = Loc.Format("battle.distance", metres);
                 shownExitDistance = metres;
             }
             var view = game.eyes.WorldToViewportPoint(portal.position + Vector3.up * 3.35f);
@@ -630,6 +672,7 @@ namespace S.Battle.UI
                 DrawBossEntrance();
             }
             healthFeedback?.Tick(Time.unscaledTimeAsDouble);
+            bossFeedback?.Tick(Time.unscaledTimeAsDouble);
             if (player) playerArrow.rectTransform.localRotation = GameSettings.Current.followPlayer ? Quaternion.identity : Quaternion.Euler(0f, 0f, -player.eulerAngles.y);
             var exit = game ? game.ExitPortal : null;
             foreach (var pair in markers)
@@ -641,7 +684,7 @@ namespace S.Battle.UI
                     var position = MapOffset(pair.Key.position);
                     if (pair.Key == exit) position = Vector2.ClampMagnitude(position, 1f);
                     else visible = position.sqrMagnitude <= 1f;
-                    float limit = (Mathf.Min(map.rect.width, map.rect.height) - pair.Value.rectTransform.rect.width) * .5f;
+                    float limit = (Mathf.Min(map.rect.width, map.rect.height) * .74f - pair.Value.rectTransform.rect.width) * .5f;
                     if (visible) pair.Value.rectTransform.anchoredPosition = position * limit;
                 }
                 if (pair.Value.enabled != visible) pair.Value.enabled = visible;

@@ -2,13 +2,12 @@ using S.Battle;
 using S.Player;
 using UnityEngine;
 using UnityEngine.UI;
-using static S.UI.ProgressionPanel;
 
 namespace S.UI
 {
     internal sealed class StartRoomCharacters
     {
-        internal sealed class Guest
+        internal sealed class Guest : IRoomSpeaker
         {
             internal readonly Transform slot;
             internal PlayerRoster.Character character;
@@ -21,7 +20,21 @@ namespace S.UI
             Vector3 destination;
             float wait, speed, pace, greetingTime;
 
-            internal string Hint { get; private set; }
+            GameLanguage hintLanguage;
+            string hint;
+            public Transform Slot => slot;
+            public string Hint
+            {
+                get
+                {
+                    if (hint == null || hintLanguage != Loc.Current)
+                    {
+                        hintLanguage = Loc.Current;
+                        hint = Loc.Format("room.talk", GameText.Character(character));
+                    }
+                    return hint;
+                }
+            }
 
             internal Guest(Transform parent, Vector3 position, PlayerRoster.Character occupant, BattlePlayerView player, int index)
             {
@@ -49,7 +62,7 @@ namespace S.UI
                     Object.Destroy(model.gameObject);
                 }
                 character = occupant;
-                Hint = "与" + occupant.displayName + "对话";
+                hint = null;
                 slot.name = "Guest " + occupant.id;
                 model = Object.Instantiate(occupant.model, slot, false).transform;
                 model.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
@@ -122,7 +135,7 @@ namespace S.UI
                 slot.position += direction * step;
             }
 
-            internal float Tick(bool speaking)
+            public float Tick(bool speaking)
             {
                 var toPlayer = Vector3.ProjectOnPlane(player.transform.position - slot.position, Vector3.up);
                 float dt = Time.deltaTime;
@@ -148,14 +161,15 @@ namespace S.UI
         readonly BattlePlayerView player;
         readonly Camera camera;
         readonly Transform root;
-        readonly Guest[] guests;
+        readonly IRoomSpeaker[] guests;
+        readonly RoomTestGuide tester;
         // Five roster slots, including the controllable character. Only floor materials read these.
         static readonly int FootContacts = Shader.PropertyToID("_TavernFeet");
         readonly Vector4[] feet = new Vector4[5];
         readonly GameObject dialogue;
         readonly Text name, line, confirmLabel, current;
         readonly Button confirm;
-        Guest speaker;
+        IRoomSpeaker speaker;
         Vector3 previousPosition;
         Quaternion previousRotation;
         CursorLockMode previousLock;
@@ -164,82 +178,78 @@ namespace S.UI
         internal bool Talking => speaker != null;
         internal PlayerRoster.Character Current => player.Character;
 
-        internal StartRoomCharacters(LandscapeWalkTest walker, Vector3[] positions, Font font, Sprite paper)
+        internal StartRoomCharacters(LandscapeWalkTest walker, Vector3[] positions,
+            GameObject testerModel, Vector3 testerPosition, Text testerLabel)
         {
             this.walker = walker;
             player = walker.GetComponent<BattlePlayerView>();
             camera = walker.GetComponentInChildren<Camera>();
             root = new GameObject("Room characters").transform;
             var roster = player.Roster;
-            guests = new Guest[Mathf.Min(positions.Length, roster.Characters.Length - 1)];
+            int count = Mathf.Min(positions.Length, roster.Characters.Length - 1);
+            guests = new IRoomSpeaker[count + (testerModel ? 1 : 0)];
             // Each alternate has a home slot. Qingci fills the selected one's slot on return.
-            for (int i = 0; i < guests.Length; i++)
+            for (int i = 0; i < count; i++)
             {
                 var occupant = roster.Characters[i + 1];
                 guests[i] = new Guest(root, positions[i], occupant == player.Character ? roster.Default : occupant, player, i);
             }
 
-            dialogue = new GameObject("Character dialogue", typeof(RectTransform));
-            dialogue.transform.SetParent(root, false);
-            CanvasRoot(dialogue, 50, new Color32(48, 25, 49, 45));
-            var ui = new ProgressionPanel(font, paper);
-            var panel = Node(dialogue.transform, "Conversation", 0, 198, 1110, 298);
-            panel.anchorMin = panel.anchorMax = new Vector2(.5f, 0);
-            var image = panel.gameObject.AddComponent<Image>();
-            image.sprite = paper;
-            image.type = Image.Type.Sliced;
-            image.pixelsPerUnitMultiplier = 2.2f;
-            image.color = Card;
-            name = ui.Label(panel, "", -345, 91, 300, 67, 42, Ink, TextAnchor.MiddleLeft);
-            current = ui.Label(panel, "", 218, 91, 430, 54, 27, Ink, TextAnchor.MiddleRight);
-            CloseButton(panel, Close, 60, 58);
-            line = ui.Label(panel, "", 0, 17, 988, 72, 34, Ink, TextAnchor.MiddleLeft);
-            var cancel = ui.ActionButton(panel, "Cancel", 45, -78, 254, 76, Lilac, Close);
-            ui.Label(cancel.transform, "再等等   Esc", 0, 0, 224, 64, 29, Ink);
-            confirm = ui.ActionButton(panel, "Switch", 340, -78, 308, 76, Mint, Switch);
-            confirmLabel = ui.Label(confirm.transform, "", 0, 0, 284, 64, 30, Ink);
+            if (testerModel)
+            {
+                tester = new RoomTestGuide(root, player.transform, camera, testerModel, testerPosition, testerLabel, Close);
+                guests[count] = tester;
+            }
+
+            dialogue = Object.Instantiate(Resources.Load<GameObject>("Room_Prefab_Dialogue"), root, false);
+            dialogue.name = "Character dialogue";
+            var panel = dialogue.transform.Find("Conversation");
+            name = panel.Find("Name").GetComponent<Text>();
+            current = panel.Find("Current").GetComponent<Text>();
+            line = panel.Find("Line").GetComponent<Text>();
+            confirm = panel.Find("Switch").GetComponent<Button>();
+            confirmLabel = confirm.GetComponentInChildren<Text>();
+            confirm.onClick.AddListener(Switch);
+            LocalizedText.Bind(panel, "Cancel/Face/Label", "room.wait");
+            panel.Find("Cancel").GetComponent<Button>().onClick.AddListener(Close);
+            panel.Find("CloseButton").GetComponent<Button>().onClick.AddListener(Close);
             dialogue.SetActive(false);
         }
 
-        internal Guest Update()
+        internal IRoomSpeaker Update()
         {
             var eyes = camera.transform;
             var playerEye = player.EyePosition;
             feet[0] = Talking ? Vector4.zero : (Vector4)player.transform.position + new Vector4(0, 0, 0, 1);
-            Guest target = null;
+            IRoomSpeaker target = null;
             float best = .68f;
             for (int i = 0; i < guests.Length; i++)
             {
                 var guest = guests[i];
                 float distance = guest.Tick(guest == speaker);
-                if (i + 1 < feet.Length) feet[i + 1] = (Vector4)guest.slot.position + new Vector4(0, 0, 0, 1);
-                if (Talking || !walker.isActiveAndEnabled || distance > 1.85f) continue;
-                var head = guest.slot.position + Vector3.up * .72f;
+                if (guest != tester && i + 1 < feet.Length) feet[i + 1] = (Vector4)guest.Slot.position + new Vector4(0, 0, 0, 1);
+                if (Talking || !walker.isActiveAndEnabled || distance > (guest == tester ? 2.3f : 1.85f)) continue;
+                var head = guest.Slot.position + Vector3.up * .72f;
                 float score = Vector3.Dot(eyes.forward, (head - playerEye).normalized) - .04f * distance;
                 if (score <= best) continue;
-                if (Physics.Linecast(playerEye, head, out var hit, BattleSession.MapMask, QueryTriggerInteraction.Ignore) && hit.transform != guest.slot) continue;
+                if (Physics.Linecast(playerEye, head, out var hit, BattleSession.MapMask, QueryTriggerInteraction.Ignore) && hit.transform != guest.Slot) continue;
                 target = guest;
                 best = score;
             }
             Shader.SetGlobalVectorArray(FootContacts, feet);
             if (Talking)
             {
+                FrameSpeaker();
                 if (Input.GetKeyDown(KeyCode.Escape)) Close();
+                else if (speaker == tester) tester.InputStep();
                 else if (GameSettings.Down(GameAction.Interact)) Switch();
-                else FrameSpeaker();
             }
             return target;
         }
 
-        internal void Open(Guest guest)
+        internal void Open(IRoomSpeaker visitor)
         {
-            speaker = guest;
-            speaker.Stop();
-            var character = guest.character;
-            name.text = character.displayName;
-            line.text = character.greeting;
-            current.text = "当前角色   " + player.Character.displayName;
-            confirmLabel.text = "换成" + character.displayName + "   " + GameSettings.Caption(GameAction.Interact);
+            speaker = visitor;
             var eyes = camera.transform;
             previousPosition = eyes.localPosition;
             previousRotation = eyes.localRotation;
@@ -247,6 +257,22 @@ namespace S.UI
             previousCursor = Cursor.visible;
             walker.enabled = false;
             openedAt = Time.unscaledTime;
+            if (visitor == tester)
+            {
+                tester.Open();
+                return;
+            }
+            var guest = (Guest)visitor;
+            guest.Stop();
+            var character = guest.character;
+            LanguageFonts.Apply(name);
+            LanguageFonts.Apply(line);
+            LanguageFonts.Apply(current);
+            LanguageFonts.Apply(confirmLabel);
+            name.text = GameText.Character(character);
+            line.text = GameText.Greeting(character);
+            current.text = Loc.Format("room.current", GameText.Character(player.Character));
+            confirmLabel.text = Loc.Format("room.switch", name.text, GameSettings.Caption(GameAction.Interact));
             dialogue.SetActive(true);
             MenuNavigation.Open(confirm);
         }
@@ -255,14 +281,14 @@ namespace S.UI
         {
             var eyes = camera.transform;
             var origin = eyes.parent.TransformPoint(previousPosition);
-            var feet = speaker.slot.position;
+            var feet = speaker.Slot.position;
             // Frame from the player's side, independent of the guest's previous heading.
             float t = Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - openedAt) / .32f);
             // Pull the shoulder camera in along its clear path before approaching the guest.
             var pivot = Vector3.Lerp(origin, player.EyePosition, Mathf.Clamp01(t * 2f));
             var offset = Vector3.ProjectOnPlane(pivot - feet, Vector3.up);
-            var direction = offset.sqrMagnitude > .0001f ? offset.normalized : speaker.slot.forward;
-            float distance = 1.55f;
+            var direction = offset.sqrMagnitude > .0001f ? offset.normalized : speaker.Slot.forward;
+            float distance = speaker == tester ? 1.88f : 1.55f;
             var at = feet + Vector3.up * .96f;
             if (Physics.SphereCast(at, .12f, direction, out var hit, distance, BattleSession.MapMask, QueryTriggerInteraction.Ignore))
                 distance = Mathf.Max(.6f, hit.distance - .04f);
@@ -274,23 +300,25 @@ namespace S.UI
 
         void Switch()
         {
-            if (!Talking) return;
+            if (!(speaker is Guest guest)) return;
             var previous = player.Character;
-            player.SwitchRoomCharacter(speaker.character);
-            speaker.Place(previous);
+            player.SwitchRoomCharacter(guest.character);
+            guest.Place(previous);
             Close();
         }
 
         internal void Dispose()
         {
-            foreach (var guest in guests) guest.Dispose();
+            foreach (var visitor in guests)
+                if (visitor is Guest guest) guest.Dispose();
             if (root) Object.Destroy(root.gameObject);
         }
 
         internal void Close()
         {
             if (!Talking) return;
-            speaker.Stop();
+            if (speaker is Guest guest) guest.Stop();
+            else tester.Close();
             speaker = null;
             if (dialogue) dialogue.SetActive(false);
             if (camera) camera.transform.SetLocalPositionAndRotation(previousPosition, previousRotation);

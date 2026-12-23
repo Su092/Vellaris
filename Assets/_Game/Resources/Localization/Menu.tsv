@@ -1,0 +1,62 @@
+id	zh-CN	zh-TW	en
+common.back	返回	返回	Back
+common.save	保存	儲存	Save
+common.previous	上一页	上一頁	Previous
+common.next	下一页	下一頁	Next
+common.weapon	武器	武器	Weapon
+common.part	配件	配件	Part
+common.skip	跳过	跳過	Skip
+menu.start	开始游戏	開始遊戲	Play
+menu.settings	设置	設定	Settings
+menu.quit	退出	退出	Quit
+menu.main	返回主界面	返回主畫面	Main Menu
+menu.trials	流派体验	流派體驗	Build Trials
+menu.range	靶场	靶場	Practice
+save.title	存档	存檔	Saves
+save.new	新建存档	建立存檔	New Game
+save.select	选择存档	選擇存檔	Load Game
+save.time	存档时间	存檔時間	Saved
+save.runs	冒险次数	冒險次數	Runs
+save.full	存档已满，请先删除一个旧存档	存檔已滿，請先刪除一個舊存檔	No free slots. Delete a save to make room.
+save.unreadable	无法读取	無法讀取	Unreadable
+save.slot	存档{0}	存檔 {0}	Slot {0}
+save.confirm	再次点击 × 永久删除存档 {0}，点击返回取消	再次點選 × 永久刪除存檔 {0}，點選返回取消	Click × again to permanently delete slot {0}. Select Back to cancel.
+save.deleted	存档 {0} 已删除	存檔 {0} 已刪除	Slot {0} deleted
+save.deleteError	删除失败，请检查存档文件是否被占用	刪除失敗，請確認存檔是否正被使用	Could not delete the save. Check if the file is in use.
+save.loadError	存档加载失败，原存档已保留	無法載入存檔，原存檔已保留	Could not load the save. Your original save is safe.
+save.createError	新游戏启动失败，请检查存档和磁盘空间	無法開始新遊戲，請檢查存檔與磁碟空間	Could not start a new game. Check your saves and free disk space.
+save.writeError	存档失败，请检查可用空间	存檔失敗，請檢查可用空間	Save failed. Check your free disk space.
+menu.rangeError	靶场加载失败	無法載入靶場	Could not load the practice range.
+menu.mapError	未能进入 {0}，本局进度已保留\n\nR  重试      Esc  返回开始房间	無法進入 {0}，已保留本局進度\n\nR  重試      Esc  返回起始房間	Could not enter {0}. Your run is safe.\n\nR  Retry      Esc  Return to the starting room
+room.talk	与{0}对话	與{0}對話	Talk to {0}
+room.current	当前角色   {0}	目前角色   {0}	Playing as {0}
+room.switch	换成{0}   {1}	換成{0}   {1}	Play as {0}   {1}
+room.switched	已切换为{0}	已切換為{0}	Switched to {0}
+room.wait	再等等   Esc	再等等   Esc	Not yet   Esc
+room.retry	进入失败，请重试	進入失敗，請重試	Could not enter. Try again.
+room.tester	测试员 · 泡泡	測試員 · 泡泡	Pip the Tester
+room.testHint	选择测试内容	選擇測試內容	Choose a test
+room.testLine	想看看哪种色调？也可以去靶场试试武器。	想看看哪種色調？也可以去靶場試試武器。	Pick a palette or try a weapon at the range.
+room.testRange	战斗靶场	戰鬥靶場	Practice Range
+room.testReturn	返回大厅	返回大廳	Back to Lobby
+room.testKeys	{0}    0–6 换色    Tab 漫游 / 复位    Esc 返回大厅	{0}    0–6 換色    Tab 漫遊 / 復位    Esc 返回大廳	{0}    0–6 Palette    Tab Walk / Reset    Esc Back to Lobby
+room.tone0	0  原始日景	0  原始日景	0  Daylight
+room.tone1	1  杏桃玫瑰	1  杏桃玫瑰	1  Rose
+room.tone2	2  珊瑚麦田	2  珊瑚麥田	2  Coral
+room.tone3	3  蜂蜜金	3  蜂蜜金	3  Honey
+room.tone4	4  薰衣草紫	4  薰衣草紫	4  Lavender
+room.tone5	5  晴蓝樱粉	5  晴藍櫻粉	5  Blossom
+room.tone6	6  薄荷青绿	6  薄荷青綠	6  Mint
+pause.title	游戏暂停	遊戲暫停	Paused
+pause.short	暂停	暫停	Paused
+pause.resume	继续游戏	繼續遊戲	Resume
+pause.abandon	放弃本局	放棄本局	End Run
+pause.empty	未装备	未裝備	Empty
+pause.health	生命	生命	HP
+pause.xp	经验	經驗	XP
+pause.stats	本局统计	本局統計	Run Stats
+stats.time	游戏时间	遊戲時間	Time
+stats.kills	击杀敌人	擊殺敵人	Kills
+stats.damage	伤害统计	傷害統計	Damage
+stats.win	成功	成功	Victory
+stats.loss	失败	失敗	Defeat

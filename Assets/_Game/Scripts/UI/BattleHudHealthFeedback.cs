@@ -18,7 +18,7 @@ namespace S.Battle.UI
         double barStarted, edgeStarted;
         bool animating, damaged;
 
-        internal BattleHudHealthFeedback(BattleHudBar bar, BattleDamageVignette edge)
+        internal BattleHudHealthFeedback(BattleHudBar bar, BattleDamageVignette edge = null)
         {
             this.bar = bar;
             this.edge = edge;
@@ -37,16 +37,18 @@ namespace S.Battle.UI
             animating = false;
             SetTrail(0, Color.clear);
             bar.SetValue(target);
+            bar.Stir(0f);
             bar.FillColor = idleColor;
-            edge.SetOpacity(0f);
+            if (edge) edge.SetOpacity(0f);
         }
 
         internal void Change(float normalized, double now)
         {
             if (normalized == target) return;
-            damaged = normalized < target;
+            float delta = normalized - target;
+            damaged = delta < 0f;
             from = damaged ? Mathf.Max(target, trail) : bar.Value;
-            if (damaged)
+            if (damaged && edge)
             {
                 edgeStarted = now;
                 edgePeak = Mathf.Lerp(.72f, 1f, Mathf.InverseLerp(0f, .32f, target - normalized));
@@ -58,12 +60,13 @@ namespace S.Battle.UI
             barStarted = now;
             animating = true;
             DrawBar(0f);
+            bar.Stir(delta);
         }
 
         internal void Tick(double now)
         {
             if (animating) DrawBar((float)(now - barStarted));
-            if (edge.Opacity <= 0f) return;
+            if (!edge || edge.Opacity <= 0f) return;
             float age = (float)(now - edgeStarted);
             const float attack = .045f, duration = .39f;
             edge.SetOpacity(age < attack

@@ -1,0 +1,16 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a5ecae907da04628b144af241aa2a167, type: 3}
+  m_Name: Fonts
+  m_EditorClassIdentifier:
+  chinese: {fileID: 12800000, guid: 054b97d26a64499cb8405bf96621207c, type: 3}
+  latin: {fileID: 12800000, guid: 32db545266700f044a76c6d0113d9dec, type: 3}

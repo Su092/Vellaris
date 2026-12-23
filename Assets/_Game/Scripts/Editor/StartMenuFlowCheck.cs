@@ -209,6 +209,7 @@ public static class StartMenuFlowCheck
             yield return null;
             Check(Action("交互").GetComponentInChildren<Text>().text == GameSettings.Caption(KeyCode.Mouse4), "Captured mouse button");
             var draft = new GameSettings();
+            Check(draft.damageSize == 0, "Damage numbers default off");
             draft.Bind((int)GameAction.Interact, KeyCode.W);
             Check(draft.keys[(int)GameAction.Forward] == KeyCode.F, "Duplicate binding swap");
             draft.Bind((int)GameAction.Interact, KeyCode.Escape);
@@ -253,21 +254,63 @@ public static class StartMenuFlowCheck
             Check(Volume().value == 37, "Pause and menu share preferences");
             Action("游戏性").onClick.Invoke();
             Action("沉浸模式").onClick.Invoke();
-            var selectors = panel.GetComponentsInChildren<SettingsValueSlide>();
-            void Next(SettingsValueSlide slide) => slide.transform.parent.Find("下一项").GetComponent<Button>().onClick.Invoke();
-            if (GameSettings.Current.damageSize == 0) Next(selectors[0]);
-            if (!GameSettings.Current.followPlayer) Next(selectors[1]);
+            void Next(string row) => panel.GetComponentsInChildren<SettingsValueSlide>()
+                .Single(slide => slide.transform.parent.name == Loc.Source(row))
+                .transform.parent.Find("下一项").GetComponent<Button>().onClick.Invoke();
+            if (GameSettings.Current.damageSize == 0) Next("settings.damage");
+            if (!GameSettings.Current.followPlayer) Next("settings.map");
             Action("保存").onClick.Invoke();
             Check(!GameSettings.Current.immersive && pause.actions.interactable, "Pause settings save");
-            pause.left.Find("CloseButton").GetComponent<Button>().onClick.Invoke();
+            pause.buttons[0].onClick.Invoke();
             while (!game.Playing) yield return null;
             Check(hud.alpha == 1 && hud.blocksRaycasts, "Visible HUD after resume");
+            Check(GameSettings.Load().damageSize > 0, "Damage size saved");
+            var targets = game.Range.Targets;
+            Text[] Popups() => game.Hud.GetComponentsInChildren<Text>()
+                .Where(label => label.enabled && label.name == "伤害数字").ToArray();
+            targets[1].Hit(11);
+            targets[1].Hit(12);
+            targets[1].Hit(7, Vector3.zero, Part.DewCore, DamageKind.Burn);
+            targets[0].Hit(9);
+            targets[1].Hit(8, Vector3.zero, Part.DewCore, DamageKind.Critical);
+            targets[1].Hit(6, Vector3.zero, Part.DewCore, DamageKind.Critical);
+            yield return null;
+            var numbers = Popups();
+            Check(numbers.Length == 4 && numbers.Any(t => t.text == "23") && numbers.Any(t => t.text == "7")
+                && numbers.Any(t => t.text == "9"), "Damage must merge only on matching target and kind");
+            var merged = numbers.Single(t => t.text == "23");
+            var critical = numbers.Single(t => t.text == "14");
+            var hp = game.Hud.transform.Find("Battle_Prefab_HPBar/Health Value").GetComponent<Text>();
+            Check(numbers.All(t => t.font == hp.font && t.fontSize == hp.fontSize && !t.GetComponent<Outline>()),
+                "Damage numbers must use the HP label's font and size without double scaling");
+            Check(Mathf.Approximately(merged.rectTransform.localScale.x, GameSettings.Current.damageSize == 2 ? 1.25f : 1f),
+                "Damage size relative to HP");
+            Check(critical.rectTransform.localScale.x > merged.rectTransform.localScale.x, "Larger critical numbers");
+            float startY = merged.rectTransform.anchoredPosition.y;
+            float until = Time.time + .1f;
+            while (Time.time < until) yield return null;
+            Check(merged.rectTransform.anchoredPosition.y > startY, "Damage must float up");
+            until = Time.time + .75f;
+            while (Time.time < until) yield return null;
+            Check(Popups().Length == 0, "Damage must expire");
+
+            game.Pause();
+            while (!pause.actions.interactable) yield return null;
+            pause.buttons[2].onClick.Invoke();
+            panel = Object.FindAnyObjectByType<MenuSettingsPanel>();
+            Action("游戏性").onClick.Invoke();
+            for (int i = GameSettings.Current.damageSize; i < 3; i++) Next("settings.damage");
+            Action("保存").onClick.Invoke();
+            pause.buttons[0].onClick.Invoke();
+            while (!game.Playing) yield return null;
+            targets[1].Hit(5);
+            yield return null;
+            Check(GameSettings.Load().damageSize == 0 && Popups().Length == 0, "Disable damage numbers");
+
             var player = game.transform;
             player.rotation = Quaternion.Euler(0f, 90f, 0f);
             var marker = game.Hud.MapOffset(player.position + player.forward);
             Check(marker.y > 0 && Mathf.Abs(marker.x) < .0001f, "Player-relative minimap");
-            game.Hud.ShowDamage(player.position + player.forward * 2, 23);
-            Check(game.Hud.transform.Find("伤害数字").GetComponent<Text>().text == "23", "Damage popup");
             Debug.Log("SETTINGS FLOW PASS");
         }
         finally
@@ -347,10 +390,14 @@ public static class StartMenuFlowCheck
                     "Pointer exit preserves keyboard focus");
                 Canvas.ForceUpdateCanvases();
                 var surface = settings.targetGraphic;
+                var liquid = surface.transform.Find("Liquid").GetComponent<StartMenuButtonSurface>();
+                Check(liquid && liquid.sprite && !liquid.raycastTarget, "Button liquid must allow pointer events through");
                 var before = surface.canvasRenderer.GetMesh().vertices;
+                var fillBefore = liquid.canvasRenderer.GetMesh().vertices;
                 yield return null;
                 Canvas.ForceUpdateCanvases();
                 Check(!before.SequenceEqual(surface.canvasRenderer.GetMesh().vertices), "Selected surface moves");
+                Check(!fillBefore.SequenceEqual(liquid.canvasRenderer.GetMesh().vertices), "Selected liquid moves");
                 waitingFor = "continuous dew motion";
                 while (settingsMark.material.GetFloat("_FocusTime") < 1f) yield return null;
                 settings.onClick.Invoke();
@@ -410,6 +457,7 @@ public static class StartMenuFlowCheck
                 ExecuteEvents.Execute(events.currentSelectedGameObject, new BaseEventData(events), ExecuteEvents.submitHandler);
             }
             Check(!button.interactable, "Repeated activation is still possible");
+            Object.FindAnyObjectByType<SaveMenu>().slots[0].action.onClick.Invoke();
             waitingFor = "start room";
             while (SceneManager.GetActiveScene().path != Room) yield return null;
             var portal = Object.FindFirstObjectByType<StartRoomPortal>();
@@ -459,7 +507,7 @@ public static class StartMenuFlowCheck
                 walker.GetComponent<StartRoomHud>().OpenPause();
                 var pause = Object.FindAnyObjectByType<BattlePauseView>();
                 while (!pause.actions.interactable) yield return null;
-                pause.left.Find("CloseButton").GetComponent<Button>().onClick.Invoke();
+                pause.buttons[0].onClick.Invoke();
                 while (!movement.enabled) yield return null;
                 Check(Time.timeScale > 0 && !pause.gameObject.activeSelf, "Room pause close");
                 var roomHud = walker.transform.Find("Room HUD");
@@ -517,14 +565,14 @@ public static class StartMenuFlowCheck
             while (!menuLoad.isDone) yield return null;
             var control = Object.FindFirstObjectByType<StartMenuPlay>();
             var canvas = control.GetComponentInParent<Canvas>().rootCanvas;
-            var entry = canvas.transform.Find("流派体验").GetComponent<Button>();
-            var entryRect = (RectTransform)entry.transform;
-            Check(entryRect.anchorMax == Vector2.right && entryRect.anchorMin == Vector2.right, "Trial corner anchor");
+            control.GetComponent<Button>().onClick.Invoke();
+            var entry = canvas.GetComponentInChildren<SaveMenu>().trial;
+            Check(entry.isActiveAndEnabled, "Trial available from save picker");
             entry.onClick.Invoke();
-            var picker = canvas.transform.Find("流派选择");
+            var picker = canvas.GetComponentInChildren<TrialMenu>().transform.Find("Layout");
             Check(picker.gameObject.activeSelf && !EventSystem.current.currentSelectedGameObject && !control.GetComponent<Button>().interactable, "Trial modal");
             picker.Find("CloseButton").GetComponent<Button>().onClick.Invoke();
-            Check(!picker.gameObject.activeSelf && !EventSystem.current.currentSelectedGameObject, "Trial cancel");
+            Check(!picker.gameObject.activeInHierarchy && !EventSystem.current.currentSelectedGameObject, "Trial cancel");
             entry.onClick.Invoke();
             var card = picker.Find(preset.Name);
             while (!card.gameObject.activeSelf)
@@ -533,8 +581,8 @@ public static class StartMenuFlowCheck
                 Check(nextPage.interactable, "Trial is missing from pages");
                 nextPage.onClick.Invoke();
             }
-            Check(BattleItemChoiceBuilder.ShowsIcon(card.Find("配件图标").GetComponent<Image>(), preset.RepresentativePart(false)) &&
-                BattleItemChoiceBuilder.ShowsIcon(card.Find("组合弹图标").GetComponent<Image>(), preset.RepresentativePart(true)),
+            Check(BattleItemChoiceBuilder.ShowsIcon(card.Find("Face/配件图标").GetComponent<Image>(), preset.RepresentativePart(false)) &&
+                BattleItemChoiceBuilder.ShowsIcon(card.Find("Face/组合弹图标").GetComponent<Image>(), preset.RepresentativePart(true)),
                 "Trial icons mismatch " + preset.Name);
             card.GetComponent<Button>().onClick.Invoke();
             while (SceneManager.GetActiveScene().path != Room) yield return null;
@@ -565,6 +613,7 @@ public static class StartMenuFlowCheck
         var returnToMenu = SceneManager.LoadSceneAsync(0);
         while (!returnToMenu.isDone) yield return null;
         Object.FindFirstObjectByType<StartMenuPlay>().GetComponent<Button>().onClick.Invoke();
+        Object.FindAnyObjectByType<SaveMenu>().slots[0].action.onClick.Invoke();
         while (SceneManager.GetActiveScene().path != Room) yield return null;
         var normalArena = SceneManager.LoadSceneAsync(2);
         while (!normalArena.isDone) yield return null;

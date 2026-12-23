@@ -35,7 +35,7 @@ namespace S.UI
                 events.transform.SetParent(transform, false);
             }
 
-            var ui = new ProgressionPanel(font, card);
+            var ui = new ProgressionPanel(Loc.Current == GameLanguage.English ? LanguageFonts.For(Loc.Current) : font, card);
             var sheet = Node(transform, "Growth", 0, 0, 920, 910);
             sheet.anchorMin = sheet.anchorMax = new Vector2(.72f, .5f);
             var header = Node(sheet, "Paper", 0, 354, 920, 194).gameObject.AddComponent<Image>();
@@ -43,7 +43,7 @@ namespace S.UI
             header.type = Image.Type.Sliced;
             header.pixelsPerUnitMultiplier = 2.2f;
             header.color = Card;
-            ui.Label(header.transform, "局外养成", -284, 43, 276, 76, 46, Ink, TextAnchor.MiddleLeft);
+            ui.Label(header.transform, Loc.T("growth.title"), -284, 43, 276, 76, 46, Ink, TextAnchor.MiddleLeft);
             hint = ui.Label(header.transform, "", 0, -42, 842, 70, 26, Ink, TextAnchor.MiddleLeft);
 
             Button Tab(Transform parent, string caption, float x, float y, float w, Action click)
@@ -53,8 +53,8 @@ namespace S.UI
                 return button;
             }
 
-            magicTab = Tab(header.transform, "魔法物品", 5, 42, 210, () => ShowTab(false));
-            partTab = Tab(header.transform, "配件屏蔽", 232, 42, 210, () => ShowTab(true));
+            magicTab = Tab(header.transform, Loc.T("growth.magic"), 5, 42, 210, () => ShowTab(false));
+            partTab = Tab(header.transform, Loc.T("growth.block"), 232, 42, 210, () => ShowTab(true));
             CloseButton(header.transform, close, 56, 55);
             artifacts = Node(sheet, "Magic items", 0, 0, 920, 620);
             filter = Node(sheet, "Blocked parts", 0, 0, 920, 620);
@@ -63,9 +63,9 @@ namespace S.UI
                 var item = Preparation.Items[i];
                 var button = magic[i] = ui.ActionButton(artifacts, item.ToString(), 0, 168 - i * 151,
                     920, 136, Card, () => Toggle(item));
-                ui.Label(button.transform, Preparation.Name(item), -225, 29, 376, 63, 36, Ink, TextAnchor.MiddleLeft);
+                ui.Label(button.transform, GameText.Magic(item), -225, 29, 376, 63, 36, Ink, TextAnchor.MiddleLeft);
                 status[i] = ui.Label(button.transform, "", 200, 29, 422, 58, 26, Ink, TextAnchor.MiddleRight);
-                ui.Label(button.transform, Preparation.Effect(item), 0, -29, 822, 54, 26, Ink, TextAnchor.MiddleLeft);
+                ui.Label(button.transform, GameText.MagicEffect(item), 0, -29, 822, 54, 26, Ink, TextAnchor.MiddleLeft);
             }
 
             for (int i = 0; i < PageSize; i++)
@@ -78,10 +78,10 @@ namespace S.UI
                 stripe.sprite = accent;
                 stripe.raycastTarget = false;
             }
-            previous = Tab(filter, "上一页", -370, -412, 180, () => Flip(-PageSize));
-            next = Tab(filter, "下一页", 20, -412, 180, () => Flip(PageSize));
+            previous = Tab(filter, Loc.T("common.previous"), -370, -412, 180, () => Flip(-PageSize));
+            next = Tab(filter, Loc.T("common.next"), 20, -412, 180, () => Flip(PageSize));
             page = ui.Label(filter, "", -175, -412, 180, 67, 31, Card);
-            Tab(sheet, "返回  Esc", 339, -412, 242, close);
+            Tab(sheet, Loc.T("growth.back"), 339, -412, 242, close);
             ShowTab(false);
         }
 
@@ -104,7 +104,7 @@ namespace S.UI
         {
             if (!setup.TryToggle(item))
             {
-                hint.text = setup.Full ? "已携带 2 件，请先卸下一件" : "至少携带 1 件，请先选择另一件";
+                hint.text = setup.Full ? Loc.T("growth.full") : Loc.T("growth.min");
                 return;
             }
             PreparationStore.Save(setup);
@@ -116,7 +116,7 @@ namespace S.UI
             var part = Parts.Available[offset + slot];
             if (!setup.TryBlock(part, !setup.IsBlocked(part)))
             {
-                hint.text = $"至少保留 {Preparation.MinimumPool} 种配件，其中须有 1 种弹芯";
+                hint.text = Loc.Format("growth.pool", Preparation.MinimumPool);
                 return;
             }
             PreparationStore.Save(setup);
@@ -134,18 +134,18 @@ namespace S.UI
         {
             if (!filtering)
             {
-                hint.text = $"已携带  {(setup.Full ? 2 : 1)} / 2     点击切换携带状态，下一局生效";
+                hint.text = Loc.Format("growth.carried", setup.Full ? 2 : 1);
                 for (int i = 0; i < magic.Length; i++)
                 {
                     var item = Preparation.Items[i];
                     magic[i].interactable = setup.Has(item);
                     magic[i].targetGraphic.color = setup.Carries(item) ? Mint : Card;
-                    status[i].text = !setup.Has(item) ? "解锁条件  ·  " + Preparation.Condition(item)
-                        : setup.Carries(item) ? "已携带" : "点击携带";
+                    status[i].text = !setup.Has(item) ? Loc.Format("growth.unlock", GameText.Unlock(item))
+                        : setup.Carries(item) ? Loc.T("growth.equipped") : Loc.T("growth.equip");
                 }
                 return;
             }
-            hint.text = $"已屏蔽  {setup.BlockedCount} / {Parts.Count}    点击切换，开局装备与局内奖励均生效";
+            hint.text = Loc.Format("growth.blockCount", setup.BlockedCount, Parts.Count);
             previous.interactable = offset > 0;
             next.interactable = offset + PageSize < Parts.Count;
             page.text = $"{offset / PageSize + 1} / {(Parts.Count + PageSize - 1) / PageSize}";
@@ -157,7 +157,7 @@ namespace S.UI
                 var part = Parts.Available[offset + i];
                 bool blocked = setup.IsBlocked(part);
                 parts[i].targetGraphic.color = blocked ? Coral : Card;
-                names[i].text = Parts.Name(part) + (blocked ? "\n已屏蔽" : "");
+                names[i].text = blocked ? Loc.Format("growth.blocked", GameText.PartName(part)) : GameText.PartName(part);
                 marks[i].color = PartVisualLibrary.RarityColor(Parts.Rarity(part));
             }
         }

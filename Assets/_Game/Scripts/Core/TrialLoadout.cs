@@ -53,7 +53,8 @@ namespace S.Core
             return GameDataCatalog.Current.GetWeapon(Frame).DefaultAmmo;
         }
 
-        public string EquipmentNames => string.Join(" · ", Array.ConvertAll(parts, Parts.Name));
+        public string EquipmentNames => FormatEquipment(Parts.Name);
+        public string FormatEquipment(Converter<Part, string> name) => string.Join(" · ", Array.ConvertAll(parts, name));
 
         public void Equip(RunState run)
         {

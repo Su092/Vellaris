@@ -79,6 +79,12 @@ public static class UpgradeStationBuilder
     [MenuItem("Tools/UI/Build Upgrade Station and Part Details")]
     public static void BuildStation()
     {
+        // The authored screen carries serialized links which the legacy generator cannot reconstruct.
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(StationPath))
+        {
+            AssetDatabase.OpenAsset(AssetDatabase.LoadAssetAtPath<GameObject>(StationPath));
+            return;
+        }
         BuildDetail();
         BattlePauseBuilder.Build();
         var root=Node(null,"Battle_Prefab_UpgradeStation",0,0,0,0);

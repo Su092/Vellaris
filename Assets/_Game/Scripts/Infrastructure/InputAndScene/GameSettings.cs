@@ -13,6 +13,7 @@ namespace S
     internal sealed class GameSettings
     {
         const string Pref = "Menu.Options.v1";
+        public GameLanguage language;
         public bool immersive, followPlayer, eyeCare, muteInBackground, invertX, invertY;
         public int damageSize, gamma, assist;
         public int effects = 100, textSize = 100;
@@ -33,6 +34,7 @@ namespace S
         {
             Changed = null;
             Current = Load();
+            Loc.Restore(Current.language);
             SettingsRuntime.Startup();
         }
 
@@ -42,6 +44,8 @@ namespace S
             if (!PlayerPrefs.HasKey(Pref)) return result;
             try { JsonUtility.FromJsonOverwrite(PlayerPrefs.GetString(Pref), result); }
             catch (ArgumentException) { return new GameSettings(); }
+            if (!Enum.IsDefined(typeof(GameLanguage), result.language))
+                result.language = GameLanguage.System;
             result.gamma = Mathf.Clamp(result.gamma, -100, 100);
             result.textSize = Mathf.Clamp(result.textSize, 50, 200);
             result.effects = Mathf.Clamp(result.effects, 0, 100);
@@ -70,6 +74,7 @@ namespace S
             PlayerPrefs.SetString(Pref, JsonUtility.ToJson(this));
             PlayerPrefs.Save();
             Current = this;
+            Loc.Apply(language);
             Changed?.Invoke();
         }
 
@@ -89,13 +94,12 @@ namespace S
         internal static bool Down(GameAction action) => Input.GetKeyDown(Key(action));
         internal static bool Held(GameAction action) => Input.GetKey(Key(action));
         internal static string Caption(GameAction action) => Caption(Key(action));
-        internal static string Caption(KeyCode key) => key switch
+        internal static string Caption(KeyCode key) => Caption(key, Loc.Current);
+        internal static string Caption(KeyCode key, GameLanguage language) => key switch
         {
-            KeyCode.Mouse0 => "鼠标左键", KeyCode.Mouse1 => "鼠标右键", KeyCode.Mouse2 => "鼠标中键",
-            KeyCode.LeftShift => "左 Shift", KeyCode.RightShift => "右 Shift",
-            KeyCode.LeftAlt => "左 Alt", KeyCode.RightAlt => "右 Alt",
-            KeyCode.LeftControl => "左 Ctrl", KeyCode.RightControl => "右 Ctrl",
-            KeyCode.Space => "空格", KeyCode.Return => "Enter",
+            >= KeyCode.Mouse0 and <= KeyCode.Mouse6 or KeyCode.LeftShift or KeyCode.RightShift or
+            KeyCode.LeftAlt or KeyCode.RightAlt or KeyCode.LeftControl or KeyCode.RightControl or
+            KeyCode.Space or KeyCode.Return => Loc.T("key." + key, language),
             >= KeyCode.Alpha0 and <= KeyCode.Alpha9 => ((int)key - (int)KeyCode.Alpha0).ToString(),
             _ => key.ToString()
         };

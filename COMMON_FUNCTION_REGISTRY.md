@@ -1,6 +1,6 @@
 # 通用功能唯一入口登记表（Common Function Registry）
 
-> **维护状态**　2026-12-14 更新。下表记录调用约定和迁移边界，实际验证结果见 [实施记录](IMPLEMENTATION_REPORT.md)。
+> **维护状态**　2026-12-23 更新。下表记录调用约定和迁移边界，实际验证结果见 [实施记录](IMPLEMENTATION_REPORT.md)。
 > **核心目标**：保证工程内每一项通用能力只有**唯一正式入口**，杜绝跨模块重复造轮子、多处直接操作底层数组或散落调用 Unity 静态 API。新增或修改功能前必须先检索本表。
 
 ---
@@ -24,7 +24,7 @@
 | 功能 ID | 历史散落实现 | 唯一正式入口（实际落地类/接口） | 请求 / 返回模型 | 允许调用层 | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `data.balance_query` | `SData.PlayerDef`、`GunStats.For`、`GunRuntime.Build`、`RunDirector`、`BattleEnemy.Init`、`RunState.ShopStock` | `S.Core.Balance.IGameDataCatalog` / `GameDataCatalog.Current`（`BalanceDatabase` + `BalanceCatalogAsset`） | 主键/枚举 ID → `O(1)` 只读强类型结构体（`PlayerRow`、`WeaponRow`、`AmmoRow`、`PartRow`、`PartEffectRow` 等） | Domain、AppServices、Infrastructure | 已切换 |
-| `data.part_text` | `PartTextCatalog.Read`、`BattleItemChoiceView.GetInfo`（每次绑卡 `Regex.Replace`） | `PartVisualLibrary.GetInfo` / `GetHighlightedDescription`（底层读 `PartTextRow` 预编译文本） | `(Part, level)` → `PartDisplayInfo` + 预编译 `<color=#943B59>` 富文本 | Presentation | 已切换 |
+| `data.part_text` | `PartTextCatalog.Read`、`BattleItemChoiceView.GetInfo`（每次绑卡 `Regex.Replace`） | `PartVisualLibrary.GetInfo` / `GetHighlightedDescription`（经 `GameText.PartText` 读取当前语言的 `PartTextRow` 预编译文本） | `(Part, level)` → `PartDisplayInfo` + 预编译 `<color=#943B59>` 富文本 | Presentation | 已切换 |
 | `content.asset_resolve` | `Resources.Load("配件文案清单")`、`Resources.LoadAll<InstrumentRound>("BattleRounds")`、`SpecialAmmo.Bind`、`EliteContours` | `S.Infrastructure.Content.ContentCatalog` | `GetRoundCore`、`TuningForkRound`、`EnergyStrokeShader`、`EliteContourShader`、`TryGetSpecialMesh`（单次预热缓存） | Infrastructure、Presentation | 已切换 |
 
 ### 2.2 对象池与实体生命周期
@@ -77,6 +77,7 @@
 | `scene.flow` | `StartMenuPlay.LoadStartRoom`、`StartRoomPortal.TryInteract`、`BattlePauseView`、`BattleSession.Restart` 散落场景名 | `S.Infrastructure.Flow.SceneFlowService.Load(SceneId) / Reload(Scene)` | 集中收口场景名称枚举与 `SceneLoadingView` 异步过渡 | Infrastructure、Presentation | 已切换 |
 | `input.frame_snapshot` | 按键与鼠标 | BattleInputSnapshot.Sample | 按 GameSettings 绑定同帧采样，移动轴与灵敏度由 LandscapeWalkTest 读取。交互提示使用 GameSettings.Caption | Battle / Player | 已接入 |
 | `ui.settings` | 主菜单与暂停设置 | MenuSettingsPanel → GameSettings / MenuDisplaySettings | 保存后由 SettingsRuntime 应用画面与音量，玩法与输入读取 GameSettings.Current | UI / Infrastructure | 已接入 |
+| `ui.localization` | 主菜单、战斗与装备界面的内嵌文案和图片字 | `S.Loc`、`S.GameText`、`S.LocalizedText` 和 `S.LanguageFonts` | 稳定键或内容 ID → 简中、繁中、英文文本和字体。语言偏好由 `GameSettings` 保存，[维护说明](LOCALIZATION.md) | Presentation、Infrastructure、Editor | 已切换 |
 | `ui.press_feedback` | `BattleItemChoiceView.SelectionStretch`、`ShopView` 手写按压动画 | `S.Battle.UI.UiPressAnimator` + `BattleHudView` UGUI 交互提示（已彻底移除 `BattleMenus.OnGUI`） | 统一按钮弹性缩放与延迟提交，战斗期 **0 IMGUI 开销** | Presentation | 已切换 |
 | `ui.slot_grid_binding` | 配件卡片与槽位 | PartCardBinder.Bind / InventorySlotGrid.FitBagSlots / IPartVisualProvider | BattlePauseView.Slot 保留原序列化类型，显示信息由 PartVisualLibrary.GetInfo 提供 | UI | 已接入 |
 

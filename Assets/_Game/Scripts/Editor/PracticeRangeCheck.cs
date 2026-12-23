@@ -177,7 +177,8 @@ public static class PracticeRangeCheck
         yield return null;
         var menu = Object.FindAnyObjectByType<StartMenuPlay>();
         var canvas = menu.GetComponentInParent<Canvas>().rootCanvas;
-        var entry = canvas.transform.Find("靶场").GetComponent<Button>();
+        menu.GetComponent<Button>().onClick.Invoke();
+        var entry = canvas.GetComponentInChildren<SaveMenu>().range;
         Check(entry.interactable, "Menu entry");
         entry.onClick.Invoke();
         while (SceneLoadingView.IsLoading || !Object.FindAnyObjectByType<BattleSession>()) yield return null;
@@ -201,15 +202,14 @@ public static class PracticeRangeCheck
         game.Range.Reset();
         var shot = new Shot { Kind = Part.DewCore, SourceFrame = Part.DewCore, Burn = .5f, Duration = 1 };
         game.Contact(shot, dummy, dummy.Aim, Vector3.back, Vector3.forward, 200);
-        game.Combat.ApplySecondaryHit(targets[0], 40, Part.DewCore);
+        game.Combat.ApplySecondaryHit(targets[0], 40, Part.DewCore, DamageKind.Blast);
         Check(dummy.Meter.Total == 200 && game.Range.Combined.Peak == 240 && dummy.PracticeBreaks > 0,
             "Overkill or multi-target accounting");
         end = Time.timeAsDouble + .8;
         while (Time.timeAsDouble < end) yield return null;
         Check(dummy.Meter.Total > 200 && dummy.Hp == dummy.MaxHp && game.Kills == 0 &&
             dummy.transform.position == position, "Status, movement or rewards");
-        Check(game.Hud.GetComponentsInChildren<Text>().Any(t => t.text.StartsWith("总秒伤") &&
-            t.text.Contains(game.Range.Combined.Current.ToString("0.#"))), "HUD damage counter");
+        Check(game.Hud.GetComponentsInChildren<Text>().Any(t => t.text == S.Loc.Format("practice.total", game.Range.Combined.Current)), "HUD damage counter");
         game.Range.Reset();
         game.OpenStationLoadout();
         yield return null;

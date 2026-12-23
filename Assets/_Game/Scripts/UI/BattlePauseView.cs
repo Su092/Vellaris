@@ -1,6 +1,5 @@
 using System;
 using S.Core;
-using S.Core.Balance;
 using S.Infrastructure.Flow;
 using S.UI;
 using UnityEngine;
@@ -30,7 +29,7 @@ namespace S.Battle.UI
                 levelText.text = item == null
                     ? string.Empty
                     : PartVisualLibrary.TierLabel(item.Level);
-                levelText.enabled = item != null;
+                levelText.enabled = item != null && item.Level > 1;
             }
         }
 
@@ -44,6 +43,9 @@ namespace S.Battle.UI
         public RectTransform healthFill, experienceFill;
         public Slot[] equipment, bag;
         public PartDetailView detail;
+        public MenuSettingsPanel settingsPrefab;
+        public Text characterName, secondaryName;
+        public Slot[] secondary;
         public Sprite settingsTrack;
         public Sprite[] settingsIcons;
         public Material settingsArrow;
@@ -52,24 +54,53 @@ namespace S.Battle.UI
         MenuSettingsPanel settings;
         Action resume, onClosed;
         float progress;
-        bool closing;
+        bool closing, returnToLobby;
 
         void Awake()
         {
+            LocalizedText.Button(buttons[0], "pause.resume");
+            LocalizedText.Button(buttons[1], "pause.abandon");
+            LocalizedText.Button(buttons[2], "menu.settings");
+            LocalizedText.Button(buttons[3], "menu.main");
+            heading.resizeTextForBestFit = true;
+            heading.resizeTextMinSize = 40;
+            heading.resizeTextMaxSize = heading.fontSize;
+            LocalizedText.Bind(heading, "pause.title", actions.transform.Find("Title").GetComponent<Image>());
+            LocalizedText.Bind(right, "Character/生命", "pause.health");
+            LocalizedText.Bind(right, "Character/经验", "pause.xp");
+            LocalizedText.Bind(right, "Weapon 1/武器 1", "common.weapon");
+            LocalizedText.Bind(right, "Weapon 2/武器 2", "common.weapon");
+            LocalizedText.Bind(right, "Bag/背包", "action.Bag");
+            LocalizedText.Bind(right, "Statistics/本局统计", "pause.stats");
+            LocalizedText.Bind(right, "Statistics/游戏时间", "stats.time");
+            LocalizedText.Bind(right, "Statistics/击杀敌人", "stats.kills");
             buttons[0].onClick.AddListener(() => Close(resume));
-            ProgressionPanel.CloseButton(left, Escape);
             buttons[1].onClick.AddListener(() => Close(session.GiveUp));
             buttons[2].onClick.AddListener(OpenSettings);
             buttons[3].onClick.AddListener(() =>
             {
                 if (session && !session.SaveProgress()) return;
-                Close(() => SceneFlowService.Load(SceneId.StartMenu));
+                if (returnToLobby) Close(RoomTestVisit.ReturnToLobby);
+                else Close(() => SceneFlowService.Load(SceneId.StartMenu));
             });
         }
 
         internal void Open(BattleSession game, IPartVisualProvider library)
         {
-            if (game.IsPractice) { OpenRoom(game.Resume); return; }
+            if (game.IsPractice)
+            {
+                OpenRoom(game.Resume);
+                if (!returnToLobby && game.eyes.TryGetComponent<RoomTestVisit>(out _))
+                {
+                    returnToLobby = true;
+                    var lettering = buttons[3].transform.Find("Lettering");
+                    if (lettering) lettering.gameObject.SetActive(false);
+                    var label = buttons[3].GetComponentInChildren<Text>(true);
+                    label.enabled = true;
+                    LocalizedText.Bind(label, "room.testReturn");
+                }
+                return;
+            }
             session = game;
             BeginOpen(game.Resume);
             BindBattle(game, library);
@@ -79,7 +110,7 @@ namespace S.Battle.UI
         {
             if (right.gameObject.activeSelf)
             {
-                heading.text = "暂停";
+                LocalizedText.Bind(heading, "pause.short", actions.transform.Find("Title").GetComponent<Image>());
                 right.gameObject.SetActive(false);
                 buttons[1].gameObject.SetActive(false);
                 var settingsRect = (RectTransform)buttons[2].transform;
@@ -102,6 +133,7 @@ namespace S.Battle.UI
             MenuNavigation.Open(buttons[0]);
             resume = continuePlaying;
             gameObject.SetActive(true);
+            transform.SetAsLastSibling();
             if (settings) settings.gameObject.SetActive(false);
             closing = false;
             onClosed = null;
@@ -113,18 +145,25 @@ namespace S.Battle.UI
         void BindBattle(BattleSession game, IPartVisualProvider library)
         {
             var run = game.Run;
-            right.Find("Character/青瓷").GetComponent<Text>().text = game.GetComponent<BattlePlayerView>().Character.displayName;
+            RefreshNames();
             detail.BindEquipment(game.Gun, equipment);
-            level.text = $"Lv. {run.Level}";
-            health.text = $"{Mathf.CeilToInt(game.Hp)} / {(int)PlayerDef.MaxHp}";
-            experience.text = $"{run.Xp} / {run.Need}";
+            level.text = $"Lv.{run.Level}";
+            health.text = $"{Mathf.CeilToInt(game.Hp)}/{(int)PlayerDef.MaxHp}";
+            experience.text = $"{run.Xp}/{run.Need}";
             SetFill(healthFill, game.Hp / PlayerDef.MaxHp);
             SetFill(experienceFill, (float)run.Xp / run.Need);
-            weapon.text = WeaponName(game.EquippedFrame);
             for (int i = 0; i < equipment.Length; i++)
             {
                 equipment[i].root.gameObject.SetActive(i < run.ActiveSlots);
                 if (i < run.ActiveSlots) BindSlot(equipment[i], run.At(i), library, i);
+            }
+            var other = Array.Find(game.Menus.WeaponChoices, w => w.Frame != game.EquippedFrame && game.OwnsWeapon(w));
+            var rack = other ? game.RackFor(other) : null;
+            int slots = other ? GunStats.For(other.Frame).Slots : 0;
+            for (int i = 0; i < secondary.Length; i++)
+            {
+                secondary[i].root.gameObject.SetActive(i < slots);
+                if (i < slots) BindSlot(secondary[i], rack[i], library);
             }
             FitBagSlots(ref bag, run.Bag.Length);
             int bagBase = run.Equipment.Length;
@@ -139,8 +178,20 @@ namespace S.Battle.UI
             kills.text = game.Kills.ToString();
         }
 
-        internal static string WeaponName(Part frame) =>
-            GameDataCatalog.Current.GetWeapon(frame).DisplayName;
+        internal static string WeaponName(Part frame) => GameText.Weapon(frame);
+
+        void RefreshNames()
+        {
+            if (!session) return;
+            LanguageFonts.Apply(characterName);
+            LanguageFonts.Apply(weapon);
+            LanguageFonts.Apply(secondaryName);
+            characterName.text = GameText.Character(session.GetComponent<BattlePlayerView>().Character);
+            weapon.text = WeaponName(session.EquippedFrame);
+            var other = Array.Find(session.Menus.WeaponChoices,
+                w => w.Frame != session.EquippedFrame && session.OwnsWeapon(w));
+            secondaryName.text = other ? WeaponName(other.Frame) : Loc.T("pause.empty");
+        }
 
         void BindSlot(Slot slot, ChainItem item, IPartVisualProvider library, int index = -1)
         {
@@ -196,7 +247,7 @@ namespace S.Battle.UI
             float edge = bounds.x / fit;
             left.anchoredPosition = Vector2.left * remaining * edge;
             right.anchoredPosition = Vector2.right * remaining * edge;
-            shade.color = new Color32(64, 36, 59, (byte)Mathf.RoundToInt(70f * (1f - remaining)));
+            shade.color = new Color32(0, 0, 0, (byte)Mathf.RoundToInt(77f * (1f - remaining)));
         }
 
         void OpenSettings()
@@ -204,10 +255,8 @@ namespace S.Battle.UI
             if (closing) return;
             if (!settings)
             {
-                var obj = new GameObject("Settings", typeof(RectTransform));
-                obj.transform.SetParent(layout, false);
-                settings = obj.AddComponent<MenuSettingsPanel>();
-                settings.Build(buttons[0], settingsTrack, settingsIcons, settingsArrow, CloseSettings);
+                settings = Instantiate(settingsPrefab, layout, false);
+                settings.Build(CloseSettings);
             }
             actions.interactable = false;
             settings.Open();
@@ -216,6 +265,7 @@ namespace S.Battle.UI
         void CloseSettings()
         {
             settings.gameObject.SetActive(false);
+            RefreshNames();
             actions.interactable = true;
             MenuNavigation.Open(buttons[2]);
         }

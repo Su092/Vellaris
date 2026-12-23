@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -89,6 +90,12 @@ public static class BattleItemChoiceBuilder
     [MenuItem("Tools/UI/Build Item Choice Prefab")]
     public static void BuildAndWire()
     {
+        // The authored screen carries serialized links which the legacy generator cannot reconstruct.
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath))
+        {
+            AssetDatabase.OpenAsset(AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath));
+            return;
+        }
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
 
         ConfigureSprite(CardTexPath, new Vector4(80, 80, 80, 80));
@@ -444,7 +451,8 @@ public static class BattleItemChoiceBuilder
         if (!image || image.transform.Find("Part ID")) return false;
         string key = S.Core.Balance.GameDataCatalog.Current.GetPart(part).IconKey;
         string path = PartIconPath(key);
-        if (!File.Exists(path)) return ShowsNoIcon(image);
+        if (!File.Exists(path)) return image.enabled && image.sprite &&
+            image.sprite == LoadSprite("Assets/_Game/Res/UI/Lettering/Bloom.png");
         return image.enabled && image.sprite && image.sprite.name == key && image.sprite == LoadSprite(path);
     }
 
@@ -533,14 +541,53 @@ public static class BattleItemChoiceBuilder
         var iconImg = card0.Find("Icon").GetComponent<Image>();
         Require(ShowsIcon(iconImg, game.Offers[0]), "Card_0 part art does not match its offer");
         while (!card2.GetComponent<CanvasGroup>().blocksRaycasts) yield return null;
-        Vector3 floatStart = card0.anchoredPosition3D;
+        var glass = card0.GetComponent<Image>();
+        var floatStart = card0.anchoredPosition3D;
+        var liquid = card0.Find("Liquid").GetComponent<Image>();
+        Require(glass.sprite.name.StartsWith("com_panel_xuanzhe_1") &&
+            liquid.sprite.name.StartsWith("com_panel_xuanzhe_2") && !liquid.raycastTarget,
+            "Choice card needs separate glass and liquid");
+        Canvas.ForceUpdateCanvases();
+        Vector3[] Vertices(Image image) => image.canvasRenderer.GetMesh().vertices;
+        var glassStart = Vertices(glass);
+        var liquidStart = Vertices(liquid);
+        // The whole card moves, but the glass mesh must stay rigid in local space.
+        void CheckGlass()
+        {
+            Canvas.ForceUpdateCanvases();
+            Require(glassStart.Length == 4 && glassStart.SequenceEqual(Vertices(glass)),
+                "Only the liquid should ripple inside the moving card");
+        }
         float until = Time.unscaledTime + 0.25f;
         while (Time.unscaledTime < until) yield return null;
-        Require(Vector3.Distance(floatStart, card0.anchoredPosition3D) > 0.1f,
-            "Unselected cards should keep floating while paused");
-        Require(Vector3.Distance(home0, card0.anchoredPosition3D) < 15f,
-            "Idle float must stay close to the original layout");
+        CheckGlass();
+        Require(Mathf.Abs(floatStart.y - card0.anchoredPosition.y) > 0.1f &&
+                Mathf.Approximately(card0.anchoredPosition.x, home0.x) &&
+                Vector3.Distance(home0, card0.anchoredPosition3D) < 15f,
+            "Idle cards should float vertically while paused");
+        Require(liquidStart.Length > 4 && !liquidStart.SequenceEqual(Vertices(liquid)),
+            "Choice liquid should flow while paused");
+        var liquidNow = Vertices(liquid);
+        for (int i = 0; i < liquidStart.Length; i += 2)
+            Require(liquidNow[i] == liquidStart[i], "Card liquid base must stay anchored");
+        ExecuteEvents.Execute(card0.gameObject, pointer, ExecuteEvents.pointerEnterHandler);
+        yield return null;
+        CheckGlass();
 
+        var icon = iconImg.rectTransform;
+        var droplet = (RectTransform)card0.Find("Droplet");
+        int notchBase = 2 * (liquidNow.Length / 8); // Bottom/top pair nearest the first quarter.
+        Require(droplet.localPosition.x < -liquid.rectTransform.rect.width * .28f &&
+            liquidNow[notchBase + 1].x < liquidNow[notchBase].x - 20f,
+            "The loose drop and surface notch should sit to the left of the icon");
+        var iconHome = icon.localPosition;
+        var dropletHome = droplet.localPosition;
+        var start0 = card0.anchoredPosition;
+        var start1 = card1.anchoredPosition;
+        var start2 = card2.anchoredPosition;
+        Vector3 IconInView() => choice.transform.InverseTransformPoint(icon.position);
+        var launch = IconInView();
+        float clicked = Time.unscaledTime;
         Part picked = game.Offers[0];
         ExecuteEvents.Execute(card0.gameObject, pointer, ExecuteEvents.pointerClickHandler);
         // Bypass UI raycast filtering to also exercise the duplicate-submit guard.
@@ -552,9 +599,33 @@ public static class BattleItemChoiceBuilder
         until = Time.unscaledTime + 0.25f;
         while (Time.unscaledTime < until) yield return null;
         Require(!game.Playing, "Choice feedback should remain visible before commit");
-        Require(card0.localScale.y > 1f, "Selected card should spring above its rest scale");
-        Require(card1.localScale.x < 0.99f && Quaternion.Angle(card1.localRotation, Quaternion.identity) > 5f,
-            "Other cards should shrink and flip during dismissal");
+        CheckGlass();
+        Require(card0.anchoredPosition == start0 && card0.localScale == Vector3.one,
+            "Selected glass should hold still while the liquid is being drawn in");
+        var fall1 = card1.anchoredPosition - start1;
+        var fall2 = card2.anchoredPosition - start2;
+        Require(fall1.y < -300f && Mathf.Abs(fall1.y - fall2.y) < 16f && fall1.x == 0f && fall2.x == 0f,
+            "Unselected cards should drop together without drifting sideways");
+        var stream = Vertices(liquid);
+        Require(stream.Length > liquidStart.Length && stream.Min(v => v.y) > liquidStart.Min(v => v.y) &&
+            stream.Max(v => v.x) - stream.Min(v => v.x) < liquid.rectTransform.rect.width * .95f,
+            "The liquid should narrow and lift away from its base");
+        while (Time.unscaledTime < clicked + .56f) yield return null;
+        CheckGlass();
+        Require(Vertices(liquid).Length > 0 && card0.anchoredPosition == start0 &&
+            Vector3.Distance(IconInView(), launch) < 1f, "The icon must wait for the 0.6s suction");
+        while (Time.unscaledTime < clicked + .65f) yield return null;
+        CheckGlass();
+        Require(Vertices(liquid).Length == 0 && droplet.localScale == Vector3.zero &&
+            card0.Find("Name").GetComponent<CanvasRenderer>().GetAlpha() == 0f &&
+            card0.anchoredPosition.y < start0.y && IconInView().x > launch.x,
+            "Empty glass should drop as the icon takes off");
+        while (Time.unscaledTime < clicked + .91f) yield return null;
+        var panel = ((RectTransform)choice.transform).rect;
+        var arrival = IconInView();
+        Require(!game.Playing && panel.Contains(arrival) && arrival.x > panel.xMax - 210f &&
+            arrival.y < panel.yMin + 240f && card0.GetComponent<CanvasGroup>().alpha > 0f,
+            "Icon must reach the lower right before the reward is committed");
         while (!game.Playing) yield return null;
         Require(!choice.Showing, "Choosing should hide the view after the feedback");
         Require(Array.FindAll(game.Run.Bag, item => item != null).Length == storedBefore + 1
@@ -564,6 +635,9 @@ public static class BattleItemChoiceBuilder
             && Vector3.Distance(card1.anchoredPosition3D, home1) < 0.01f
             && card0.localScale == Vector3.one && card1.localRotation == Quaternion.identity,
             "Hiding must restore the original card poses");
+        Require(icon.localPosition == iconHome && icon.localScale == Vector3.one &&
+            droplet.localPosition == dropletHome && droplet.localScale == Vector3.one,
+            "Hiding must restore the icon and loose drop");
 
         // Queue two rewards: skipping during entrance must start the next entrance.
         game.Collect(game.Run.Need);
@@ -581,7 +655,7 @@ public static class BattleItemChoiceBuilder
         Require(card2.anchoredPosition.y < home2.y && !card2.GetComponent<CanvasGroup>().blocksRaycasts,
             "The next reward must replay entrance from a clean pose");
         while (!card2.GetComponent<CanvasGroup>().blocksRaycasts) yield return null;
-        ExecuteEvents.Execute(choice.transform.Find("CloseButton").gameObject, pointer, ExecuteEvents.pointerClickHandler);
+        ExecuteEvents.Execute(skipBtn.gameObject, pointer, ExecuteEvents.pointerClickHandler);
         while (!game.Playing) yield return null;
         Require(!choice.Showing && game.Run.Pending == 0, "Skipping the last reward should resume gameplay");
 
@@ -605,14 +679,20 @@ public static class BattleItemChoiceBuilder
         Require(card0.GetComponent<CanvasGroup>().blocksRaycasts,
             "Changing bag capacity must not restart the entrance");
         card0.GetComponent<Button>().onClick.Invoke();
+        until = Time.unscaledTime + .75f;
+        while (Time.unscaledTime < until) yield return null;
         choice.Hide();
-        until = Time.unscaledTime + 0.9f;
+        until = Time.unscaledTime + .4f;
         while (Time.unscaledTime < until) yield return null;
         Require(callbacks == 0, "Hiding during feedback must cancel its callback");
         choice.Show(offers, true, onChoice);
         Require(card0.anchoredPosition.y < home0.y && card0.localScale.x < 0.5f,
             "Reopening the same offers must restart the entrance");
         while (!card2.GetComponent<CanvasGroup>().blocksRaycasts) yield return null;
+        CheckGlass();
+        Require(Vertices(liquid).Length == liquidStart.Length && icon.localPosition == iconHome &&
+            card0.Find("Name").GetComponent<CanvasRenderer>().GetAlpha() == 1f,
+            "Reopening after interrupted flight must refill the card and show its contents");
         skipBtn.onClick.Invoke();
         while (callbacks == 0) yield return null;
         Require(callbacks == 1 && card0.GetComponent<CanvasGroup>().alpha == 0f

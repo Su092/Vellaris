@@ -6,36 +6,43 @@ using UnityEngine.UI;
 
 namespace S.Battle.UI
 {
-    internal sealed class BattleSettlementView : MonoBehaviour
+    public sealed class BattleSettlementView : MonoBehaviour
     {
-        RectTransform layout;
+        public RectTransform layout;
+        public Image shade;
+        public Button statistics;
+        public RectTransform breakdown;
         Text resultCue;
 
-        internal void Open(RectTransform prefab, BattleSession game, BattleHeldWeapon[] choices,
+        internal void Open(BattleSession game, BattleHeldWeapon[] choices,
             IPartVisualProvider parts, PartDetailView detailPrefab)
         {
-            var overlay = (RectTransform)transform;
-            overlay.anchorMin = Vector2.zero;
-            overlay.anchorMax = Vector2.one;
-            overlay.offsetMin = overlay.offsetMax = Vector2.zero;
-            var shade = gameObject.AddComponent<Image>();
-            shade.color = Color.clear;
-            layout = Instantiate(prefab, overlay, false);
             Fit();
 
             var summary = (RectTransform)layout.Find("Summary");
             bool won = game.Screen == ScreenState.Victory;
             var heading = summary.Find("Heading").GetComponent<Text>();
-            heading.text = won ? "成功" : "失败";
-            SetText(summary, "Level badge/Level", $"Lv. {game.Run.Level}");
+            LanguageFonts.Apply(heading);
+            heading.text = Loc.T(won ? "stats.win" : "stats.loss");
+            LocalizedText.Bind(summary, "Time/Label", "stats.time");
+            LocalizedText.Bind(summary, "Kills/Label", "stats.kills");
+            LocalizedText.Art(statistics.transform.Find("Face").GetComponent<Image>(), "stats.damage", 36);
+            SetText(summary, "Level badge/Level", $"Lv.{game.Run.Level}");
             int seconds = Mathf.FloorToInt(game.TotalElapsed);
             SetText(summary, "Time/Value", $"{seconds / 60:00}:{seconds % 60:00}");
             SetText(summary, "Kills/Value", game.Kills.ToString());
 
             var player = game.GetComponent<BattlePlayerView>();
-            SetText(summary, "Character", player.Character.displayName);
             var equipped = player.WeaponPrefab;
-            ShowDamage(summary, game, choices, equipped);
+            SetText(summary, "Character", BattlePauseView.WeaponName(equipped.Frame));
+            ShowDamage(breakdown, game, choices, equipped);
+            statistics.onClick.AddListener(() =>
+            {
+                bool show = !breakdown.gameObject.activeSelf;
+                breakdown.gameObject.SetActive(show);
+                summary.Find("Time").gameObject.SetActive(!show);
+                summary.Find("Kills").gameObject.SetActive(!show);
+            });
             BindWeapon(layout.Find("Weapon 1"), equipped, game, parts, detailPrefab);
             var second = layout.Find("Weapon 2");
             second.gameObject.SetActive(false);
@@ -48,6 +55,7 @@ namespace S.Battle.UI
             }
 
             var back = layout.Find("Return").GetComponent<Button>();
+            LocalizedText.Button(back, "common.back");
             back.navigation = new Navigation { mode = Navigation.Mode.None };
             void ReturnToRoom()
             {
@@ -56,13 +64,12 @@ namespace S.Battle.UI
                 S.UI.StartMenuPlay.LoadStartRoom();
             }
             back.onClick.AddListener(ReturnToRoom);
-            S.UI.ProgressionPanel.CloseButton(layout, ReturnToRoom);
             StartCoroutine(Reveal(shade, heading, won, back));
         }
 
         IEnumerator Reveal(Image shade, Text heading, bool won, Button back)
         {
-            var panel = layout.gameObject.AddComponent<CanvasGroup>();
+            var panel = layout.GetComponent<CanvasGroup>();
             panel.alpha = 0f;
             panel.blocksRaycasts = panel.interactable = back.interactable = false;
 
@@ -78,7 +85,7 @@ namespace S.Battle.UI
             Fit();
 
             Color accent = won ? new Color32(179, 237, 211, 255) : new Color32(255, 178, 177, 255);
-            Color veil = new Color32(27, 18, 33, 255);
+            Color veil = Color.black;
             const float sceneHold = .16f, cueIn = .25f, cueHold = .42f, panelIn = .38f;
             float elapsed = 0f;
             while (elapsed < sceneHold + cueIn + cueHold + panelIn)
@@ -88,7 +95,7 @@ namespace S.Battle.UI
                 accent.a = appear * (1f - reveal);
                 resultCue.color = accent;
                 rect.anchoredPosition = Vector2.down * ((1f - appear) * 14f * layout.localScale.y);
-                veil.a = .54f * appear * (1f - reveal);
+                veil.a = appear * Mathf.Lerp(.54f, .3f, reveal);
                 shade.color = veil;
                 panel.alpha = reveal;
                 yield return null;
@@ -96,7 +103,7 @@ namespace S.Battle.UI
             }
 
             Destroy(resultCue.gameObject);
-            shade.color = Color.clear;
+            shade.color = new Color32(0, 0, 0, 77);
             panel.alpha = 1f;
             panel.blocksRaycasts = panel.interactable = back.interactable = true;
             S.UI.MenuNavigation.Open(back);
@@ -104,10 +111,6 @@ namespace S.Battle.UI
 
         static void ShowDamage(RectTransform summary, BattleSession game, BattleHeldWeapon[] choices, BattleHeldWeapon equipped)
         {
-            SetText(summary, "Breakdown", "武器伤害");
-            foreach (var sample in new[] { "音叉", "音叉 Track", "音叉 Fill", "音叉 Count", "Rewards", "Reward divider" })
-                summary.Find(sample).gameObject.SetActive(false);
-
             var weapons = new List<BattleHeldWeapon> { equipped };
             foreach (var weapon in choices)
                 if (weapon != equipped && (game.OwnsWeapon(weapon) || game.DamageFor(weapon.Frame) > 0d))
@@ -121,7 +124,7 @@ namespace S.Battle.UI
             var valueTemplate = (RectTransform)summary.Find("种子手枪 Count");
             for (int i = 0; i < weapons.Count; i++)
             {
-                float y = -606f - 64f * i;
+                float y = -38f - Mathf.Min(60f, 300f / weapons.Count) * i;
                 RectTransform Place(RectTransform template, string label, float x, float width)
                 {
                     var rect = i == 0 ? template : Instantiate(template, summary, false);
@@ -143,63 +146,35 @@ namespace S.Battle.UI
                 value.text = amount.ToString("0.#");
                 value.resizeTextForBestFit = true;
             }
-            float height = 670f + 64f * (weapons.Count - 1);
-            summary.anchoredPosition += Vector2.up * (summary.rect.height - height) * (1f - summary.pivot.y);
-            summary.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
         }
 
         void BindWeapon(Transform row, BattleHeldWeapon weapon, BattleSession game,
             IPartVisualProvider parts, PartDetailView detailPrefab)
         {
+            LocalizedText.Bind(row, "Slot label", "common.weapon");
             SetText(row, "Name", BattlePauseView.WeaponName(weapon.Frame));
             var rack = game.RackFor(weapon);
             var detail = Instantiate(detailPrefab, layout, false);
             detail.gameObject.SetActive(false);
             int count = GunStats.For(weapon.Frame).Slots;
             var slots = new BattlePauseView.Slot[count];
-            var template = (RectTransform)row.Find("Slot 1");
-            var last = (RectTransform)row.Find("Slot 8");
-            var start = template.anchoredPosition;
-            float span = last.anchoredPosition.x - start.x;
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < 12; i++)
             {
-                string name = $"Slot {i + 1}";
-                var slot = (RectTransform)row.Find(name);
-                if (!slot)
-                {
-                    slot = Instantiate(template, row, false);
-                    slot.name = name;
-                }
-                slot.anchoredPosition = start + Vector2.right * (span * i / (count - 1));
-                slot.localScale = Vector3.one * Mathf.Min(1f, 8f / count);
+                var slot = (RectTransform)row.Find($"Slot {i + 1}");
+                slot.gameObject.SetActive(i < count);
+                if (i >= count) continue;
                 var item = rack[i];
                 slot.GetComponent<Image>().raycastTarget = true;
                 if (!slot.TryGetComponent<PartSlotTarget>(out var target))
                     target = slot.gameObject.AddComponent<PartSlotTarget>();
                 target.Bind(detail, item, index: i);
                 slots[i].target = target;
-                var icon = SlotImage(slot, template, "Part", item != null);
-                if (icon) PartVisualLibrary.BindIcon(icon, parts, item?.Kind);
-                var frame = SlotImage(slot, template, "Quality", item != null);
-                if (frame)
-                {
-                    frame.sprite = item == null ? null : parts.FrameFor(item.Kind);
-                    frame.enabled = frame.sprite;
-                }
+                PartVisualLibrary.BindIcon(slot.Find("Part").GetComponent<Image>(), parts, item?.Kind);
+                var frame = slot.Find("Quality").GetComponent<Image>();
+                frame.sprite = item == null ? null : parts.FrameFor(item.Kind);
+                frame.enabled = frame.sprite;
             }
             detail.BindEquipment(game.GunFor(weapon), slots);
-        }
-
-        static Image SlotImage(Transform slot, Transform template, string name, bool required)
-        {
-            var child = slot.Find(name);
-            if (!child && !required) return null;
-            if (!child)
-            {
-                child = Instantiate(template.Find(name), slot, false);
-                child.name = name;
-            }
-            return child.GetComponent<Image>();
         }
 
         static void SetText(Transform parent, string path, string value) =>

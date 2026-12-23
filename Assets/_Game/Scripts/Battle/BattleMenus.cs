@@ -13,10 +13,13 @@ namespace S.Battle
         [SerializeField] BattlePauseView pausePrefab;
         [SerializeField] RectTransform settlementPrefab;
         BattlePauseView pause;
+        [SerializeField] ExchangeView exchangePrefab;
+        [SerializeField] EliteChestView chestPrefab;
+        internal ExchangeView ExchangePrefab => exchangePrefab;
         EliteChestView chest, bossReward;
         [SerializeField] UpgradeStationView stationPrefab;
         UpgradeStationView station;
-        [SerializeField] Sprite shopPlatform, refreshArt, roundButton;
+        [SerializeField] ShopView shopPrefab;
         [SerializeField] PartDetailView shopDetail;
         ShopView shop;
 
@@ -34,7 +37,10 @@ namespace S.Battle
                 return;
             }
             if (!shop)
-                shop = ShopView.Create(transform, game, itemChoice, localizedFont, shopPlatform, refreshArt, roundButton, shopDetail);
+            {
+                shop = Instantiate(shopPrefab, transform, false);
+                shop.Bind(game, itemChoice);
+            }
             shop.Open();
         }
 
@@ -53,10 +59,8 @@ namespace S.Battle
 
         internal void OpenSettlement()
         {
-            var overlay = new GameObject("Settlement", typeof(RectTransform));
-            overlay.transform.SetParent(transform, false);
-            var settlement = overlay.AddComponent<BattleSettlementView>();
-            settlement.Open(settlementPrefab, game, WeaponChoices, itemChoice, shopDetail);
+            var settlement = Instantiate(settlementPrefab, transform, false).GetComponent<BattleSettlementView>();
+            settlement.Open(game, WeaponChoices, itemChoice, shopDetail);
         }
 
         internal void OpenPause()
@@ -101,7 +105,7 @@ namespace S.Battle
                 if (chest) chest.gameObject.SetActive(false);
                 if (!bossReward)
                 {
-                    bossReward = EliteChestView.Create(transform, localizedFont, itemChoice);
+                    bossReward = chestPrefab.Create(transform, localizedFont, itemChoice);
                     bossReward.name = "Boss reward";
                 }
                 bossReward.Show(game, WeaponChoices);
@@ -111,7 +115,7 @@ namespace S.Battle
             if (ShouldShowItemChoice && game.Reward == RewardSource.EliteChest)
             {
                 itemChoice.Hide();
-                if (!chest) chest = EliteChestView.Create(transform, localizedFont, itemChoice);
+                if (!chest) chest = chestPrefab.Create(transform, localizedFont, itemChoice);
                 chest.Show(game, WeaponChoices);
                 return;
             }

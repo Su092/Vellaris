@@ -16,6 +16,7 @@ namespace S.Battle.UI
             public GameObject root;
             public Button button;
             public Image cardBase;
+            public RectTransform droplet;
             public Image[] rarityMarks;
             public Image iconFrame;
             public Image iconImage;
@@ -42,6 +43,7 @@ namespace S.Battle.UI
 
         [SerializeField] CardSlot[] cards;
         [SerializeField] Sprite[] rarityFrames;
+        [SerializeField] Sprite fallbackIcon;
         [SerializeField] Sprite starMark, ammoMark, weaponMark;
         [SerializeField] Text bagFullText;
         [SerializeField] Button skipButton;
@@ -82,6 +84,12 @@ namespace S.Battle.UI
         int selectedIndex = -1;
         int visibleCount;
 
+        CardPickupMotion pickup;
+        CanvasGroup skipGroup;
+        const float SuctionDuration = .6f;
+        const float DropDuration = .3f;
+        const float FlightDuration = .36f;
+
         const float ExitDelay = 0.12f;
         const float ExitStagger = 0.045f;
 
@@ -90,47 +98,17 @@ namespace S.Battle.UI
         Canvas parentCanvas;
         Button closeButton;
         Text closeCaption;
-        Button briefButton, detailButton;
         static bool detailed;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetDescriptionMode() => detailed = false;
 
-        Button ModeButton(string id, string label, int x, bool value)
-        {
-            // The chest is a clone of the level-up panel and may already have the two nodes.
-            Transform copy = transform.Find(id);
-            if (copy)
-            {
-                var existing = copy.GetComponent<Button>();
-                existing.onClick = new Button.ButtonClickedEvent();
-                existing.onClick.AddListener(() => ShowDetails(value));
-                return existing;
-            }
-            var panel = new S.UI.ProgressionPanel(bagFullText.font);
-            var button = panel.ActionButton(transform, id, x, -60, 112, 54, PlumInk, () => ShowDetails(value));
-            var rect = (RectTransform)button.transform;
-            rect.anchorMin = rect.anchorMax = Vector2.one;
-            rect.anchoredPosition = new Vector2(x, -60f);
-            var caption = panel.Label(rect, label, 0f, 0f, 192f, 96f, 52, IvoryInk);
-            caption.rectTransform.localScale = Vector3.one * .5f;
-            var shadow = button.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = new Color32(54, 24, 47, 140);
-            shadow.effectDistance = new Vector2(0, -3);
-            return button;
-        }
+        internal void ToggleDescription() => ShowDetails(!detailed);
 
         void ShowDetails(bool value)
         {
             bool changed = detailed != value;
             detailed = value;
-            void Paint(Button button, bool active)
-            {
-                button.targetGraphic.color = active ? (Color)PlumInk : S.UI.ProgressionPanel.Card;
-                button.GetComponentInChildren<Text>(true).color = active ? (Color)IvoryInk : PlumInk;
-            }
-            Paint(briefButton, !value);
-            Paint(detailButton, value);
             if (!changed) return;
             var offers = chestSession ? chestSession.Offers : shownOffers;
             if (offers == null) return;
@@ -145,8 +123,6 @@ namespace S.Battle.UI
             awakeCompleted = true;
             parentCanvas = GetComponentInParent<Canvas>();
             EnsureIconMap();
-            briefButton = ModeButton("BriefDescription", "简略", -455, false);
-            detailButton = ModeButton("DetailedDescription", "详细", -335, true);
             if (cards != null)
             {
                 for (int i = 0; i < cards.Length; i++)
@@ -159,21 +135,9 @@ namespace S.Battle.UI
             if (skipButton)
                 skipButton.onClick.AddListener(() => BeginChoice(-1));
 
-            // A chest can be cloned from an already initialized level-up view.
-            var existing = transform.Find("CloseButton");
-            if (existing)
-            {
-                closeButton = existing.GetComponent<Button>();
-                closeButton.onClick.AddListener(CloseReward);
-                closeCaption = existing.GetComponentInChildren<Text>(true);
-            }
-            else
-            {
-                closeButton = S.UI.ProgressionPanel.CloseButton(transform, CloseReward);
-                closeCaption = new S.UI.ProgressionPanel(bagFullText.font).Label(closeButton.transform,
-                    "", -128, 0, 160, 48, 28, IvoryInk, TextAnchor.MiddleRight);
-                closeCaption.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(1, -2);
-            }
+            closeButton = transform.Find("CloseButton").GetComponent<Button>();
+            closeButton.onClick.AddListener(CloseReward);
+            closeCaption = closeButton.GetComponentInChildren<Text>(true);
         }
 
         void CloseReward()
@@ -220,12 +184,6 @@ namespace S.Battle.UI
         BattleSession chestSession;
         Button confirmChest;
         Text confirmCaption;
-        Material cardMaterial, selectedCardMaterial;
-
-        void OnDestroy()
-        {
-            if (selectedCardMaterial) Destroy(selectedCardMaterial);
-        }
 
         internal void ShowChest(BattleSession session)
         {
@@ -253,20 +211,13 @@ namespace S.Battle.UI
                 confirmCaption = confirm.GetComponentInChildren<Text>(true);
                 var confirmRect = (RectTransform)confirm.transform;
                 confirmRect.sizeDelta = new Vector2(290f, confirmRect.sizeDelta.y);
-                confirmCaption.rectTransform.sizeDelta = new Vector2(550f, confirmCaption.rectTransform.sizeDelta.y);
+                confirmCaption.rectTransform.sizeDelta = new Vector2(276, 66);
+                confirmCaption.enabled = true;
+                confirm.transform.Find("Lettering").gameObject.SetActive(false);
                 var skipRect = (RectTransform)skipButton.transform;
-                confirmRect.anchoredPosition = new Vector2(113f, skipRect.anchoredPosition.y);
-                skipRect.anchoredPosition = new Vector2(-153f, skipRect.anchoredPosition.y);
-
-                var face = cards[0].cardBase;
-                cardMaterial = face.material;
-                selectedCardMaterial = new Material(cardMaterial);
-                selectedCardMaterial.EnableKeyword("CHEST_CARD_EDGE");
-                var sprite = face.sprite;
-                selectedCardMaterial.SetVector("_CardUV", UnityEngine.Sprites.DataUtility.GetOuterUV(sprite));
-                const float edgePixels = 12f;
-                selectedCardMaterial.SetVector("_CardInset", new Vector4(edgePixels / sprite.texture.width,
-                    edgePixels / sprite.texture.height, 0f, 0f));
+                skipRect.sizeDelta = new Vector2(260, 86);
+                skipRect.anchoredPosition = new Vector2(-172f, skipRect.anchoredPosition.y);
+                confirmRect.anchoredPosition = new Vector2(162f, skipRect.anchoredPosition.y);
             }
 
             if (session.Reward == RewardSource.MapBoss)
@@ -277,15 +228,18 @@ namespace S.Battle.UI
             }
             confirmChest.onClick = new Button.ButtonClickedEvent();
             confirmChest.onClick.AddListener(session.ConfirmChest);
-            transform.Find("Title").GetComponent<Text>().text = session.Reward == RewardSource.MapBoss ? "首领奖励 · 五选二" : session.ChestQuota == 2
-                ? "选择两项奖励" : "背包空间有限，选择一项奖励";
+            transform.Find("Title").gameObject.SetActive(true);
+            LocalizedText.Bind(transform, "Title", session.Reward == RewardSource.MapBoss ? "reward.boss" :
+                session.ChestQuota == 2 ? "reward.two" : "reward.one");
+            RefreshLabels();
+            LanguageFonts.Apply(confirmCaption);
 
             for (int i = 0; i < cards.Length; i++)
             {
                 var card = cards[i];
                 card.root.SetActive(true);
                 var rect = (RectTransform)card.root.transform;
-                rect.localScale = Vector3.one;
+                rect.localScale = Vector3.one * .84f;
                 rect.localRotation = Quaternion.identity;
                 rect.anchoredPosition = new Vector2((i - 2) * 366f, 54f);
                 if (i < session.Offers.Length)
@@ -294,7 +248,7 @@ namespace S.Battle.UI
                 }
                 else
                 {
-                    EliteChestView.BindWeapon(card, session.ChestGun, "武器");
+                    EliteChestView.BindWeapon(card, session.ChestGun, Loc.T("common.weapon"));
                     var mark = card.rarityMarks[0];
                     mark.sprite = weaponMark;
                     mark.material = null;
@@ -320,17 +274,18 @@ namespace S.Battle.UI
             for (int i = 0; i < cards.Length; i++)
             {
                 bool selected = chestSession.ChestSelected[i];
-                cards[i].cardBase.material = selected ? selectedCardMaterial : cardMaterial;
+                cards[i].cardBase.color = selected ? new Color32(212, 255, 216, 255) : Color.white;
+                cards[i].cardBase.GetComponent<Outline>().enabled = selected;
                 cards[i].button.interactable = chestSession.CanSelectChest(i);
             }
-            confirmCaption.text = $"确定奖励  {chestSession.ChestPicks}/{chestSession.ChestQuota}";
+            confirmCaption.text = Loc.Format("reward.confirm", chestSession.ChestPicks, chestSession.ChestQuota);
             bool ready = chestSession.ChestPicks == chestSession.ChestQuota;
             confirmChest.interactable = ready;
             confirmChest.targetGraphic.color = ready ? (Color)PlumInk : IvoryInk;
             confirmCaption.color = ready ? IvoryInk : PlumInk;
             bool noRoom = chestSession.ChestPicks == 0 && !Array.Exists(cards, card => card.button.interactable);
             bagFullText.gameObject.SetActive(noRoom);
-            if (noRoom) bagFullText.text = "背包空间不足";
+            if (noRoom) bagFullText.text = Loc.T("reward.noRoom");
         }
 
         public Sprite IconFor(Part part)
@@ -340,7 +295,23 @@ namespace S.Battle.UI
             return iconMap.TryGetValue(key, out var icon) ? icon : null;
         }
 
+        // Keep the catalog lookup exact so missing art stays visible to import checks.
+        Sprite IPartVisualProvider.IconFor(Part part) => IconFor(part) ?? fallbackIcon;
+
         public Sprite FrameFor(Part part) => rarityFrames[(int)GetInfo(part).Rarity];
+
+        void RefreshLabels()
+        {
+            if (closeCaption) LanguageFonts.Apply(closeCaption);
+            if (bagFullText) LanguageFonts.Apply(bagFullText);
+            // Chest confirmation is cloned from Skip, so keep the binding off the template.
+            if (skipButton)
+            {
+                var skip = skipButton.GetComponentInChildren<Text>(true);
+                LocalizedText.Draw(skip, "common.skip", skipButton.transform.Find("Lettering").GetComponent<Image>());
+                skip.color = RoseInk;
+            }
+        }
 
         public void Show(Part[] offers, bool hasBagRoom, Action<int> choose)
         {
@@ -351,6 +322,8 @@ namespace S.Battle.UI
             if (!newOffers && shownRoom == hasBagRoom)
                 return;
 
+            LocalizedText.Bind(transform, "Title", "upgrade.choose");
+            RefreshLabels();
             shownOffers = offers;
             shownRoom = hasBagRoom;
             EnsureIconMap();
@@ -374,7 +347,7 @@ namespace S.Battle.UI
             if (bagFullText)
             {
                 bagFullText.gameObject.SetActive(!hasBagRoom);
-                if (!hasBagRoom) bagFullText.text = "背包已满（15/15）";
+                if (!hasBagRoom) bagFullText.text = Loc.T("reward.full");
             }
             if (skipButton)
                 skipButton.gameObject.SetActive(true);
@@ -421,6 +394,7 @@ namespace S.Battle.UI
 
         void ResetMotion()
         {
+            RestorePickup();
             phase = MotionPhase.Hidden;
             motionTime = 0f;
             selectedIndex = -1;
@@ -439,12 +413,22 @@ namespace S.Battle.UI
             }
         }
 
+        void RestorePickup()
+        {
+            if (pickup == null) return;
+            pickup.Restore();
+            if (skipGroup) skipGroup.alpha = 1f;
+            pickup = null;
+        }
+
         void BeginEntrance()
         {
+            RestorePickup();
             var first = Array.Find(cards, card => card != null && card.button && card.root.activeSelf && card.button.interactable);
             ShowDetails(detailed);
             S.UI.MenuNavigation.Open(first?.button ?? skipButton);
-            closeCaption.text = chestSession && chestSession.Reward == RewardSource.MapBoss ? "收起奖励" : "跳过奖励";
+            closeButton.gameObject.SetActive(chestSession && chestSession.Reward == RewardSource.MapBoss);
+            closeCaption.text = chestSession && chestSession.Reward == RewardSource.MapBoss ? Loc.T("reward.hide") : Loc.T("reward.skip");
             phase = MotionPhase.Entering;
             motionTime = 0f;
             selectedIndex = -1;
@@ -467,18 +451,19 @@ namespace S.Battle.UI
             bool canClose = phase == MotionPhase.Entering || phase == MotionPhase.Floating;
             if (skipButton) skipButton.interactable = canClose;
             closeButton.interactable = canClose;
-            briefButton.interactable = detailButton.interactable = canClose;
         }
 
         void Update()
         {
             if (phase == MotionPhase.Hidden || phase == MotionPhase.Complete) return;
+            if (Input.GetKeyDown(KeyCode.Tab)) ToggleDescription();
             motionTime += Time.unscaledDeltaTime;
             if (phase == MotionPhase.Choosing)
             {
                 DrawChoice();
-                float end = Mathf.Max(selectDuration,
-                    ExitDelay + Mathf.Max(0, visibleCount - 1) * ExitStagger + exitDuration);
+                float end = selectedIndex >= 0
+                    ? SuctionDuration + Mathf.Max(DropDuration, FlightDuration)
+                    : Mathf.Max(selectDuration, ExitDelay + Mathf.Max(0, visibleCount - 1) * ExitStagger + exitDuration);
                 if (motionTime < end) return;
                 phase = MotionPhase.Complete;
                 var callback = onChoose;
@@ -542,6 +527,12 @@ namespace S.Battle.UI
             bool skipDuringEntrance = index == -1 && phase == MotionPhase.Entering;
             if ((!ready && !skipDuringEntrance) || onChoose == null) return;
             if (index < -1 || index >= visibleCount || (index >= 0 && !shownRoom)) return;
+            if (index >= 0)
+            {
+                pickup = new CardPickupMotion(cards[index]);
+                if (skipButton && !skipButton.TryGetComponent(out skipGroup))
+                    skipGroup = skipButton.gameObject.AddComponent<CanvasGroup>();
+            }
             selectedIndex = index;
             phase = MotionPhase.Choosing;
             motionTime = 0f;
@@ -564,30 +555,40 @@ namespace S.Battle.UI
         public ColorBlock CardButtonColors => cards[0].button.colors;
         public Material CardWash => cards[0].cardBase.material;
 
-        internal static Vector3 SelectionStretch(float t, out float spring) =>
-            UiPressAnimator.SelectionStretch(t, out spring);
-
         void DrawChoice()
         {
             if (motions == null) return;
+            if (selectedIndex < 0)
+            {
+                DrawSkip();
+                return;
+            }
+
+            // Clear the path of the middle card as soon as the choice is locked.
+            if (skipGroup) skipGroup.alpha = 1f - Mathf.SmoothStep(0f, 1f, motionTime / .14f);
+            float afterSuction = Mathf.Max(0f, motionTime - SuctionDuration);
+            float flight = Mathf.Clamp01(afterSuction / FlightDuration);
             for (int i = 0; i < visibleCount; i++)
             {
                 var motion = motions[i];
                 if (motion == null) continue;
-                if (i == selectedIndex)
-                {
-                    float t = Mathf.Clamp01(motionTime / SelectionDuration);
-                    var stretch = UiPressAnimator.SelectionStretch(t, out float spring);
-                    float settle = EaseOutCubic(t);
-                    motion.Rect.anchoredPosition3D = Vector3.Lerp(motion.FromPosition, motion.Position, settle)
-                        + Vector3.up * (spring * 22f);
-                    motion.Rect.localScale = Vector3.Scale(
-                        Vector3.Lerp(motion.FromScale, motion.Scale * 1.06f, settle),
-                        stretch);
-                    motion.Rect.localRotation = Quaternion.Slerp(motion.FromRotation, motion.Rotation, settle);
-                    continue;
-                }
+                bool chosen = i == selectedIndex;
+                float t = Mathf.Clamp01((chosen ? afterSuction : motionTime) / DropDuration);
+                var bottom = motion.FromPosition;
+                bottom.y = OffscreenPosition(motion, 0f).y;
+                motion.Rect.anchoredPosition3D = Vector3.Lerp(motion.FromPosition, bottom, t * (.28f + .72f * t));
+                // The flying badge still inherits the selected card's opacity.
+                if ((chosen ? flight : t) >= 1f) motion.Group.alpha = 0f;
+            }
+            pickup.Draw(Mathf.Clamp01(motionTime / SuctionDuration), flight);
+        }
 
+        void DrawSkip()
+        {
+            for (int i = 0; i < visibleCount; i++)
+            {
+                var motion = motions[i];
+                if (motion == null) continue;
                 float exitT = Mathf.Clamp01((motionTime - ExitDelay - i * ExitStagger) / Mathf.Max(0.1f, exitDuration));
                 float move = exitT * exitT * exitT;
                 float turn = Mathf.SmoothStep(0f, 1f, exitT);

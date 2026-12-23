@@ -1,0 +1,19 @@
+id	zh-CN	zh-TW	en
+contract.title	等价交换	等價交換	Equal Exchange
+contract.help	签订一份合约  ·  限制立即生效，达成目标后解除  ·  离开本图合约失效	簽訂一份合約  ·  限制立即生效，達成目標後解除  ·  離開本圖合約失效	Sign one contract. Its penalty lasts until you meet the goal. The contract expires when you leave this map.
+contract.sign	签  订	簽  訂	Sign
+contract.skip	跳过    Esc	跳過    Esc	Skip    Esc
+contract.prize	+{0} 水源，恢复全部生命	+{0} 水源，恢復全部生命	+{0} Water, full heal
+growth.title	局外养成	局外養成	Progression
+growth.magic	魔法物品	魔法物品	Magic Items
+growth.block	配件屏蔽	配件封鎖	Block Parts
+growth.back	返回  Esc	返回  Esc	Back  Esc
+growth.full	已携带 2 件，请先卸下一件	已攜帶 2 件，請先卸下一件	Both slots are full. Remove an item first.
+growth.min	至少携带 1 件，请先选择另一件	至少攜帶 1 件，請先選擇另一件	Keep at least one item. Select another first.
+growth.pool	至少保留 {0} 种配件，其中须有 1 种弹芯	至少保留 {0} 種配件，其中須有 1 種彈芯	Keep at least {0} parts, including one core.
+growth.carried	已携带  {0} / 2     点击切换携带状态，下一局生效	已攜帶  {0} / 2     點選切換攜帶狀態，下一局生效	Equipped  {0} / 2    Click to toggle for the next run.
+growth.unlock	解锁条件  ·  {0}	解鎖條件  ·  {0}	Unlock: {0}
+growth.equipped	已携带	已攜帶	Equipped
+growth.equip	点击携带	點選攜帶	Click to equip
+growth.blockCount	已屏蔽  {0} / {1}    点击切换，开局装备与局内奖励均生效	已封鎖  {0} / {1}    點選切換，對開局裝備與局內獎勵均生效	Blocked  {0} / {1}    Click to toggle for starting gear and rewards.
+growth.blocked	{0}\n已屏蔽	{0}\n已封鎖	{0}\nBlocked

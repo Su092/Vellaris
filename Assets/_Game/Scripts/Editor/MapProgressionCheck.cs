@@ -224,7 +224,7 @@ public static class MapProgressionCheck
             if (stage == 4)
             {
                 Check(game.Screen == ScreenState.Victory && !game.ExitPortal && game.Offers == null &&
-                    game.Hud.transform.Find("Settlement") && !game.Travel(),"final victory");
+                    game.Hud.GetComponentInChildren<BattleSettlementView>() && !game.Travel(),"final victory");
                 Check(game.DamageFor(active) > damage,"final blow");
                 yield break;
             }
@@ -259,7 +259,7 @@ public static class MapProgressionCheck
                 game.ArrangeBossBag();
                 Check(game.Screen == ScreenState.Bag, "arrange");
                 yield return null;
-                Object.FindAnyObjectByType<UpgradeStationView>().layout.Find("CloseButton").GetComponent<Button>().onClick.Invoke();
+                Object.FindAnyObjectByType<UpgradeStationView>().layout.Find("Resume").GetComponent<Button>().onClick.Invoke();
                 Check(game.Screen == ScreenState.Upgrade && game.Offers == offers && game.ChestPicks == 2,"rerolled");
                 game.ConfirmChest();
                 yield return null;
@@ -271,7 +271,7 @@ public static class MapProgressionCheck
             Check(game.CanExit && game.ExitPortal && run.FreeBagSlots == Math.Max(0,free-2),"exit locked");
             step = "travel " + stage;
             yield return null;
-            Check(game.Hud.transform.Find("Exit direction/Distance").GetComponent<Text>().text.Contains("传送门"), "exit hint");
+            Check(game.Hud.transform.Find("Exit direction/Distance").GetComponent<Text>().text.StartsWith(S.Loc.T("battle.distance").Split('{')[0], StringComparison.Ordinal), "exit hint");
             game.DamagePlayer(1000);
             Check(game.Playing,"unsafe after victory");
             hp = game.Hp; water = run.WaterPoints; kills = game.Kills;

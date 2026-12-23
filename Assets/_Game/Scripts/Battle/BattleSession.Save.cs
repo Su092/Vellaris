@@ -171,7 +171,7 @@ namespace S.Battle
                 bool result = Screen == ScreenState.Victory || Screen == ScreenState.Defeat;
                 data.battle = result ? null : CaptureBattle();
                 data.inBattle = !result;
-                data.result = result ? (Screen == ScreenState.Victory ? "胜利" : "失败") : "";
+                data.result = result ? (Screen == ScreenState.Victory ? GameSave.Victory : GameSave.Defeat) : "";
                 if (SaveSlots.Save())
                 {
                     if (result) saving = false;
@@ -179,7 +179,7 @@ namespace S.Battle
                 }
             }
             catch (Exception ex) { Debug.LogException(ex); }
-            Hud.NotifyProgress("存档失败，请检查可用空间");
+            Hud.NotifyProgress("save.writeError");
             return false;
         }
 

@@ -9,6 +9,11 @@ namespace S
         [SerializeField] int original, applied, min, max;
         [SerializeField] bool bestFit;
         [SerializeField] int appliedScale;
+
+        internal static int BaseSize(Text label) =>
+            label.TryGetComponent<SettingsTextSize>(out var sizing) && sizing.original > 0 && label.fontSize == sizing.applied
+                ? sizing.original : label.fontSize;
+
         internal void Apply(Text label, int scale)
         {
             if (original == 0 || label.fontSize != applied)

@@ -7,6 +7,11 @@ using UnityEngine;
 
 namespace S.Battle
 {
+    internal enum DamageKind
+    {
+        Direct, Critical, Blast, Lightning, Burn, Plague, Freeze, Collision, Trail, Gravity, Magnet
+    }
+
     [DefaultExecutionOrder(-50)]
     public sealed class BattleEnemy : MonoBehaviour
     {
@@ -530,8 +535,8 @@ namespace S.Battle
                 var shot = collisionShot;
                 collisionShot = default;
                 float amount = shot.Damage * shot.Effects.CollisionDamage;
-                session.Combat.Secondary(shot, other, amount, step.normalized);
-                session.Combat.Secondary(shot, this, amount);
+                session.Combat.Secondary(shot, other, amount, DamageKind.Collision, step.normalized);
+                session.Combat.Secondary(shot, this, amount, DamageKind.Collision);
                 return;
             }
         }
@@ -642,7 +647,7 @@ namespace S.Battle
 
         public bool Hit(float amount) => Hit(amount, Vector3.zero);
 
-        internal bool Hit(float amount, Vector3 impactDirection, Part sourceFrame = default, bool plagueTick = false)
+        internal bool Hit(float amount, Vector3 impactDirection, Part sourceFrame = default, DamageKind kind = DamageKind.Direct)
         {
             if (dead || !session.Playing || session.Safe || amount <= 0f) return false;
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
@@ -652,7 +657,7 @@ namespace S.Battle
             {
                 double now = Time.timeAsDouble;
                 Meter.Record(now, amount);
-                session.Hud?.ShowDamage(Aim, amount);
+                session.Hud?.ShowDamage(this, amount, kind);
                 session.Range.Combined.Record(now, amount);
                 // Simulate a normal enemy for kill relays without capping damage or awarding loot.
                 remaining -= amount;
@@ -663,10 +668,10 @@ namespace S.Battle
             float before = Hp;
             Hp = Mathf.Max(0f, Hp - amount);
             double lost = before - Hp;
-            session.Hud?.ShowDamage(Aim, (float)lost);
+            session.Hud?.ShowDamage(this, (float)lost, kind);
             if (lost > 0 && Hp > 0f && !IsBoss && !spec.elite)
                 session.Hud?.ShowEnemyHealth(this);
-            if (plagueTick)
+            if (kind == DamageKind.Plague)
                 session.RecordPlagueDamage(status.PlagueSources, status.PlagueLayers, lost);
             else
                 session.RecordDamage(sourceFrame, lost);

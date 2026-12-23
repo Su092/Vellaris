@@ -141,9 +141,9 @@ public static class BattleHudPlayCheck
         Time.captureDeltaTime = 0f;
         Require(ActiveEnemyMarkers(map)==marked-1,$"Enemy still marked after death: {marked} -> {ActiveEnemyMarkers(map)}");
         Require(game.Gun.TryFire(out _), "Unable to spend ammunition");
-        while (ammo.text!=$"{game.Gun.Ammo} / {game.Gun.Capacity}") yield return null;
+        while (ammo.text!=$"{game.Gun.Ammo}/{game.Gun.Capacity}") yield return null;
         game.Gun.StartReload();
-        while (ammo.text!="装填中") yield return null;
+        while (ammo.text != S.Loc.T("battle.reload")) yield return null;
         var reload = (RectTransform)ammo.transform.Find("Reload track/Reload progress");
         Require(reload.gameObject.activeInHierarchy && Mathf.Abs(reload.anchorMax.x -
                 (1f - game.Gun.ReloadLeft / game.Gun.ReloadDuration)) < .02f, "Reload progress mismatch");
@@ -157,7 +157,7 @@ public static class BattleHudPlayCheck
         Require(game.Screen==ScreenState.Upgrade && menus.enabled,"Upgrade menu");
         game.Choose(-1);
         Require(game.Playing && !menus.enabled && Time.timeScale==1,"Return to gameplay");
-        while(hud.transform.Find("Battle_Prefab_XPBar/Level").GetComponent<Text>().text!="Lv. 2") yield return null;
+        while(hud.transform.Find("Battle_Prefab_XPBar/Level").GetComponent<Text>().text!="Lv.2") yield return null;
         game.TestFinalStage();
         game.waves.bossAt = 0;
         game.enabled = true;
@@ -167,15 +167,22 @@ public static class BattleHudPlayCheck
         Require(bossInk && bossInk.alpha > 0, "Boss entrance should show actual health immediately");
         while (bossInk.alpha < 1) yield return null;
         float expectedDamage = initialEnemyHp - 5 + game.Boss.Hp;
+        var bossText = hud.BossBar.transform.Find("Health Value").GetComponent<Text>();
+        ShootAt(game, game.Boss, game.Boss.MaxHp * .25f);
+        while (hud.BossBar.Value == 1f) yield return null;
+        var bossTrail = hud.BossBar.transform.Find("Fill Mask/Damage Trail").GetComponent<BattleHudLiquid>();
+        Require(Mathf.Approximately(hud.BossBar.Value, .75f) && bossTrail && bossTrail.enabled &&
+                bossText.text == $"{Mathf.CeilToInt(game.Boss.Hp)} / {Mathf.CeilToInt(game.Boss.MaxHp)}" &&
+                !edge.enabled, "Boss damage should update HP and leave a trail without flashing the player vignette");
         ShootAt(game,game.Boss,game.Boss.MaxHp+1);
         while (game.Screen!=ScreenState.Victory) yield return null;
-        foreach (var frame in VerifyResultIntro(hud,"成功")) yield return frame;
+        foreach (var frame in VerifyResultIntro(hud, S.Loc.T("stats.win"))) yield return frame;
         while (hud.BossBar.gameObject.activeSelf) yield return null;
-        var victory = hud.transform.Find("Settlement/Battle_Prefab_Settlement(Clone)");
-        Require(menus.enabled && victory && victory.Find("Summary/Heading").GetComponent<Text>().text == "成功",
+        var victory = hud.transform.Find("Battle_Prefab_Settlement(Clone)/Result");
+        Require(menus.enabled && victory && victory.Find("Summary/Heading").GetComponent<Text>().text == S.Loc.T("stats.win"),
             "Victory opens the successful settlement");
-        Require(victory.Find("Summary/Damage 1 Value").GetComponent<Text>().text == expectedDamage.ToString("0.#") &&
-            victory.Find("Summary/Damage 2 Value").GetComponent<Text>().text == "5",
+        Require(victory.Find("Summary/Breakdown/Damage 1 Value").GetComponent<Text>().text == expectedDamage.ToString("0.#") &&
+            victory.Find("Summary/Breakdown/Damage 2 Value").GetComponent<Text>().text == "5",
             "Damage stays with the firing weapon, includes the boss and excludes overkill");
         var eliteKind = Array.Find(game.roster, spec => spec.elite && !spec.boss);
         var spawn = typeof(BattleSession).GetMethod("SpawnAt", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
@@ -195,11 +202,11 @@ public static class BattleHudPlayCheck
         game.DamagePlayer(100f);
         Require(game.Screen == ScreenState.Defeat && newEdge.enabled &&
                 newBar.Find("Health Value").GetComponent<Text>().text == "0 / 100", "Lethal hit lost its feedback");
-        foreach (var frame in VerifyResultIntro(newHud,"失败")) yield return frame;
+        foreach (var frame in VerifyResultIntro(newHud, S.Loc.T("stats.loss"))) yield return frame;
         while (newEdge.enabled || newBar.Find("Fill Mask/Damage Trail").GetComponent<Image>().enabled) yield return null;
         Require(!newBar.Find("Fill Mask/Fill").GetComponent<Image>().enabled, "Zero HP still shows a fill");
-        var defeat = newHud.transform.Find("Settlement/Battle_Prefab_Settlement(Clone)");
-        Require(defeat && defeat.Find("Summary/Heading").GetComponent<Text>().text == "失败" && defeat.Find("Return").GetComponent<Button>().interactable &&
+        var defeat = newHud.transform.Find("Battle_Prefab_Settlement(Clone)/Result");
+        Require(defeat && defeat.Find("Summary/Heading").GetComponent<Text>().text == S.Loc.T("stats.loss") && defeat.Find("Return").GetComponent<Button>().interactable &&
             defeat.Find("Summary/Kills/Value").GetComponent<Text>().text == game.Kills.ToString(), "Lethal hit opens settlement");
 
         game.Restart();
@@ -212,21 +219,21 @@ public static class BattleHudPlayCheck
         ExecuteEvents.Execute(pause.buttons[1].gameObject, pointer, ExecuteEvents.pointerClickHandler);
         while (game.Screen == ScreenState.Pause) yield return null;
         var finalHud = Object.FindAnyObjectByType<BattleHudView>();
-        foreach (var frame in VerifyResultIntro(finalHud,"失败")) yield return frame;
-        var screen = finalHud.transform.Find("Settlement/Battle_Prefab_Settlement(Clone)");
+        foreach (var frame in VerifyResultIntro(finalHud, S.Loc.T("stats.loss"))) yield return frame;
+        var screen = finalHud.transform.Find("Battle_Prefab_Settlement(Clone)/Result");
         Require(game.Screen == ScreenState.Defeat && game.Hp == 100 && screen && !pause.gameObject.activeSelf,
             "Giving up opens the settlement prefab");
         Require(screen.Find("Summary/Kills/Value").GetComponent<Text>().text == game.Kills.ToString() &&
-            screen.Find("Summary/Level badge/Level").GetComponent<Text>().text == $"Lv. {game.Run.Level}" &&
+            screen.Find("Summary/Level badge/Level").GetComponent<Text>().text == $"Lv.{game.Run.Level}" &&
             BattleItemChoiceBuilder.ShowsIcon(screen.Find("Weapon 1/Slot 1/Part").GetComponent<Image>(), game.Run.Equipment[0].Kind) &&
             screen.Find("Weapon 1/Slot 12") && !screen.Find("Weapon 2").gameObject.activeSelf, "Settlement shows current run");
-        Require(screen.Find("Summary/Heading").GetComponent<Text>().text == "失败" &&
-            screen.Find("Summary/Damage 1 Value").GetComponent<Text>().text == "0", "New run damage and surrender outcome");
+        Require(screen.Find("Summary/Heading").GetComponent<Text>().text == S.Loc.T("stats.loss") &&
+            screen.Find("Summary/Breakdown/Damage 1 Value").GetComponent<Text>().text == "0", "New run damage and surrender outcome");
         var partSlot = screen.Find("Weapon 1/Slot 1");
         ExecuteEvents.Execute(partSlot.gameObject,pointer,ExecuteEvents.pointerEnterHandler);
         var popup = screen.GetComponentInChildren<PartDetailView>();
-        Require(popup && popup.title.text == Parts.Name(game.Run.Equipment[0].Kind) &&
-            popup.tier.text == "I" && popup.description.text.Contains("自身"), "Hover shows actual equipped part details");
+        Require(popup && popup.title.text == S.GameText.PartName(game.Run.Equipment[0].Kind) &&
+            popup.tier.text == "I" && popup.description.text.StartsWith(S.Loc.T("scope.itself"), StringComparison.Ordinal), "Hover shows actual equipped part details");
         ExecuteEvents.Execute(partSlot.gameObject,pointer,ExecuteEvents.pointerExitHandler);
         var empty = screen.Find("Weapon 1/Slot 12");
         var emptyPart = empty.Find("Part");
@@ -244,8 +251,8 @@ public static class BattleHudPlayCheck
 
     static IEnumerable VerifyResultIntro(BattleHudView hud, string outcome)
     {
-        var overlay = hud.transform.Find("Settlement");
-        var sheet = overlay.Find("Battle_Prefab_Settlement(Clone)").GetComponent<CanvasGroup>();
+        var overlay = hud.transform.Find("Battle_Prefab_Settlement(Clone)");
+        var sheet = overlay.Find("Result").GetComponent<CanvasGroup>();
         var cue = overlay.Find("Result cue").GetComponent<Text>();
         var back = sheet.transform.Find("Return").GetComponent<Button>();
         Require(sheet.alpha == 0 && !back.interactable && cue.text == outcome, "Result starts before the report");
@@ -380,7 +387,7 @@ public static class BattleHudPlayCheck
         float fullWidth = trail.rectTransform.anchoredPosition.x;
         Color flash = trail.color;
         Require(label.text == "60 / 100" && Mathf.Approximately(bar.Value, .6f) &&
-                trail.enabled && flash.g > idle.g && edge.enabled, "Damage should flash the lost HP and screen edge");
+                trail.enabled && flash.r > flash.g && flash.g > .8f && edge.enabled, "Damage should flash the lost HP and screen edge");
         game.DamagePlayer(30);
         Require(game.Hp == 60f && Mathf.Approximately(trail.rectTransform.anchoredPosition.x, fullWidth),
                 "An ignored hit changed the HUD");
@@ -392,7 +399,7 @@ public static class BattleHudPlayCheck
         // This uses the heart pickup's actual healing path, during an unfinished damage animation.
         typeof(BattleSession).GetMethod("CollectHeart", System.Reflection.BindingFlags.Instance |
             System.Reflection.BindingFlags.NonPublic).Invoke(game, null);
-        Require(label.text == "100 / 100" && !trail.enabled && fill.color.g > idle.g && bar.Value < 1f,
+        Require(label.text == "100 / 100" && !trail.enabled && fill.color != idle && fill.color.g > fill.color.r && bar.Value < 1f,
                 "Healing did not interrupt the damage trail and start its own refill");
         double healedAt = Time.unscaledTimeAsDouble;
         while (Time.unscaledTimeAsDouble - healedAt < .22) yield return null;

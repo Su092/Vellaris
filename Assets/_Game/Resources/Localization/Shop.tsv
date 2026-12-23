@@ -1,0 +1,19 @@
+id	zh-CN	zh-TW	en
+shop.leave	离开商店	離開商店	Leave
+shop.refresh	刷新	重新整理	Refresh
+shop.merge	随机三合一	隨機三合一	Fusion
+shop.rule	从背包选择 3 件同等级的子弹或 3 件同等级的配件，随机获得同类高一级物品	從背包選擇 3 件同等級的子彈或 3 件同等級的配件，隨機獲得同類高一級物品	Fuse 3 cores or 3 parts of the same level for a random item of that type one level higher.
+shop.help	点击选取或取消  ·  满级和已融合物品不可用	點選以選取或取消  ·  滿級和已融合物品無法使用	Click to toggle · Max-level and fused items cannot be used.
+shop.back	返回商店	返回商店	Back to Shop
+shop.confirm	确认合成	確認合成	Fuse
+shop.tiny	不足 0.01%	低於 0.01%	Below 0.01%
+shop.odds	本局第 {0} 次    成功率 {1}	本局第 {0} 次    成功率 {1}	Attempt {0}    Success: {1}
+shop.ammo	子弹	子彈	Core
+shop.select	请选择材料  0 / 3	請選擇材料  0 / 3	Select items  0 / 3
+shop.preview	{0} / 3    成功获得随机 {1} 级{2}	{0} / 3    成功獲得隨機 {1} 級{2}	{0} / 3    Result: random Lv. {1} {2}
+shop.refund	失败消耗全部材料，返还 {0} 水源点	失敗會消耗全部材料，返還 {0} 水源點	Failure consumes all items and refunds {0} Water.
+shop.refundPercent	失败返还材料总价的 {0}% 水源点	失敗返還材料總價的 {0}% 水源點	Failure refunds {0}% of the items' value in Water.
+shop.limit	本局所有商店共用次数，失败也计次	本局所有商店共用次數，失敗也計次	All shops share the attempt count for this run. Failures count too.
+shop.invalid	材料不可用，请重新选择	材料無法使用，請重新選擇	Invalid items. Select again.
+shop.failed	合成失败，获得 {0} 水源点	合成失敗，獲得 {0} 水源點	Fusion failed. Received {0} Water.
+shop.success	合成成功，获得 {0} 级{1}	合成成功，獲得 {0} 級{1}	Fusion successful! Received Lv. {0} {1}.

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VELLARIS · 界面盲选</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#151619;color:#f8f6f3;font:16px/1.6 "Microsoft YaHei",system-ui,sans-serif}main{margin:auto;max-width:2400px;padding:2.4vw 3vw}header,nav,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}#modes{display:flex;gap:4px;align-items:center;background:#212227;border-radius:38px;padding:4px}#modes button{font-size:14px;padding:6px 14px;background:transparent;border:0;color:#c7c7ca}#modes button[aria-pressed=true]{background:#ffd9db;color:#412330}#modes button:disabled{opacity:1}header{border-bottom:1px solid #424449;padding-bottom:14px;margin-bottom:3vh}b{color:#ffc1c8;font:700 14px/1.5 system-ui;letter-spacing:.18em}#step,small,p{color:#bcbdc2}#step{font-variant-numeric:tabular-nums}h1{font-size:clamp(20px,2.1vw,36px);margin:0}p{margin:6px 0 22px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:1.5vw;margin:24px 0}figure{margin:0;min-width:0}img{width:100%;display:block;aspect-ratio:16/9;background:#232428;cursor:zoom-in;object-fit:contain}figcaption{display:flex;align-items:center;justify-content:center;gap:12px;padding-top:16px}button,a{font:inherit;border-radius:99px;border:1px solid #505156;background:#292a2f;padding:9px 20px;color:inherit;cursor:pointer;text-decoration:none}button:hover,a:hover,button:focus-visible,a:focus-visible{background:#44454c;outline:1px solid #fff}button:disabled{opacity:.4;pointer-events:none}.pick{min-width:160px;background:#ffd9db;border:none;color:#412330;font-weight:700}.pick:hover,.pick:focus-visible{background:white}.actions{justify-content:center;margin:26px auto}small{display:block;text-align:center}dialog{color:inherit;background:#111215;border:0;max-width:100vw;max-height:100vh;width:100vw;height:100vh;margin:auto;padding:0}dialog::backdrop{background:#111}dialog img{height:calc(100vh - 72px);cursor:zoom-out}dialog nav{justify-content:center;height:72px}#who{min-width:76px;text-align:center}#review{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;font-size:15px}th,td{padding:15px 10px;border-bottom:1px solid #434449}th{color:#bcbdc2;font-weight:400;white-space:nowrap}td button{white-space:nowrap;padding:5px 12px;margin:3px}td code{font-size:13px;color:#edc7ce}.tag{color:#ffd9db}#done{max-width:1350px;margin:auto}#done nav{margin-top:24px}#message{color:#fbd5a5;text-align:center}[hidden]{display:none!important}
+@media(max-width:850px){.pair{grid-template-columns:1fr;gap:24px}main{padding:22px 4vw}figcaption{padding-top:9px}#test p,small{font-size:13px}button{padding:8px 14px}}
+</style>
+<main>
+<header><b>VELLARIS</b><span>界面盲选</span><span id="step"></span></header>
+<section id="test">
+<nav><h1>哪一张来自游戏实机？</h1>
+<div id="modes"><button id="original" aria-pressed="true">原始画面</button><button id="fixed" aria-pressed="false">统一背景</button></div></nav>
+<p id="how">每组有一张效果图和一张 Unity 运行截图。请按 UI 判断，场景、数值和物品会随游戏变化。</p>
+<div class="pair">
+<figure><img id="left" alt="画面 A" draggable="false"><figcaption><button class="pick" id="a">选择 A</button><button id="bigA">放大 A</button></figcaption></figure>
+<figure><img id="right" alt="画面 B" draggable="false"><figcaption><button class="pick" id="b">选择 B</button><button id="bigB">放大 B</button></figcaption></figure>
+</div>
+<div class="actions"><button id="back">上一组</button><button id="pass">分不清</button></div>
+<small>按 A 或 B 选择，空格表示分不清。点击图片可放大，左右键切换。全部选完后揭晓。</small>
+<p id="message" role="status"></p>
+</section>
+<section id="done" hidden>
+<h1 id="score"></h1><p>每组只记录一次判断。“分不清”单独统计。8 次选择仅用于定位差异，不能单独证明已通过盲测。</p>
+<div id="review"></div><nav><button id="repeat">重新随机盲选</button><a href="界面清单.md">查看预制体与打开方式</a></nav>
+</section>
+</main>
+<dialog id="zoom"><img id="full" alt="放大画面"><nav><button id="swap">切换</button><strong id="who"></strong><button id="exit">关闭</button></nav></dialog>
+<script>
+const pages=[["封面","封面","Menu_Prefab_Cover","运行 Arena_Scene_StartMenu。"],["战斗 HUD","局内","Battle_Prefab_ArenaHud","开始游戏 → 新建或选择存档 → 开始房间靠近传送门按 F。战斗中自动显示。"],["暂停","局内2","Battle_Prefab_Pause","战斗中按 Esc 或点右上角暂停按钮。开始房间和靶场使用简版。"],["升级选卡","局内3","Battle_Prefab_ItemChoice","拾取经验升一级，选择一张或跳过。Tab 切换描述详略。"],["装配配件","局内4","Battle_Prefab_UpgradeStation","靠近装配台，出现“装配配件”时按 F。也可在靶场按 B。"],["商店","局内5","Battle_Prefab_Shop","靠近商店按 F。点击“随机三合一”打开合成子页。"],["结算","局内6","Battle_Prefab_Settlement","通关、生命归零或暂停后选择“放弃本局”。点击“数据统计”查看武器伤害。"],["存档","局内7","Menu_Prefab_Saves","封面点“开始游戏”。空位新建，已有存档可读取。删除需对同一格点两次 ×，返回可取消。"]];
+const $=id=>document.getElementById(id);
+let fixed=false;
+let rounds=[],answers=[],position=0,ready=false,side=0,reviewing=false,shown=0,ticket=0;
+function begin(){
+  rounds=pages.map((_,id)=>({id,live:Math.random()<.5?0:1}));
+  for(let i=rounds.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[rounds[i],rounds[j]]=[rounds[j],rounds[i]]}
+  answers=[];position=0;reviewing=false;$('done').hidden=true;$('test').hidden=false;draw();
+}
+function path(n,s){
+  const item=rounds[n];
+  const scene=fixed&&item.id>=1&&item.id<=6?'统一背景/':'实机/';
+  return (item.live===s?scene:'参考/')+pages[item.id][1]+'.png'
+}
+function changeMode(useFixed){
+  if(fixed===useFixed||position!==0)return;
+  fixed=useFixed;
+  $('original').setAttribute('aria-pressed',String(!fixed));
+  $('fixed').setAttribute('aria-pressed',String(fixed));
+  $('how').textContent=fixed?'战斗界面在 Unity 中改用主菜单场景衬底，保留实机 UI 和数据。封面与存档保持原样。':'每组有一张效果图和一张 Unity 运行截图。请按 UI 判断，场景、数值和物品会随游戏变化。';
+  begin()
+}
+$('original').onclick=()=>changeMode(false);
+$('fixed').onclick=()=>changeMode(true);
+function lock(disabled){for(const id of ['a','b','pass','bigA','bigB'])$(id).disabled=disabled}
+function draw(){
+  $('original').disabled=$('fixed').disabled=position!==0;
+  const tick=++ticket;ready=false;lock(true);$('message').textContent='';$('back').disabled=!position;
+  $('step').textContent=String(position+1).padStart(2,'0')+ ' / 08';
+  $('left').src=path(position,0);$('right').src=path(position,1);
+  Promise.all([$('left').decode(),$('right').decode()]).then(()=>{
+    if(ticket===tick){ready=true;lock(false)}
+  }).catch(()=>{if(ticket===tick)$('message').textContent='无法载入图片。请保留同目录下的参考、实机和统一背景文件夹。'});
+}
+function pick(value){
+  if(!ready||reviewing||$('zoom').open)return;
+  ready=false;answers[position]=value;position++;
+  if(position===rounds.length)finish();else draw();
+}
+function finish(){
+  reviewing=true;$('test').hidden=true;$('done').hidden=false;$('step').textContent=(fixed?'统一背景':'原始画面')+' · 已完成';
+  let good=0,skip=0,rows='';
+  rounds.forEach(({id,live},n)=>{
+    const ans=answers[n];if(ans===live)good++;if(ans===2)skip++;
+    const mark=ans===2?'分不清':ans===live?'选对':'选错';
+    rows+='<tr><td>'+(n+1)+'</td><td>'+pages[id][0]+'<br><code>'+pages[id][2]+'.prefab</code></td><td>'+['A','B','—'][ans]+'</td><td>'+['A','B'][live]+'</td><td class="tag">'+mark+'</td><td><button data-index="'+n+'" data-side="'+live+'">实机</button><button data-index="'+n+'" data-side="'+(1-live)+'">参考</button></td></tr>';
+  });
+  $('score').textContent='选对 '+good+' 组，选错 '+(rounds.length-good-skip)+' 组，分不清 '+skip+' 组';
+  $('review').innerHTML='<table><thead><tr><th>组别</th><th>界面和预制体</th><th>你的选择</th><th>实机</th><th>判断</th><th>查看大图</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  window.scrollTo(0,0);
+}
+function large(n,s){
+  if(!ready&&!reviewing)return;
+  shown=n;side=s;
+  $('full').src=path(n,s);$('who').textContent=['A','B'][s]+(reviewing?(rounds[n].live===s?' · 实机':' · 参考'):'');
+  if(!$('zoom').open)$('zoom').showModal();
+}
+$('a').onclick=()=>pick(0);$('b').onclick=()=>pick(1);$('pass').onclick=()=>pick(2);
+$('back').onclick=()=>{if(position){position--;draw()}};
+$('left').onclick=$('bigA').onclick=()=>large(position,0);
+$('right').onclick=$('bigB').onclick=()=>large(position,1);
+$('exit').onclick=$('full').onclick=()=>$('zoom').close();
+$('swap').onclick=()=>large(shown,1-side);
+$('review').onclick=e=>{const btn=e.target.closest('button');if(btn)large(+btn.dataset.index,+btn.dataset.side)};
+$('repeat').onclick=begin;
+document.addEventListener('keydown',e=>{
+  if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+  if($('zoom').open){if(['ArrowLeft','ArrowRight'].includes(e.key))large(shown,1-side);return}
+  if(reviewing)return;
+  const key=e.key.toLowerCase();
+  if(['a','b',' '].includes(key)){e.preventDefault();pick(['a','b',' '].indexOf(key))}
+});
+begin();
+</script>
+</html>

@@ -20,6 +20,13 @@ namespace S.Battle.UI
             value = normalized;
             Refresh();
         }
+
+        internal void Stir(float delta)
+        {
+            if (fill is BattleHudLiquid liquid) liquid.Stir(delta);
+            if (damageTrail is BattleHudLiquid trail) trail.Stir(delta);
+        }
+
         internal void SetDamageTrail(float normalized, Color tint)
         {
             trailValue = Mathf.Clamp01(normalized);

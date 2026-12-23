@@ -2,6 +2,9 @@
 #define ARENA_LANDSCAPE_PALETTE
 #include "UnityCG.cginc"
 float _Night, _ArenaGreenBlend;
+float _ArenaTonePreview;
+float3 _ToneNearShade, _ToneNearLight, _ToneFarShade, _ToneFarLight;
+float3 _ToneGroundShade, _ToneGroundLight, _ToneForegroundShade;
 
 float RadialTint(float2 pivot, float2 radii)
 {
@@ -10,6 +13,13 @@ float RadialTint(float2 pivot, float2 radii)
 
 float3 ObstacleColour(float distanceTint, float lit)
 {
+    UNITY_BRANCH
+    if (_ArenaTonePreview > .5)
+    {
+        float3 nearColour = lerp(_ToneNearShade, _ToneNearLight, lit);
+        float3 farColour = lerp(_ToneFarShade, _ToneFarLight, lit);
+        return lerp(nearColour, farColour, distanceTint);
+    }
     float3 nearDay = lerp(float3(210,62,101),float3(212,74,116),lit);
     float3 farDay = lerp(float3(211,115,122),float3(212,124,131),lit);
     float3 nearNight = lerp(float3(38,1,61),float3(43,1,75),lit);
@@ -28,6 +38,13 @@ float3 GroundPalette(float lit, float night)
 
 float3 GroundColour(float lit, float2 position)
 {
+    UNITY_BRANCH
+    if (_ArenaTonePreview > .5)
+    {
+        float2 offset = position - _WorldSpaceCameraPos.xz;
+        float3 shade = lerp(_ToneForegroundShade, _ToneGroundShade, smoothstep(36., 400., dot(offset, offset)));
+        return lerp(shade, _ToneGroundLight, lit);
+    }
     float3 base = GroundPalette(lit,_Night);
     float3 wheat = lerp(float3(213,188,109),float3(232,211,137),lit);
     float3 meadow = lerp(float3(166,180,105),float3(189,198,123),lit);

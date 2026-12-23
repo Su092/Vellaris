@@ -44,7 +44,7 @@ namespace S.Battle
                 PreparationStore.Save(setup);
                 foreach (var item in Preparation.Items)
                     if (setup.Has(item) && (before & item) == 0)
-                        Hud.NotifyProgress("解锁魔法物品  ·  " + Preparation.Name(item));
+                        Hud.NotifyProgress("battle.unlock", item);
             }
             if (Carries(MagicItem.Sprout) && Kills % 20 == 0) Heal(.08f);
             if (Contract?.OnKill(elite || boss) == true) CompleteContract();
@@ -54,7 +54,7 @@ namespace S.Battle
         {
             Run.AwardWater(Contract.Water);
             Heal(1f);
-            Hud.NotifyProgress("合约完成  ·  " + Contract.Prize);
+            Hud.NotifyProgress("battle.contractDone", water: Contract.Water);
         }
     }
 }
