@@ -87,23 +87,22 @@ namespace S.Battle.UI
 
         internal void Open(BattleSession game, IPartVisualProvider library)
         {
-            if (game.IsPractice)
+            if (game.IsPractice) OpenRoom(game.Resume);
+            else
             {
-                OpenRoom(game.Resume);
-                if (!returnToLobby && game.eyes.TryGetComponent<RoomTestVisit>(out _))
-                {
-                    returnToLobby = true;
-                    var lettering = buttons[3].transform.Find("Lettering");
-                    if (lettering) lettering.gameObject.SetActive(false);
-                    var label = buttons[3].GetComponentInChildren<Text>(true);
-                    label.enabled = true;
-                    LocalizedText.Bind(label, "room.testReturn");
-                }
-                return;
+                session = game;
+                BeginOpen(game.Resume);
+                BindBattle(game, library);
             }
-            session = game;
-            BeginOpen(game.Resume);
-            BindBattle(game, library);
+
+            if (returnToLobby) return;
+            returnToLobby = game.IsTestBattle || game.IsPractice && game.eyes.TryGetComponent<RoomTestVisit>(out _);
+            if (!returnToLobby) return;
+            var lettering = buttons[3].transform.Find("Lettering");
+            if (lettering) lettering.gameObject.SetActive(false);
+            var label = buttons[3].GetComponentInChildren<Text>(true);
+            label.enabled = true;
+            LocalizedText.Bind(label, "room.testReturn");
         }
 
         internal void OpenRoom(Action continueExploring)

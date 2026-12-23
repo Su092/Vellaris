@@ -23,7 +23,7 @@ namespace S.Battle
         bool cleaned, bossRetired;
         internal bool Safe => phase != MapPhase.Fighting;
         internal bool Clearing => phase == MapPhase.Clearing;
-        internal bool FinalStage => Stage == MapRoute.Length;
+        internal bool FinalStage => testBattle || Stage == MapRoute.Length;
         internal bool CanExit => Playing && !FinalStage && defeatedBosses > 0 &&
             !pendingBoss && !Boss && (phase == MapPhase.Ready || phase == MapPhase.Fighting) &&
             Offers == null && Run.Pending == 0 && !worldRewards.Opening;

@@ -33,6 +33,7 @@ namespace S.UI
         readonly System.Collections.Generic.List<Action> refresh = new();
         static readonly KeyCode[] Keys = (KeyCode[])Enum.GetValues(typeof(KeyCode));
         int listening = -1, listenFrame;
+        internal bool Listening => listening >= 0;
         GameObject previousFocus;
         KeyCode capturedKey;
         GameSettings settings;
@@ -166,6 +167,13 @@ namespace S.UI
                 settings.Save();
                 close();
             });
+
+            if (GetComponentInParent<BattleLiquidPreview>() is { } preview)
+            {
+                preview.RegisterFill(layout.Find("Panel fill").GetComponent<Image>());
+                foreach (var image in sheet.GetComponentsInChildren<Image>(true))
+                    if (image.sprite == fieldArt) preview.RegisterFill(image);
+            }
         }
 
         public void Open()

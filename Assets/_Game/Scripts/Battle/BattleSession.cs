@@ -45,6 +45,9 @@ namespace S.Battle
         const float RegenDelay = 4f, RegenInterval = .5f, RegenRatio = .03f;
 
         [SerializeField] bool practiceRange;
+        [SerializeField, Tooltip("单关测试。击败首领即结算，不写入存档和永久解锁。")]
+        bool testBattle;
+        internal bool IsTestBattle => testBattle;
         [SerializeField, Tooltip("普通体型地面怪遇到静态障碍时使用共享流场绕行")]
         bool useEnemyFlowField = true;
         EnemyFlowField enemyFlow;
@@ -185,8 +188,9 @@ namespace S.Battle
                 (s, orig, d) => specialAmmo.TraceLaserPulse(s, orig, d));
             Combat = new CombatResolver(this, ObjectFactory);
 
+            if ((practiceRange || testBattle) && RunContext.Unclaimed != null)
+                throw new InvalidOperationException("测试战斗或练习场不能接收正式关卡");
             if (!practiceRange) context = RunContext.Receive(mapId);
-            else if (RunContext.Unclaimed != null) throw new InvalidOperationException("练习场不能接收战斗关卡");
             if (context != null) pickupRadius += context.Setup.PickupRadiusBonus;
             var preset = context?.Trial;
             Director = new RunDirector(waves, trial: preset != null);
@@ -214,7 +218,7 @@ namespace S.Battle
             if (!practiceRange && RunContext.Unclaimed == null)
             {
                 if (context.Resume == null) BeginMapBonuses();
-                saving = SaveSlots.Current != null;
+                saving = !testBattle && SaveSlots.Current != null;
                 SaveProgress();
             }
         }
@@ -949,7 +953,7 @@ namespace S.Battle
         public void Restart()
         {
             Time.timeScale = 1f;
-            if (practiceRange) SceneFlowService.Reload(gameObject.scene);
+            if (practiceRange || testBattle) SceneFlowService.Reload(gameObject.scene);
             else RunContext.Begin(restart: true);
         }
 

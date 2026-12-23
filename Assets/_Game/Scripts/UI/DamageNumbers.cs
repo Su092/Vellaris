@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
@@ -125,7 +126,9 @@ namespace S.Battle.UI
                 // Format once per frame, even if a volley has many pellets.
                 if (item.dirty)
                 {
-                    item.label.text = item.total.ToString(item.total < 1 ? "0.##" : "0.#", CultureInfo.InvariantCulture);
+                    // Round only the merged total. A positive hit should never read as zero.
+                    double displayed = Math.Max(1d, Math.Round(item.total, MidpointRounding.AwayFromZero));
+                    item.label.text = displayed.ToString("0", CultureInfo.InvariantCulture);
                     item.dirty = false;
                 }
                 var rect = item.label.rectTransform;

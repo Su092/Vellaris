@@ -1,11 +1,11 @@
-using S.Player;
+using S.Battle;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace S.World
 {
     // Only the preview camera reads these colours. The normal day/night materials stay shared.
-    [ExecuteAlways, DisallowMultipleComponent, RequireComponent(typeof(Camera))]
+    [ExecuteAlways, DefaultExecutionOrder(-200), DisallowMultipleComponent, RequireComponent(typeof(Camera))]
     public sealed class LandscapeTonePreview : MonoBehaviour
     {
         public enum Tone
@@ -48,7 +48,7 @@ namespace S.World
             }
         }
 
-        [Tooltip("在 Game 视图预览。播放时按 0–6 对比色调，Tab 在固定机位与行走之间切换。")]
+        [Tooltip("编辑时预览固定机位，播放时直接战斗。F1–F6 换色，F7 原始日景。")]
         [SerializeField] Tone tone = Tone.Rose;
         [SerializeField, InspectorName("1  杏桃玫瑰")] Palette rose;
         [SerializeField, InspectorName("2  珊瑚麦田")] Palette coral;
@@ -65,12 +65,49 @@ namespace S.World
         Camera view;
         CommandBuffer begin, end;
         bool dirty;
-        LandscapeWalkTest.Snapshot home;
+        BattleSession battle;
 
         public Tone Selection
         {
             get => tone;
             set { tone = value; dirty = true; }
+        }
+
+        Palette SelectedPalette => tone switch
+        {
+            Tone.Coral => coral,
+            Tone.Honey => honey,
+            Tone.Lavender => lavender,
+            Tone.Blossom => blossom,
+            Tone.Mint => mint,
+            _ => rose
+        };
+
+        // The daylight UI echoes the rose foreground, not the paler floor or sky.
+        internal Color LiquidAccent
+        {
+            get
+            {
+                if (!isActiveAndEnabled || tone == Tone.Original) return Color.clear;
+                var palette = SelectedPalette;
+                return Color.Lerp(palette.nearShade, palette.nearLight, .5f);
+            }
+        }
+
+        void Awake()
+        {
+            if (!Application.IsPlaying(gameObject)) return;
+            battle = GetComponentInParent<BattleSession>();
+            if (!battle) return;
+
+            // Preserve the editor's comparison shot. Match the combat rig before BattlePlayerView reads its eye position.
+            transform.SetLocalPositionAndRotation(Vector3.up * 1.106f, Quaternion.Euler(5f, 0f, 0f));
+            GetComponent<Camera>().fieldOfView = 65f;
+#if UNITY_EDITOR
+            // These two reference models are tagged EditorOnly and stripped from player builds.
+            if (porcelainSample) porcelainSample.transform.root.gameObject.SetActive(false);
+            if (inkSample) inkSample.transform.root.gameObject.SetActive(false);
+#endif
         }
 
         void OnEnable()
@@ -96,19 +133,12 @@ namespace S.World
                 ClearSamples();
                 return;
             }
-            var palette = tone switch
-            {
-                Tone.Coral => coral,
-                Tone.Honey => honey,
-                Tone.Lavender => lavender,
-                Tone.Blossom => blossom,
-                Tone.Mint => mint,
-                _ => rose
-            };
+            var palette = SelectedPalette;
             palette.Bind(begin);
             begin.SetGlobalFloat(Preview, 1f);
 
-            // Only these two stationary samples receive a tint, never the player or enemy assets.
+            if (Application.IsPlaying(gameObject)) return;
+            // Never override hit flashes on the live player or enemies.
             sampleColours ??= new MaterialPropertyBlock();
             sampleColours.Clear();
             sampleColours.SetVector("_ImpactTint", palette.porcelainTint);
@@ -138,28 +168,14 @@ namespace S.World
 
         void Update()
         {
-            if (!Application.IsPlaying(gameObject)) return;
-            for (int index = 0; index <= (int)Tone.Mint; ++index)
-                if (Input.GetKeyDown(KeyCode.Alpha0 + index) || Input.GetKeyDown(KeyCode.Keypad0 + index))
-                    Selection = (Tone)index;
-
-            if (Input.GetKeyDown(KeyCode.Tab)) ToggleWalk();
-        }
-
-        void ToggleWalk()
-        {
-            var walker = GetComponentInParent<LandscapeWalkTest>();
-            if (!walker) return;
-            if (walker.enabled)
+            if (!Application.IsPlaying(gameObject) || !battle || battle.Screen == ScreenState.Loading) return;
+            for (int index = 1; index <= 7; index++)
             {
-                walker.enabled = false;
-                walker.Restore(home);
-            }
-            else
-            {
-                home = walker.Capture();
-                walker.enabled = true;
-                LandscapeWalkTest.SetCursor(true);
+                var key = KeyCode.F1 + (index - 1);
+                if (!Input.GetKeyDown(key) || System.Array.IndexOf(GameSettings.Current.keys, key) >= 0) continue;
+                if (battle.Hud && battle.Hud.GetComponentInChildren<S.UI.MenuSettingsPanel>() is { Listening: true }) return;
+                Selection = index == 7 ? Tone.Original : (Tone)index;
+                break;
             }
         }
     }

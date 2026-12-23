@@ -808,6 +808,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Battle_Model_Qingci
       objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: dd473fe8c4956eb43a3c541f08021874, type: 3}
+      propertyPath: m_TagString
+      value: EditorOnly
+      objectReference: {fileID: 0}
     - target: {fileID: 974634992668518091, guid: dd473fe8c4956eb43a3c541f08021874, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.9999998
@@ -1198,6 +1202,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Battle_Model_FinwheelFins
       objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: cca3283897a9abd468491f860bfa7154, type: 3}
+      propertyPath: m_TagString
+      value: EditorOnly
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -1220,7 +1228,7 @@ GameObject:
   - component: {fileID: 832902486}
   - component: {fileID: 832902488}
   m_Layer: 0
-  m_Name: Palette Camera | 0 - 6
+  m_Name: Battle Camera | F1 - F7
   m_TagString: MainCamera
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1483,8 +1491,10 @@ GameObject:
   - component: {fileID: 1392765184}
   - component: {fileID: 1392765183}
   - component: {fileID: 1392765182}
+  - component: {fileID: 1392765186}
+  - component: {fileID: 1392765185}
   m_Layer: 0
-  m_Name: Tone Test | Tab - Walk
+  m_Name: Tone Test | Battle
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1497,7 +1507,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1392765181}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ce71b6b7cce443aba60d76efb9f4a625, type: 3}
   m_Name: 
@@ -1529,6 +1539,222 @@ CharacterController:
   m_SkinWidth: 0.0245
   m_MinMoveDistance: 0
   m_Center: {x: 0, y: 0.63, z: 0}
+--- !u!114 &1392765186
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1392765181}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fb06bf75b7bb468eafe1e0cb07f4b341, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::S.Battle.BattlePlayerView
+  model: {fileID: 919132149155446097, guid: dd473fe8c4956eb43a3c541f08021874, type: 3}
+  idle: {fileID: 7400000, guid: 5675e3f381e9a0d4180e38ac5b3a00e2, type: 2}
+  run: {fileID: 7400000, guid: a96c60553a967f24ea3687d62813724a, type: 2}
+  defaultWeapon: {fileID: 8676316713657851108, guid: 93333366d0235654ebdb7410bbdf63d4, type: 3}
+  rightHandGrip: {x: 0.03, y: 0.13, z: 0.03}
+  firstPersonHands: {fileID: 4300000, guid: 91b8ad10eff4d1844885b2cd9af33539, type: 2}
+  handsOffset: {x: -0.08, y: -0.806, z: 0.418}
+  firstPersonWeaponOffset: {x: -0.09486714, y: -0.07612428, z: 0.00004159}
+  startInThirdPerson: 1
+  shoulderOffset: {x: 0.78, y: 0.22, z: -3.1}
+  switchDuration: 0.36
+--- !u!114 &1392765185
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1392765181}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7b166cc27504370b89a021d3d278d96, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::S.Battle.BattleSession
+  testBattle: 1
+  mapId: Map01
+  waves:
+    startCount: 2
+    endCount: 7
+    startCap: 14
+    endCap: 72
+    startInterval: 2.4
+    endInterval: 1
+    rampSeconds: 480
+    firstElite: 240
+    eliteInterval: 90
+    bossAt: 480
+    nearRadius: 20
+    farRadius: 21
+  pickupRadius: 1.65
+  worldRewards:
+    portalPrefab: {fileID: 2809393473118092009, guid: db0e572a193ed554f9cc34f79939ee10, type: 3}
+    stationPrefab: {fileID: 7459924130398809410, guid: 453b3f6dc6eab0d4184054b0a431e114, type: 3}
+    shopPrefab: {fileID: 2789543891017757396, guid: 0fdc772169ec2014ca33c6c9f59f94ae, type: 3}
+    chestPrefab: {fileID: 6465963723426641266, guid: 4640c3c4f3c48c34fa13efc69620ed8c, type: 3}
+    stationGuideMaterial: {fileID: 2100000, guid: 610a8c11d6b646be90b9a25af83ba5d0, type: 2}
+    chestExperience: 120
+    eliteChestPool: []
+  roster:
+  - model: {fileID: 919132149155446097, guid: 5ab689ae4f20e1f41bfa43230279cd0a, type: 3}
+    walk: {fileID: 7400000, guid: a8a30718e793cac4689f864525a4d4e5, type: 2}
+    attack: {fileID: 7400000, guid: b636b2d949a69ea49a4db260829ea890, type: 2}
+    hit: {fileID: 7400000, guid: 9322d942c3d9c984aad16c4c9705ae45, type: 2}
+    death: {fileID: 7400000, guid: 0d62e2287e6d0cf49b5357fd6630522a, type: 2}
+    role: 0
+    tier: 2
+    size: 1
+    meshYaw: 0.0000
+    impactTime: 0.4828
+    hoverHeight: 1.75
+  - model: {fileID: 919132149155446097, guid: cca3283897a9abd468491f860bfa7154, type: 3}
+    walk: {fileID: 7400000, guid: 43efd6cf22e07a84f89afc616c0710d3, type: 2}
+    attack: {fileID: 7400000, guid: c4af10d1424a7da4aa73fd532613c259, type: 2}
+    hit: {fileID: 7400000, guid: 360e3db4f8c81b946991c2ed9d62d14d, type: 2}
+    death: {fileID: 7400000, guid: 7272b02624f85ca40bcf01c898188b3b, type: 2}
+    role: 1
+    tier: 2
+    size: 1
+    meshYaw: 0.0000
+    impactTime: 0.50
+  - model: {fileID: 919132149155446097, guid: 0b37b3ca2dfde1c45bbb7c0a5c7dac26, type: 3}
+    walk: {fileID: 7400000, guid: 1bafcb3286101514ba8c660eede8764a, type: 2}
+    attack: {fileID: 7400000, guid: a811d85e93386ee4f9e13c8eaac361fd, type: 2}
+    hit: {fileID: 7400000, guid: a1bda32afef7ed24a95827fa3082c29c, type: 2}
+    death: {fileID: 7400000, guid: 316a01f7eb746274ba81e54eb61f6edc, type: 2}
+    role: 0
+    tier: 1
+    size: 1
+    meshYaw: 0.0000
+    impactTime: 0.5294
+  - model: {fileID: 919132149155446097, guid: 90cb227fcc1473e4a81ec1308c34440f, type: 3}
+    walk: {fileID: 7400000, guid: e8d00730f7e3604449c130c333dc1880, type: 2}
+    attack: {fileID: 7400000, guid: dd0e432b7dcaaa54cba4f58168fa7461, type: 2}
+    hit: {fileID: 7400000, guid: 7215cccad0fd5df458d6fa657c7cde25, type: 2}
+    death: {fileID: 7400000, guid: 3da4cf09e9a1673439c08809fe3be03f, type: 2}
+    role: 2
+    tier: 3
+    size: 1
+    meshYaw: 0.0000
+    impactTime: 0.5897
+  - model: {fileID: 919132149155446097, guid: ceb876fb01151074eb121fb644bcb40b, type: 3}
+    walk: {fileID: 7400000, guid: cb44aee84a919c94a8404b81c49ca1ef, type: 2}
+    attack: {fileID: 7400000, guid: cb1dd0f0251b85d45b106e7347c9ef10, type: 2}
+    hit: {fileID: 7400000, guid: 119081ca050002e4b8459952c94abfbb, type: 2}
+    death: {fileID: 7400000, guid: 4c0f2121cb7d6c64b9effff93ac2852d, type: 2}
+    role: 1
+    tier: 2
+    size: 1
+    meshYaw: -0.0000
+    impactTime: 0.50
+  - model: {fileID: 919132149155446097, guid: 45398c9a764c0e040a923b38aea3b52a, type: 3}
+    walk: {fileID: 7400000, guid: 23ebeec964fd64a4cb4f0154b9f66fd5, type: 2}
+    attack: {fileID: 7400000, guid: 915429610bf56c34b8494f136d74f8ea, type: 2}
+    hit: {fileID: 7400000, guid: 65a68b8dd5fc07e489f2fa3a69d532a5, type: 2}
+    death: {fileID: 7400000, guid: ccdd0ebda57cb4946aa804c699812774, type: 2}
+    role: 0
+    tier: 1
+    size: 1
+    meshYaw: -0.0000
+    impactTime: 0.5526
+  - model: {fileID: 919132149155446097, guid: b9f21cc009d27644198303afce58a1c6, type: 3}
+    walk: {fileID: 7400000, guid: 0199c5b64157db74eac88caf925c1dc5, type: 2}
+    attack: {fileID: 7400000, guid: efdbc067343d7684e858c87b128f5a41, type: 2}
+    hit: {fileID: 7400000, guid: ab91808011bdd3740b2148c92df30447, type: 2}
+    death: {fileID: 7400000, guid: 5242094f2bf075f4db94f6674820a55d, type: 2}
+    role: 0
+    tier: 3
+    size: 1
+    meshYaw: -0.0000
+    impactTime: 0.5366
+  - model: {fileID: 919132149155446097, guid: a2f4237a40fbc764ca4b946305db54a2, type: 3}
+    walk: {fileID: 7400000, guid: a4e3add873327394c900518a285ee74d, type: 2}
+    attack: {fileID: 7400000, guid: 053837ac785ed0846813e20b3cfab645, type: 2}
+    hit: {fileID: 7400000, guid: ea2df9567cc363d48ba4d5a493554ea7, type: 2}
+    death: {fileID: 7400000, guid: b1ef06fe6c2abed4bbf18ce1e7f7bddd, type: 2}
+    role: 0
+    tier: 3
+    size: 1
+    meshYaw: -0.0000
+    impactTime: 0.5588
+  - model: {fileID: 919132149155446097, guid: a55405dab0c9d7c48b1a0061073f073b, type: 3}
+    walk: {fileID: 7400000, guid: 74af3ad61b6dbfb45a2da467e37aeec0, type: 2}
+    attack: {fileID: 7400000, guid: 181a0c0e38da8614eb4b144b190f1018, type: 2}
+    hit: {fileID: 7400000, guid: ef8a17e807c6e49458fe1b3bafb71967, type: 2}
+    death: {fileID: 7400000, guid: 836d2cdf4563f9446b3cb4201b01fdca, type: 2}
+    role: 0
+    tier: 2
+    size: 1
+    meshYaw: -0.0000
+    impactTime: 0.5172
+  - model: {fileID: 919132149155446097, guid: 353d12462764ff84aaa55d5ef11e50f7, type: 3}
+    walk: {fileID: 7400000, guid: 26abaeff332a48b4c850444b260569d1, type: 2}
+    attack: {fileID: 7400000, guid: d79e74c8ac5605d44903172441cd8178, type: 2}
+    hit: {fileID: 7400000, guid: 8154cabaae07c2f4da9874ae5e239dc8, type: 2}
+    death: {fileID: 7400000, guid: 835e83e8dfdcce44e80df52cba2499a3, type: 2}
+    role: 0
+    tier: 2
+    size: 1
+    meshYaw: 0.0000
+    impactTime: 0.5161
+  - model: {fileID: 919132149155446097, guid: 4d1559e0bd7843c9addf56cdc478398b, type: 3}
+    walk: {fileID: 7400000, guid: c2af9fc3849b48808d1d3effc9caf54a, type: 2}
+    attack: {fileID: 7400000, guid: f86d6072719247d7be793b87ed2a42f1, type: 2}
+    hit: {fileID: 7400000, guid: 91e2dea4162f4efc8f2cf11e5f5a8df4, type: 2}
+    death: {fileID: 7400000, guid: b5b7574c0235422396a9cc31323a5a90, type: 2}
+    role: 0
+    tier: 0
+    size: 1
+    meshYaw: -0.0000
+    impactTime: 0.5366
+  - model: {fileID: 919132149155446097, guid: 847e51682ddd58ac9f7680379c362702, type: 3}
+    walk: {fileID: 7400000, guid: fc3e169aeb9b329429dac6c4792075bd, type: 2}
+    attack: {fileID: 7400000, guid: ed308d97e6e1c1c4387a91113a40a4a3, type: 2}
+    hit: {fileID: 7400000, guid: 94b80566c17c8bc4195c734984b37503, type: 2}
+    death: {fileID: 7400000, guid: 003867aec1e61314780b4c20ec86dc78, type: 2}
+    role: 0
+    tier: 2
+    hoverHeight: 1.28
+    size: 1
+    meshYaw: 0
+    impactTime: 0.5
+  - model: {fileID: 919132149155446097, guid: 291d8724c38c5ec5ae302bacace65e6e, type: 3}
+    walk: {fileID: 7400000, guid: 6377186aab99328409d8cb277acf65bf, type: 2}
+    attack: {fileID: 7400000, guid: 5be9d0ce29aaede468f3a8e51cea90a2, type: 2}
+    hit: {fileID: 7400000, guid: 368f39593e782e045b483ae154a80bc8, type: 2}
+    death: {fileID: 7400000, guid: 7054e6ea0ddb1c943a003513ecd559e2, type: 2}
+    role: 0
+    tier: 2
+    hoverHeight: 0.86
+    size: 1
+    meshYaw: 0
+    impactTime: 0.5
+  - model: {fileID: 919132149155446097, guid: a76844b64bab56c8bc3d1ba662ad3351, type: 3}
+    walk: {fileID: 7400000, guid: bf5d36d8fbd1d3547b5af12b01acc42d, type: 2}
+    attack: {fileID: 7400000, guid: b04b34aa73a07394baf65cca8d6d493b, type: 2}
+    hit: {fileID: 7400000, guid: 66cbd361e0a62f84c9c60312a5f9df18, type: 2}
+    death: {fileID: 7400000, guid: 0865f023ea352994b83f0cc31398bdef, type: 2}
+    role: 0
+    tier: 0
+    hoverHeight: 0
+    size: 1
+    meshYaw: 0
+    impactTime: 0.55
+  ground: {fileID: 258213926}
+  eyes: {fileID: 832902486}
+  hudPrefab: {fileID: 2579169881399812669, guid: 031c807757cf08b49aaa8b38691ec574, type: 3}
+  white: {fileID: 2100000, guid: 1611e07d2d3f4ab4c92e5d1150d15035, type: 2}
+  black: {fileID: 2100000, guid: ee1dab3c875e8e0498f88394ad51a3ef, type: 2}
+  waterDrop: {fileID: 11400000, guid: d48728ec58b948e198e2e99b2d218410, type: 2}
+  heartCandyMesh: {fileID: -2432090755550338912, guid: 39e1e76c04320e041961b40b90fc3024, type: 3}
+  heartCandyMaterial: {fileID: 2100000, guid: e4b14cc2cc419aa4bb920f9ad68d047e, type: 2}
+  normalHeartDropChance: 0.005
+  dewPearlMesh: {fileID: -2432090755550338912, guid: 37fad911e413db148b5b9738264f526b, type: 3}
+  crystal: {fileID: 2100000, guid: 1e68281efe124a81afa5eaf74be92533, type: 2}
+  inkSplashMaterial: {fileID: 2100000, guid: e43b13fef9324698bf866953c4687e53, type: 2}
 --- !u!4 &1392765184
 Transform:
   m_ObjectHideFlags: 0

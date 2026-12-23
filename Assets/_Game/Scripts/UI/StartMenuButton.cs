@@ -26,8 +26,10 @@ namespace S.UI
         {
             base.OnPointerEnter(eventData);
             if (!IsInteractable()) return;
-            Select();
             pointerFocus = true;
+            // Select skips the transition if the keyboard already selected this button.
+            if (focusDot) focusDot.enabled = false;
+            Select();
         }
 
         public override void OnPointerExit(PointerEventData eventData)
@@ -60,10 +62,11 @@ namespace S.UI
                 foreach (var graphic in tintOnFocus)
                     graphic.CrossFadeColor(selected ? new Color32(255,244,219,255) : new Color32(81,35,62,255),
                         instant ? 0 : colors.fadeDuration, true, true);
-            if (!focusMaterial || selected == focusDot.enabled) return;
+            bool showDot = selected && !pointerFocus;
+            if (!focusMaterial || showDot == focusDot.enabled) return;
 
-            focusDot.enabled = selected;
-            if (selected)
+            focusDot.enabled = showDot;
+            if (showDot)
             {
                 selectedAt = Time.unscaledTimeAsDouble;
                 focusMaterial.SetFloat(FocusTime, 0f);

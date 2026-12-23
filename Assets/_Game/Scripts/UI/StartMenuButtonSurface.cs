@@ -21,8 +21,18 @@ namespace S.UI
             base.OnEnable();
             if (!liquid) return;
             liquid.frame = this;
+            if (Application.isPlaying && GetComponentInParent<BattleLiquidPreview>() is { } preview)
+                ApplyLiquidMaterial(preview.LiquidMaterial);
             int seed = fixedFrame ? unchecked(GetHashCode() * 397) : GetHashCode();
             motion.StartFlow((seed & 1023) * (2f * Mathf.PI / 1024f));
+        }
+
+        internal void ApplyLiquidMaterial(Material value)
+        {
+            if (!liquid) return;
+            liquid.material = value;
+            if (fixedFrame && transform.Find("Droplet") is { } drop)
+                drop.GetComponent<Image>().material = value;
         }
 
         // Button transitions drive the original target graphic. Tint both layers together.

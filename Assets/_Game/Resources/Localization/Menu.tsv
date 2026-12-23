@@ -36,10 +36,11 @@ room.wait	再等等   Esc	再等等   Esc	Not yet   Esc
 room.retry	进入失败，请重试	進入失敗，請重試	Could not enter. Try again.
 room.tester	测试员 · 泡泡	測試員 · 泡泡	Pip the Tester
 room.testHint	选择测试内容	選擇測試內容	Choose a test
-room.testLine	想看看哪种色调？也可以去靶场试试武器。	想看看哪種色調？也可以去靶場試試武器。	Pick a palette or try a weapon at the range.
+room.testLine	选个色调直接开战，或去靶场试试武器吧！	選個色調直接開戰，或去靶場試試武器吧！	Pick a palette to fight or try the range.
 room.testRange	战斗靶场	戰鬥靶場	Practice Range
 room.testReturn	返回大厅	返回大廳	Back to Lobby
-room.testKeys	{0}    0–6 换色    Tab 漫游 / 复位    Esc 返回大厅	{0}    0–6 換色    Tab 漫遊 / 復位    Esc 返回大廳	{0}    0–6 Palette    Tab Walk / Reset    Esc Back to Lobby
+room.testBattle	测试战斗	測試戰鬥	Test Battle
+room.testKeys	测试战斗 · {0}    F1–F6 换色    F7 原色	測試戰鬥 · {0}    F1–F6 換色    F7 原色	Test Battle · {0}    F1–F6 Palette    F7 Daylight
 room.tone0	0  原始日景	0  原始日景	0  Daylight
 room.tone1	1  杏桃玫瑰	1  杏桃玫瑰	1  Rose
 room.tone2	2  珊瑚麦田	2  珊瑚麥田	2  Coral

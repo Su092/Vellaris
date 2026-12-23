@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using S.Core;
 using S.Core.Progression;
-using S.Core.Spawning;
+using S.World;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -191,6 +191,15 @@ namespace S.Battle.UI
         internal void Bind(BattleSession session)
         {
             game = session;
+            if (game.IsTestBattle)
+            {
+                tonePreview = game.eyes.GetComponent<LandscapeTonePreview>();
+                if (tonePreview) gameObject.AddComponent<S.UI.BattleLiquidPreview>().Bind(tonePreview);
+                // Keep the white counters readable against the pale test skies.
+                OutlineCounter(timerText);
+                OutlineCounter(waterLabel);
+                OutlineCounter(ammoText);
+            }
             if (!TryGetComponent(out visibility)) visibility = gameObject.AddComponent<CanvasGroup>();
             if (!reloadTrack)
             {
@@ -219,6 +228,14 @@ namespace S.Battle.UI
             SyncValues();
         }
 
+        static void OutlineCounter(Text counter)
+        {
+            if (!counter.TryGetComponent<Outline>(out var outline))
+                outline = counter.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color32(66, 35, 60, 185);
+            outline.effectDistance = new Vector2(1.65f, -1.65f);
+        }
+
         internal void SetPlaying(bool value, bool keepHealthFeedback)
         {
             // Pause, shop and rewards share this canvas. Always restore it for menus.
@@ -229,7 +246,8 @@ namespace S.Battle.UI
                 visibility.blocksRaycasts = !hidden;
                 visibility.interactable = !hidden;
             }
-            bool clearCorners = game.Screen == ScreenState.Pause;
+            bool clearCorners = game.Screen == ScreenState.Pause ||
+                game.IsTestBattle && (game.Screen == ScreenState.Victory || game.Screen == ScreenState.Defeat);
             foreach (var corner in cornerGroups)
                 corner.alpha = clearCorners ? 0 : 1;
             if (!game.IsPractice)
@@ -238,7 +256,7 @@ namespace S.Battle.UI
                 balance.enabled = !hidden;
                 balance.overrideSorting = game.Screen == ScreenState.Shop;
                 if (balance.overrideSorting) balance.sortingOrder = 80;
-                balance.gameObject.SetActive(game.Screen != ScreenState.Pause);
+                balance.gameObject.SetActive(!clearCorners);
             }
             bool resume = game.Screen == ScreenState.Bag;
             var glyph = resume ? resumeArt : pauseArt;
@@ -270,7 +288,7 @@ namespace S.Battle.UI
             }
         }
 
-        Text stageLabel, progressLabel;
+        Text progressLabel;
         readonly List<(string key, MagicItem item, int water)> notices = new();
         float noticeUntil;
         int shownProgress = -1;
@@ -287,9 +305,24 @@ namespace S.Battle.UI
             n.item != MagicItem.None ? Loc.Format(n.key, GameText.Magic(n.item)) :
             n.water != 0 ? Loc.Format(n.key, Loc.Format("contract.prize", n.water)) : Loc.T(n.key)));
 
+        Text CreateHint(string labelName, int size, TextAnchor alignment)
+        {
+            var label = Instantiate(timerText, timerText.transform.parent, false);
+            label.name = labelName;
+            LanguageFonts.Apply(label);
+            label.fontSize = label.resizeTextMaxSize = size;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 16;
+            label.alignment = alignment;
+            label.raycastTarget = false;
+            var rect = label.rectTransform;
+            rect.anchorMin = rect.anchorMax = Vector2.one;
+            return label;
+        }
+
         void SyncContract()
         {
-            if (!stageLabel) return;
+            if (game.IsPractice) return;
             var contract = game.Contract;
             bool notify = Time.time < noticeUntil;
             bool active = contract != null && !contract.Completed;
@@ -300,14 +333,11 @@ namespace S.Battle.UI
             }
             if (!progressLabel)
             {
-                progressLabel = Instantiate(stageLabel, stageLabel.transform.parent, false);
-                progressLabel.name = "Contract progress";
+                progressLabel = CreateHint("Contract progress", 25, TextAnchor.UpperRight);
                 var rect = progressLabel.rectTransform;
                 rect.pivot = Vector2.one;
                 rect.anchoredPosition = new Vector2(-75, -260);
                 rect.sizeDelta = new Vector2(670, 166);
-                progressLabel.alignment = TextAnchor.UpperRight;
-                progressLabel.fontSize = progressLabel.resizeTextMaxSize = 25;
             }
             progressLabel.enabled = true;
             int value = notify ? -2 : contract.Progress;
@@ -317,45 +347,31 @@ namespace S.Battle.UI
                 $"{GameText.ContractName(contract)}  ·  {GameText.Goal(contract)} {value}/{contract.Target}\n{GameText.Penalty(contract)}";
         }
 
-        (int stage, int kills, int round, bool safe, bool active, bool exit) shownStage;
+        LandscapeTonePreview tonePreview;
+        Text toneHint;
+        int shownTone = -1;
 
-        void SyncStage()
+        void SyncToneHint()
         {
-            if (game.IsPractice) return;
-            var value = (game.Stage, game.Director.EliteKills, game.Round, game.Safe, game.Boss && game.Boss.Hp > 0, game.CanExit);
-            bool showGoal = game.Playing && (game.Safe || value.Item5 || game.Round > 0 || game.Director.EliteKills > 0);
-            if (stageLabel)
+            if (!game.Playing || game.Director.EliteKills > 0 || (game.Boss && game.Boss.Hp > 0))
             {
-                stageLabel.enabled = showGoal;
-                if (shownStage == value) return;
+                if (toneHint) toneHint.enabled = false;
+                return;
             }
-            shownStage = value;
-            if (!stageLabel)
+            if (!toneHint)
             {
-                stageLabel = Instantiate(timerText, timerText.transform.parent, false);
-                stageLabel.name = "Map progress";
-                LanguageFonts.Apply(stageLabel);
-                stageLabel.fontSize = 27;
-                stageLabel.resizeTextForBestFit = true;
-                stageLabel.resizeTextMinSize = 16;
-                stageLabel.resizeTextMaxSize = 27;
-                stageLabel.alignment = TextAnchor.MiddleRight;
-                var rect = stageLabel.rectTransform;
-                rect.anchorMin = rect.anchorMax = Vector2.one;
+                toneHint = CreateHint("Test palette shortcuts", 27, TextAnchor.MiddleRight);
+                var rect = toneHint.rectTransform;
                 rect.pivot = new Vector2(1,.5f);
                 rect.sizeDelta = new Vector2(540,54);
                 var timer = timerText.rectTransform;
                 rect.anchoredPosition = timer.anchoredPosition + Vector2.right * (timer.rect.xMin - 16f);
-                stageLabel.raycastTarget = false;
-                stageLabel.enabled = showGoal;
             }
-            string stage = game.FinalStage ? Loc.Format("battle.final", MapRoute.Length) :
-                Loc.Format("battle.stage", game.Stage, MapRoute.Length);
-            string goal = game.Safe ? Loc.T(shownStage.exit ? "battle.portal" : "battle.bossDown") :
-                shownStage.active ? Loc.T("battle.bossFight") : game.Round > 0 ? Loc.T("battle.nextBoss") :
-                game.waves.EliteTarget > 0 ? Loc.Format("battle.elite", shownStage.kills, game.waves.EliteTarget) :
-                Loc.T("battle.countdown");
-            stageLabel.text = stage + "    " + goal;
+            toneHint.enabled = true;
+            int tone = (int)tonePreview.Selection;
+            if (shownTone == tone) return;
+            shownTone = tone;
+            toneHint.text = Loc.Format("room.testKeys", Loc.T($"room.tone{tone}"));
         }
 
         GameLanguage shownLanguage;
@@ -367,12 +383,12 @@ namespace S.Battle.UI
             {
                 shownLanguage = Loc.Current;
                 shownMode = default;
-                shownStage = default;
+                shownTone = -1;
                 shownWeapon = default;
                 shownExitDistance = shownProgress = -1;
                 if (attackModeLabel) LanguageFonts.Apply(attackModeLabel);
                 if (interactionPromptLabel) LanguageFonts.Apply(interactionPromptLabel);
-                if (stageLabel) LanguageFonts.Apply(stageLabel);
+                if (toneHint) LanguageFonts.Apply(toneHint);
                 if (progressLabel) LanguageFonts.Apply(progressLabel);
                 if (exitLabel) LanguageFonts.Apply(exitLabel);
             }
@@ -405,7 +421,7 @@ namespace S.Battle.UI
                 experience.SetValue(t >= 1f ? experienceTarget :
                     Mathf.Lerp(experienceFrom, experienceTarget, 1f - (1f - t) * (1f - t)));
             }
-            SyncStage();
+            if (tonePreview) SyncToneHint();
             SyncContract();
             int seconds = Mathf.CeilToInt(game.Director.BossRemaining);
             if (seconds != shownSeconds)

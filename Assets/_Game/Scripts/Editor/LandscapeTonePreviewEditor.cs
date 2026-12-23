@@ -23,7 +23,7 @@ namespace S.EditorTools
         public override void OnInspectorGUI()
         {
             var preview = (LandscapeTonePreview)target;
-            EditorGUILayout.HelpBox("在 Game 视图看效果。播放时按 1–6 换色，按 0 查看原色。Tab 开始行走，再按一次回到原机位。", MessageType.Info);
+            EditorGUILayout.HelpBox("在 Game 视图预览。播放后直接进入单关测试战斗，不写存档。F1–F6 同步切换场景和界面液体颜色，F7 恢复原色。Esc 暂停后也能对比配色。", MessageType.Info);
             DrawDefaultInspector();
             using (new EditorGUI.DisabledScope(!preview.isActiveAndEnabled))
             {

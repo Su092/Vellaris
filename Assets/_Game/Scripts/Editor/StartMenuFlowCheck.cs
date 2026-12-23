@@ -268,16 +268,16 @@ public static class StartMenuFlowCheck
             var targets = game.Range.Targets;
             Text[] Popups() => game.Hud.GetComponentsInChildren<Text>()
                 .Where(label => label.enabled && label.name == "伤害数字").ToArray();
-            targets[1].Hit(11);
-            targets[1].Hit(12);
-            targets[1].Hit(7, Vector3.zero, Part.DewCore, DamageKind.Burn);
-            targets[0].Hit(9);
-            targets[1].Hit(8, Vector3.zero, Part.DewCore, DamageKind.Critical);
+            targets[1].Hit(11.375f);
+            targets[1].Hit(11.375f);
+            targets[1].Hit(6.5f, Vector3.zero, Part.DewCore, DamageKind.Burn);
+            targets[0].Hit(.25f);
+            targets[1].Hit(8.25f, Vector3.zero, Part.DewCore, DamageKind.Critical);
             targets[1].Hit(6, Vector3.zero, Part.DewCore, DamageKind.Critical);
             yield return null;
             var numbers = Popups();
             Check(numbers.Length == 4 && numbers.Any(t => t.text == "23") && numbers.Any(t => t.text == "7")
-                && numbers.Any(t => t.text == "9"), "Damage must merge only on matching target and kind");
+                && numbers.Any(t => t.text == "1"), "Round damage after merging by target and kind, with a minimum of one");
             var merged = numbers.Single(t => t.text == "23");
             var critical = numbers.Single(t => t.text == "14");
             var hp = game.Hud.transform.Find("Battle_Prefab_HPBar/Health Value").GetComponent<Text>();
@@ -354,7 +354,7 @@ public static class StartMenuFlowCheck
                 Check(!playMark.enabled && !settingsMark.enabled && !quit.transform.Find("Mint dot").GetComponent<Image>().enabled, "No initial selection markers");
                 var hover = new PointerEventData(events);
                 ExecuteEvents.Execute(settings.gameObject, hover, ExecuteEvents.pointerEnterHandler);
-                Check(events.currentSelectedGameObject == settings.gameObject && settingsMark.enabled, "Hover selects");
+                Check(events.currentSelectedGameObject == settings.gameObject && !settingsMark.enabled, "Hover selects without a mint dot");
                 ExecuteEvents.Execute(settings.gameObject, hover, ExecuteEvents.pointerExitHandler);
                 Check(!events.currentSelectedGameObject && !settingsMark.enabled, "Leaving hover clears focus");
                 var module = (StandaloneInputModule)events.currentInputModule;
@@ -376,7 +376,7 @@ public static class StartMenuFlowCheck
                     input.vertical = -1f;
                     waitingFor = "second navigation press";
                     while (events.currentSelectedGameObject == button.gameObject) yield return null;
-                    Check(events.currentSelectedGameObject == settings.gameObject, "Second press moves to Settings");
+                    Check(events.currentSelectedGameObject == settings.gameObject && settingsMark.enabled, "Keyboard navigation marks Settings");
                     input.vertical = 0f;
                 }
                 finally
@@ -400,6 +400,11 @@ public static class StartMenuFlowCheck
                 Check(!fillBefore.SequenceEqual(liquid.canvasRenderer.GetMesh().vertices), "Selected liquid moves");
                 waitingFor = "continuous dew motion";
                 while (settingsMark.material.GetFloat("_FocusTime") < 1f) yield return null;
+                ExecuteEvents.Execute(settings.gameObject, hover, ExecuteEvents.pointerEnterHandler);
+                Check(!settingsMark.enabled, "Hover hides the existing keyboard marker");
+                ExecuteEvents.Execute(settings.gameObject, hover, ExecuteEvents.pointerExitHandler);
+                settings.Select();
+                Check(settingsMark.enabled, "Reselecting restores the keyboard marker");
                 settings.onClick.Invoke();
                 Check(!settingsMark.enabled, "Modal hides the menu marker");
                 var panel = Object.FindFirstObjectByType<MenuSettingsPanel>();
