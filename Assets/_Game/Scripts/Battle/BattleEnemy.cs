@@ -40,7 +40,7 @@ namespace S.Battle
         MaterialPropertyBlock hitProperties;
         float flashRemaining, nextRecoilTime;
         Vector3 inkSize, obstacleNormal;
-        float nextPose, poseElapsed, probeLeft;
+        float nextPose, poseElapsed, probeLeft, compressionDuration;
         float interruptedClipAge, nextHitTime;
         GameObject bossGuide;
         bool dropHeart, dropMagnet;
@@ -269,10 +269,6 @@ namespace S.Battle
             visual.transform.localScale = Vector3.one;
             body = visual.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
             if (!visual.TryGetComponent<Animator>(out _)) visual.AddComponent<Animator>();
-#if UNITY_EDITOR || BATTLE_FRAME_TRACE
-            if (BattleFrameTrace.Mode == "noFragments")
-                visual.transform.Find("Rig/InkBurst").GetComponent<SkinnedMeshRenderer>().forceRenderingOff = true;
-#endif
             inkSize = EnemyInkSplash.MeasureBody(visual.transform, body);
             motion = new EnemyMotion(visual.transform, spec, inkSize.y,
                 session.GetComponent<BattlePlayerView>().MotionSource, session.ground);
@@ -348,7 +344,10 @@ namespace S.Battle
         {
             clip = action;
             clipAge = age;
-            nextPose = Random.value / 48f;
+            // Reuse this clip's phase roll so a death doesn't consume an extra gameplay RNG draw.
+            float phase = Random.value;
+            nextPose = phase / 48f;
+            if (action == spec.death) compressionDuration = EnemyRupture.CompressionDuration(phase);
             poseElapsed = 0f;
             motion.Sample(clip, age, 0f, Vector3.zero, Vector3.forward, supportPlane);
         }
@@ -358,7 +357,7 @@ namespace S.Battle
         float PoseInterval()
         {
             bool walking = clip == spec.walk;
-            if (!body.isVisible && !(dead && motion.BurstVisible)) return walking ? .125f : .08f;
+            if (!body.isVisible) return walking ? .125f : .08f;
             var camera = session.eyes;
             if (!camera) return 1f / 60f;
             float distance = Vector3.Distance(camera.transform.position, Aim);
@@ -713,11 +712,11 @@ namespace S.Battle
             dropMagnet = playerKill && !IsBoss && session.RollMagnetDrop();
             if (playerKill) status.Death(session, this);
             session.EnemyDied(this, spec, playerKill);
-            bool playBurst = spec.death;
+            bool playDeath = spec.death;
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
-            playBurst &= BattleFrameTrace.Mode != "noDeathFx";
+            playDeath &= BattleFrameTrace.Mode != "noDeathFx";
 #endif
-            if (!playBurst)
+            if (!playDeath)
             {
                 session.DropLoot(this, spec, dropHeart, dropMagnet);
                 session.Retire(this, spec);
@@ -746,14 +745,20 @@ namespace S.Battle
         {
             float dt = session.EffectDeltaTime;
             if (dt <= 0f) return;
-            poseElapsed += dt;
+            // Loot and retirement stay on the original clock.
             clipAge += dt;
-            SamplePose(Mathf.Min(clipAge, clip.length));
+            if (splashPending)
+            {
+                poseElapsed += dt;
+                float poseTime = Mathf.Min(EnemyRupture.PoseTime(clipAge, compressionDuration), clip.length);
+                // Never skip the visibility transition, even at reduced pose update rates.
+                SamplePose(poseTime, poseTime >= EnemyMotion.RuptureTime);
+            }
             if (splashPending && !body.enabled)
             {
                 splashPending = false;
                 EnemyInkSplash.Spawn(transform, Vector3.Scale(inkSize, visual.transform.lossyScale),
-                    session.inkSplashMaterial, session);
+                    session.inkSplashMaterial, session, body: body);
             }
             if (lootPending && clipAge >= clip.length * LootDropPhase)
             {

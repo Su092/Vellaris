@@ -7,11 +7,6 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Battle_Material_EnemyInk
-    second: {fileID: 2100000, guid: 41e45ebe6e048854a8f68efc3eae2dc7, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
       name: Battle_Material_HookcapTripod
     second: {fileID: 2100000, guid: dbf7453856d208e48a55fe07afeb71d3, type: 2}
   materials:

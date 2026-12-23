@@ -7,11 +7,6 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Battle_Material_EnemyInk
-    second: {fileID: 2100000, guid: 41e45ebe6e048854a8f68efc3eae2dc7, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
       name: Battle_Material_FinwheelFins
     second: {fileID: 2100000, guid: e84869a22bddbbe4ebdaf0c8a984be8a, type: 2}
   materials:

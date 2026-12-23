@@ -56,7 +56,8 @@ namespace S.AppServices
         Vector2? lastPlayerPosition;
         Vector2 travelDirection;
         int bossFailures;
-        readonly EnemySpec bossSpec;
+        readonly SpawnPool bosses = new();
+        EnemySpec bossSpec;
         int idleCount;
 
         public int RegularAlive { get; private set; }
@@ -72,17 +73,17 @@ namespace S.AppServices
             foreach (var spec in roster)
                 if (!idleModels.ContainsKey(spec))
                     idleModels.Add(spec, new Stack<BattleEnemy>());
-            bossSpec = FillPools(roster, session.Catalog, normalPool, elitePool);
+            FillPools(roster, session.Catalog, normalPool, elitePool, bosses);
         }
 
-        internal static EnemySpec FillPools(EnemySpec[] roster, IGameDataCatalog catalog, SpawnPool normal, SpawnPool elites)
+        internal static void FillPools(EnemySpec[] roster, IGameDataCatalog catalog,
+            SpawnPool normal, SpawnPool elites, SpawnPool bosses)
         {
-            EnemySpec boss = null;
             foreach (var spec in roster)
             {
                 if (spec.boss)
                 {
-                    boss = spec;
+                    bosses.Add(spec, 1);
                     continue;
                 }
                 var pool = spec.tier == EnemyTier.Elite ? elites : normal;
@@ -90,12 +91,13 @@ namespace S.AppServices
                 ref readonly var row = ref catalog.GetEnemyStats(key, (EnemyArchetypeRole)spec.role, spec.elite, false);
                 pool.Add(spec, row.DrawWeight);
             }
-            return boss;
         }
 
         public bool TrySpawnBoss()
         {
-            if (Boss || bossSpec == null) return false;
+            if (Boss || bosses.TotalWeight == 0) return false;
+            // Keep one choice through placement retries, including the fallback ring.
+            bossSpec ??= bosses.Draw();
             if (TryPlace(bossSpec, true)) { bossFailures = 0; return true; }
             if (++bossFailures < 12) return false;
             bossFailures = 0;
@@ -287,12 +289,20 @@ namespace S.AppServices
             return enemies;
         }
 
+        internal static EnemySpec ResolveSavedSpec(EnemySpec[] roster, in BattleEnemy.Snapshot state)
+        {
+            // Pre-HornGuard saves flagged a regular rock as the boss.
+            if (state.boss && ((uint)state.rosterIndex >= (uint)roster.Length || !roster[state.rosterIndex].boss))
+                return Array.Find(roster, s => s.boss);
+            return roster[state.rosterIndex];
+        }
+
         internal void Restore(BattleEnemy.Snapshot[] saved)
         {
             foreach (var state in saved)
             {
-                // Old runs used the rock creature in the boss slot. Restore by role across that migration.
-                var spec = state.boss ? bossSpec : session.roster[state.rosterIndex];
+                var spec = ResolveSavedSpec(session.roster, state);
+                if (state.boss) bossSpec = spec;
                 var actor = SpawnAt(spec, state.boss, state.position);
                 actor.Restore(state);
                 if (state.boss || spec.elite) nightEnemies.Add(actor);

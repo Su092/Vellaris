@@ -189,14 +189,14 @@ namespace S.Battle
                         j.Bend(lag * .73f + look * .58f + new Vector3(g.power * 10f, 0, compression), 22f, 15f, dt, fresh);
                         break;
                     case Part.Helm:
-                        j.Bend(look * .9f + drag * .62f + Vector3.right * (13f * g.power), 24f, 28f, dt, fresh);
+                        j.Bend(look * .56f + drag * .39f + Vector3.right * (9f * g.power), 26f, 18f, dt, fresh);
                         break;
                     case Part.Guard:
-                        j.Bend(lag + new Vector3(-lead * 17f * g.load + limb.arm * 10f,
-                            side * (14f * g.load - 8f * g.strike), side * (7f * g.load + compression)), 19f, 24f, dt, fresh);
+                        j.Bend(lag + new Vector3(-lead * 10f * g.load + limb.arm * 5f,
+                            side * (9f * g.load - 5f * g.strike), side * (6f * g.load + .48f * compression)), 20f, 14f, dt, fresh);
                         break;
                     case Part.Horn:
-                        j.Bend(limb.tip * .66f + lag * .75f + Vector3.right * (8f * g.power), 24f, 11f, dt, fresh);
+                        j.Bend(limb.tip * .28f + lag * .4f + Vector3.right * (5f * g.power), 28f, 7f, dt, fresh);
                         break;
                 }
             }

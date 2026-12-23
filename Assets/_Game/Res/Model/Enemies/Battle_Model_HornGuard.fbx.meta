@@ -9,11 +9,6 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Battle_Material_HornGuard
     second: {fileID: 2100000, guid: f9a3f9a201324feb99ba3a51713bb38d, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Battle_Material_EnemyInk
-    second: {fileID: 2100000, guid: 41e45ebe6e048854a8f68efc3eae2dc7, type: 2}
   materials:
     materialImportMode: 1
     materialName: 0

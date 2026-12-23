@@ -144,6 +144,9 @@ namespace S.Battle
                 {
                     // Move the paw forward under a folding knee instead of
                     // throwing the whole straight leg sideways to clear the floor.
+                    // The new guard has long, broad forepaws and very short hind legs.
+                    // Reduce their overlap while letting the hind pair follow through.
+                    if (m.spec.boss) offset *= ankle.rear ? .93f : .76f;
                     offset *= m.plated ? .78f : m.tripod ? .88f : 1f;
                     offset += (outwards * .048f + Vector3.up * .09f) * lift;
                 }
@@ -237,7 +240,7 @@ namespace S.Battle
                     knee.bone.localRotation = Quaternion.Inverse(leg.rest.rotation) *
                         Quaternion.Inverse(flex * flex) * leg.rest.rotation * knee.rest.rotation;
                 }
-                float roll = m.plated ? lift * .32f : lift;
+                float roll = lift * (m.plated ? .32f : m.spec.boss ? .38f : 1f);
                 var toe = Quaternion.Euler(-step.z * 190f * roll, 0, -step.x * 140f * roll);
                 var target = Quaternion.Inverse(ankle.bone.parent.rotation) * model.rotation * toe * ankle.origin.rotation;
                 ankle.bone.SetLocalPositionAndRotation(ankle.rest.position,
@@ -269,7 +272,7 @@ namespace S.Battle
             float slope = soft ? (floorOffsets.x + floorOffsets.y) * .5f : Mathf.Min(floorOffsets.x, floorOffsets.y);
             float contact = Mathf.Min(0f, slope) * unit;
             float target;
-            if (soft) target = contact;
+            if (soft || cobra) target = contact;
             else if (floating) target = Mathf.Clamp(clearance, 0f, (.15f + .055f * g.flinch) * unit);
             else if (feet.Length >= 3) target = contact;
             else target = Mathf.Clamp(clearance, contact, 0f);

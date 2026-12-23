@@ -19,7 +19,7 @@ namespace S.Battle
             this.points = points;
         }
 
-        public static EnemySole[] Build(Transform model, SkinnedMeshRenderer skin, float height)
+        public static EnemySole[] Build(Transform model, SkinnedMeshRenderer skin, float height, bool fullRotation = false)
         {
             var mesh = skin.sharedMesh;
             if (!mesh.isReadable) return Array.Empty<EnemySole>();
@@ -32,7 +32,7 @@ namespace S.Battle
             for (int i = 0; i < vertices.Length; ++i)
             {
                 positions[i] = toModel.MultiplyPoint3x4(vertices[i]);
-                if (positions[i].y > height * .17f) continue;
+                if (!fullRotation && positions[i].y > height * .17f) continue;
                 int b = weights[i].boneIndex0;
                 (groups[b] ??= new List<int>()).Add(i);
             }
@@ -44,6 +44,16 @@ namespace S.Battle
             for (int b = 0; b < groups.Length; ++b)
             {
                 if (groups[b] == null) continue;
+                // Floating crescents sit above the sole cutoff, and a folded wing
+                // can land on its upper edge. These only need a single query at death.
+                if (fullRotation)
+                {
+                    var points = new Vector3[groups[b].Count];
+                    for (int k = 0; k < points.Length; k++)
+                        points[k] = bind[b].MultiplyPoint3x4(vertices[groups[b][k]]);
+                    result.Add(new EnemySole(b, Vector3.zero, points));
+                    continue;
+                }
                 // The toe may be well ahead of the ankle. Use the low patch
                 // itself as the support centre for pitch and roll.
                 float bottom = float.PositiveInfinity;

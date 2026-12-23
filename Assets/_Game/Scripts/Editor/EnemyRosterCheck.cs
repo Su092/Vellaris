@@ -15,9 +15,9 @@ public static class EnemyRosterCheck
 {
     static readonly string[][] Rows =
     {
-        new[] { "HornGuard" },
+        new[] { "HornGuard", "CrownCobra" },
         new[] { "HookneckCrest", "HookcapTwin" },
-        new[] { "HookneckSoft", "Clamp", "FinwheelSoft", "FinwheelFins", "Foldwing" },
+        new[] { "HookneckSoft", "Clamp", "FinwheelSoft", "FinwheelFins", "Foldwing", "Stingray", "TwinMoon" },
         new[] { "BoulderPlated", "BoulderSoft", "HookcapTripod" }
     };
 
@@ -44,8 +44,13 @@ public static class EnemyRosterCheck
             Check(roster.Length == Rows.Sum(r => r.Length) && names.Distinct().Count() == names.Length, file);
             var normal = new EnemyRegistry.SpawnPool();
             var elites = new EnemyRegistry.SpawnPool();
-            var boss = EnemyRegistry.FillPools(roster, catalog, normal, elites);
-            Check(boss != null && boss == roster.Single(s => s.boss), "Boss selection");
+            var bosses = new EnemyRegistry.SpawnPool();
+            EnemyRegistry.FillPools(roster, catalog, normal, elites, bosses);
+            Check(bosses.TotalWeight == Rows[(int)EnemyTier.Boss].Length, "Boss pool");
+            Check(names[10] == "Battle_Model_HornGuard" && names[13] == "Battle_Model_CrownCobra", "Boss save slots");
+            var boss = bosses.At(0);
+            Check(EnemyRegistry.ResolveSavedSpec(roster, new BattleEnemy.Snapshot { boss = true, rosterIndex = 0 }) == boss,
+                "Legacy boss migration");
             Check(normal.TotalWeight > 0 && elites.TotalWeight > 0, "Empty spawn pool");
             int Tickets(EnemyRegistry.SpawnPool pool, EnemySpec s) =>
                 Enumerable.Range(0, pool.TotalWeight).Count(t => pool.At(t) == s);
@@ -53,6 +58,11 @@ public static class EnemyRosterCheck
             {
                 var name = s.model.name;
                 Check(Rows[(int)s.tier].Any(n => "Battle_Model_" + n == name), name + " tier");
+                Check(Tickets(bosses, s) == (s.boss ? 1 : 0), name + " boss tickets");
+                var saved = new BattleEnemy.Snapshot { boss = s.boss, rosterIndex = Array.IndexOf(roster, s) };
+                Check(EnemyRegistry.ResolveSavedSpec(roster, saved) == s, name + " restore");
+                Check(!s.model.transform.Find("Rig/InkBurst") &&
+                    s.model.GetComponentsInChildren<Renderer>(true).Length == 1, name + " extra death mesh");
                 Check(s.size == 1f, name + " scale");
                 var row = catalog.GetEnemyStats(name, (EnemyArchetypeRole)s.role, s.elite, s.boss);
                 Check(row.ModelKey == name && row.Boss == s.boss && row.Elite == s.elite &&
@@ -115,7 +125,12 @@ public static class EnemyRosterCheck
             Check(reference && reference.Find("Chest/Head") && reference.Find("Leg.L/Foot.L"), obj.name + " character rig");
             Check(root.GetComponentsInChildren<Renderer>(true).Length == count, obj.name + " extra renderer");
             const int frames = 144;
-            var first = new Quaternion[frames];
+            // TwinMoon expresses motion in millimetres of drift, not joint angles.
+            var crescent = core.Find("Upper");
+            float Difference(Pose a, Pose b) => crescent
+                ? 1000f * Vector3.Distance(a.position, b.position)
+                : Quaternion.Angle(a.rotation, b.rotation);
+            var first = new Pose[frames];
             var squash = new float[frames];
             float idle = 0f, stride = 0f, reaction = 1f, mismatch = 0f, spread = 0f;
             for (int pass = 0; pass < 3; pass++)
@@ -136,22 +151,22 @@ public static class EnemyRosterCheck
                     CheckSockets();
                     foreach (var joint in joints)
                         Check((joint.position - root.position).sqrMagnitude < 9f * height * height, obj.name + " invalid pose");
-                    var angle = core.localRotation;
+                    var sample = new Pose(crescent ? crescent.localPosition : Vector3.zero, core.localRotation);
                     float y = bounce.localScale.y;
                     if (pass == 0)
                     {
-                        first[i] = angle;
+                        first[i] = sample;
                         squash[i] = y;
-                        if (i < 35) idle = Mathf.Max(idle, Quaternion.Angle(angle, first[0]));
-                        if (i > 35 && i < 100) stride = Mathf.Max(stride, Quaternion.Angle(angle, first[34]));
+                        if (i < 35) idle = Mathf.Max(idle, Difference(sample, first[0]));
+                        if (i > 35 && i < 100) stride = Mathf.Max(stride, Difference(sample, first[34]));
                         if (i >= 118 && i < 126) reaction = Mathf.Min(reaction, y / squash[117]);
                     }
                     else if (pass == 1)
                     {
-                        mismatch = Mathf.Max(mismatch, Quaternion.Angle(angle, first[i]));
+                        mismatch = Mathf.Max(mismatch, Difference(sample, first[i]));
                         Check(Mathf.Abs(y - squash[i]) < .001f, obj.name + " stale spring after reset");
                     }
-                    else spread = Mathf.Max(spread, Quaternion.Angle(angle, first[i]));
+                    else spread = Mathf.Max(spread, Difference(sample, first[i]));
                 }
                 if (pass == 2 && pins.Length > 0)
                 {
@@ -169,17 +184,60 @@ public static class EnemyRosterCheck
             }
             Check(mismatch < .15f && spread > 1f, obj.name + " individual gait " + mismatch + "/" + spread);
             Check(idle > .05f && stride > 2f && reaction < .98f, obj.name + " missing idle, run or hit response");
-            if (pins.Length >= 6 || core.Find("Dome"))
+            if (pins.Length >= 6 || core.Find("Dome") || core.Find("Tail/Tip"))
             {
                 CheckSlope(motion, spec, skin);
                 CheckSockets();
             }
             CheckDeathFloor(motion, spec, skin, bounce);
+            CheckAppendages(motion, spec, root, core);
             if (core.Find("Dome")) CheckJelly(motion, spec, skin, bounce, height);
             Debug.Log($"ENEMY MOTION {spec.model.name} idle={idle:F2} stride={stride:F2} hit={reaction:F3} " +
                 $"spread={spread:F2} replay={mismatch:F3}");
         }
         finally { Object.DestroyImmediate(obj); }
+    }
+
+    static void CheckAppendages(EnemyMotion motion, EnemySpec spec, Transform root, Transform core)
+    {
+        string[] paths = spec.model.name switch
+        {
+            "Battle_Model_HornGuard" => new[] { "Helm", "Helm/Horn", "Helm/Guard.L", "Helm/Guard.R" },
+            "Battle_Model_CrownCobra" => new[] { "NeckLow", "NeckLow/NeckHigh", "NeckLow/NeckHigh/Head", "Tail", "Tail/Tip" },
+            "Battle_Model_Stingray" => new[] { "Wing.L", "Wing.R", "Wing.L/Tip.L", "Wing.R/Tip.R", "Tail/Whip", "Tail/Whip/Sting" },
+            "Battle_Model_TwinMoon" => new[] { "Upper", "Lower" },
+            _ => null
+        };
+        if (paths == null) return;
+        motion.Reset(381);
+        var bones = paths.Select(p => core.Find(p)).ToArray();
+        var rest = bones.Select(t => t.localRotation).ToArray();
+        var sockets = bones.Select(t => t.localPosition).ToArray();
+        var coreRest = core.localRotation;
+        bool drift = spec.model.name == "Battle_Model_TwinMoon";
+        var excursion = new float[paths.Length];
+        for (int i = 0; i <= (drift ? 108 : 90); ++i)
+        {
+            bool walk = i < 48;
+            bool hit = drift && i >= 91;
+            var clip = walk ? spec.walk : hit ? spec.hit : spec.attack;
+            motion.Sample(clip, walk ? 0f : Mathf.Min(clip.length, (i - (hit ? 91 : 48)) / 24f),
+                1f / 24f, walk ? Vector3.forward * 1.4f : Vector3.zero, Vector3.forward);
+            for (int k = 0; k < paths.Length; k++)
+            {
+                float angle = Quaternion.Angle(rest[k], bones[k].localRotation);
+                if (drift)
+                {
+                    float mm = 1000f * Vector3.Distance(sockets[k], bones[k].localPosition);
+                    Check(angle < .1f && Quaternion.Angle(coreRest, core.localRotation) < .1f && mm < 22f,
+                        "TwinMoon rotation or excessive drift " + paths[k]);
+                    excursion[k] = Mathf.Max(excursion[k], mm);
+                }
+                else excursion[k] = Mathf.Max(excursion[k], angle);
+            }
+        }
+        for (int k = 0; k < paths.Length; k++)
+            Check(excursion[k] > 1f, root.name + " inactive joint " + paths[k]);
     }
 
     static void CheckDeathFloor(EnemyMotion motion, EnemySpec spec, SkinnedMeshRenderer skin, Transform bounce)
@@ -195,21 +253,28 @@ public static class EnemyRosterCheck
             for (int f = 0; f <= 18; f++)
                 motion.Sample(spec.attack, f * spec.attack.length * spec.impactTime / 18f, dt,
                     Vector3.zero, Vector3.forward, ground);
-            float initial = bounce.localScale.y, minimum = 1f, previous = 1f;
+            Vector3 initial = bounce.localScale;
+            float minimum = 1f, previous = 1f;
             var vertices = new System.Collections.Generic.List<Vector3>();
             for (int f = 0; f < 48; ++f)
             {
                 motion.Sample(spec.death, f * dt, dt, Vector3.zero, Vector3.forward, ground);
                 if (!skin.enabled)
                 {
-                    Check(f == 32, root.name + " burst timing " + f);
+                    Check(f == 32, root.name + " body hide timing " + f);
                     break;
                 }
-                float ratio = bounce.localScale.y / initial;
+                // All rigs use the first batch's uniform death curve relative to the interrupted pose.
+                float t = f * dt;
+                float expected = 1f - .20f * Mathf.SmoothStep(0f, 1f, t / .5f)
+                    + .40f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.515f, 16f / 24f, t));
+                Check((bounce.localScale - initial * expected).sqrMagnitude < 1e-8f,
+                    root.name + " death curve mismatch at " + t);
+                float ratio = bounce.localScale.y / initial.y;
                 if (f < 24) Check(ratio > .8001f && ratio <= previous + .0001f, root.name + " early compression " + f);
                 if (f == 24) Check(Mathf.Abs(ratio - .80f) < .0001f, root.name + " 0.5 s compression");
                 Check(ratio >= .799f && ratio <= 1.201f, root.name + " death scale " + ratio);
-                if (ratio > previous + .001f) Check(minimum <= .807f, root.name + " premature burst");
+                if (ratio > previous + .001f) Check(minimum <= .807f, root.name + " premature rebound");
                 minimum = Mathf.Min(minimum, ratio);
                 previous = ratio;
                 if (minimum > .81f) continue;

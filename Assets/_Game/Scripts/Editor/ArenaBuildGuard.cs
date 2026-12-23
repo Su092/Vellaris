@@ -42,8 +42,8 @@ namespace S.EditorTools
                 throw new BuildFailedException(id + " 的地图 ID 或战斗入口错误");
             var game = games[0];
             if (!game.ground || !game.ground.GetComponent<LandscapePlayArea>() || !game.hudPrefab ||
-                game.roster.Count(enemy => enemy.boss && enemy.model) != 1)
-                throw new BuildFailedException(id + " 缺少地形、HUD 或唯一首领");
+                !game.roster.Any(enemy => enemy.boss) || game.roster.Any(enemy => enemy.boss && !enemy.model))
+                throw new BuildFailedException(id + " 缺少地形、HUD 或首领模型");
             var rewards = new SerializedObject(game).FindProperty("worldRewards");
             foreach (var field in new[] { "portalPrefab", "chestPrefab", "stationPrefab", "stationGuideMaterial" })
                 if (!rewards.FindPropertyRelative(field).objectReferenceValue)

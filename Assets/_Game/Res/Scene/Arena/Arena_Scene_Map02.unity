@@ -3088,6 +3088,39 @@ MonoBehaviour:
     size: 1
     meshYaw: -0
     impactTime: 0.5366
+  - model: {fileID: 919132149155446097, guid: 847e51682ddd58ac9f7680379c362702, type: 3}
+    walk: {fileID: 7400000, guid: fc3e169aeb9b329429dac6c4792075bd, type: 2}
+    attack: {fileID: 7400000, guid: ed308d97e6e1c1c4387a91113a40a4a3, type: 2}
+    hit: {fileID: 7400000, guid: 94b80566c17c8bc4195c734984b37503, type: 2}
+    death: {fileID: 7400000, guid: 003867aec1e61314780b4c20ec86dc78, type: 2}
+    role: 0
+    tier: 2
+    hoverHeight: 1.28
+    size: 1
+    meshYaw: 0
+    impactTime: 0.5
+  - model: {fileID: 919132149155446097, guid: 291d8724c38c5ec5ae302bacace65e6e, type: 3}
+    walk: {fileID: 7400000, guid: 6377186aab99328409d8cb277acf65bf, type: 2}
+    attack: {fileID: 7400000, guid: 5be9d0ce29aaede468f3a8e51cea90a2, type: 2}
+    hit: {fileID: 7400000, guid: 368f39593e782e045b483ae154a80bc8, type: 2}
+    death: {fileID: 7400000, guid: 7054e6ea0ddb1c943a003513ecd559e2, type: 2}
+    role: 0
+    tier: 2
+    hoverHeight: 0.86
+    size: 1
+    meshYaw: 0
+    impactTime: 0.5
+  - model: {fileID: 919132149155446097, guid: a76844b64bab56c8bc3d1ba662ad3351, type: 3}
+    walk: {fileID: 7400000, guid: bf5d36d8fbd1d3547b5af12b01acc42d, type: 2}
+    attack: {fileID: 7400000, guid: b04b34aa73a07394baf65cca8d6d493b, type: 2}
+    hit: {fileID: 7400000, guid: 66cbd361e0a62f84c9c60312a5f9df18, type: 2}
+    death: {fileID: 7400000, guid: 0865f023ea352994b83f0cc31398bdef, type: 2}
+    role: 0
+    tier: 0
+    hoverHeight: 0
+    size: 1
+    meshYaw: 0
+    impactTime: 0.55
   ground: {fileID: 258213926}
   eyes: {fileID: 832902486}
   hudPrefab: {fileID: 2579169881399812669, guid: 031c807757cf08b49aaa8b38691ec574, type: 3}

@@ -9,11 +9,6 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Battle_Material_Clamp
     second: {fileID: 2100000, guid: dfc2f89a0a3e3d242823b85855775d05, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Battle_Material_EnemyInk
-    second: {fileID: 2100000, guid: 41e45ebe6e048854a8f68efc3eae2dc7, type: 2}
   materials:
     materialImportMode: 1
     materialName: 0

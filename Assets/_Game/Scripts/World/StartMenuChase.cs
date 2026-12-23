@@ -78,16 +78,10 @@ namespace S.World
                 var skin = body.GetComponentInChildren<SkinnedMeshRenderer>();
                 foreach (var renderer in body.GetComponentsInChildren<SkinnedMeshRenderer>())
                 {
-                    // Enemy ink fragments belong to the death animation only.
-                    if (renderer.name == "InkBurst")
-                        renderer.enabled = false;
-                    else
-                    {
-                        skin = renderer;
-                        atlas.SetTexture("_MainTex", renderer.sharedMaterial.mainTexture);
-                        renderer.sharedMaterial = runnerMaterial;
-                        renderer.SetPropertyBlock(atlas);
-                    }
+                    skin = renderer;
+                    atlas.SetTexture("_MainTex", renderer.sharedMaterial.mainTexture);
+                    renderer.sharedMaterial = runnerMaterial;
+                    renderer.SetPropertyBlock(atlas);
                     renderer.shadowCastingMode = ShadowCastingMode.Off;
                 }
                 // Measure the posed body, excluding the imported animation culling bounds.

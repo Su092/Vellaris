@@ -18,7 +18,7 @@ namespace S.World
         bool splashPending;
 
         AnimationClip current;
-        float elapsed;
+        float elapsed, compressionDuration;
 
         void OnEnable()
         {
@@ -38,6 +38,7 @@ namespace S.World
         void Play(AnimationClip clip)
         {
             splashPending = clip == deathBurst;
+            if (splashPending) compressionDuration = EnemyRupture.CompressionDuration(Random.value);
             current = clip;
             elapsed = 0f;
             current.SampleAnimation(gameObject, 0f);
@@ -57,12 +58,13 @@ namespace S.World
 
             bool loop = current == walk || current == chargeLoop;
             float time = loop ? Mathf.Repeat(elapsed, current.length) : Mathf.Min(elapsed, current.length);
+            if (current == deathBurst) time = Mathf.Min(EnemyRupture.PoseTime(elapsed, compressionDuration), current.length);
             current.SampleAnimation(gameObject, time);
             // The body visibility curve marks the explosion, including skipped frames.
             if (splashPending && body && !body.enabled)
             {
                 splashPending = false;
-                EnemyInkSplash.Spawn(transform, Vector3.Scale(restSize, transform.lossyScale), inkSplashMaterial, terrain: terrain);
+                EnemyInkSplash.Spawn(transform, Vector3.Scale(restSize, transform.lossyScale), inkSplashMaterial, terrain: terrain, body: body);
             }
         }
     }

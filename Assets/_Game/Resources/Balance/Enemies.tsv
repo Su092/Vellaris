@@ -17,3 +17,6 @@ HookneckSoft	Battle_Model_HookneckSoft	Melee	false	false	2	84	8	1.65	0.85	1.05	0
 HookneckCrest	Battle_Model_HookneckCrest	Melee	true	false	2	145	13	1.44	0.85	1.05	0	0.55	0	0	0.65	9	0.12	25	0	1.4247
 BoulderPlated	Battle_Model_BoulderPlated	Melee	false	false	2	84	8	1.65	0.85	1.05	0	0.55	0	0	1.15	9	0.12	25	0	1.1899
 HornGuard	Battle_Model_HornGuard	Melee	true	true	0	1250	22	1.68	0.85	1.05	0	0.55	0	0	0.32	9	0.12	25	0	1.5517
+Stingray	Battle_Model_Stingray	Melee	false	false	2	84	8	1.65	0.85	1.05	0	0.55	0	0	1.15	9	0.12	25	0	1.48
+TwinMoon	Battle_Model_TwinMoon	Melee	false	false	2	84	8	1.65	0.85	1.05	0	0.55	0	0	1.15	9	0.12	25	0	1.35
+CrownCobra	Battle_Model_CrownCobra	Melee	true	true	0	1250	22	1.68	0.85	1.05	0	0.55	0	0	0.32	9	0.12	25	0	1.88

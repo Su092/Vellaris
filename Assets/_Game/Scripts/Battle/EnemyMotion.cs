@@ -7,13 +7,13 @@ namespace S.Battle
 {
     // The same Qingci idle/run mixer and elastic pose drive characters and enemies.
     // The enemy's live joints are retargeted from that pose. Clip time is only a combat
-    // marker, never the gait clock. The death clip owns the ink and visibility channels.
+    // marker, never the gait clock. The death clip marks when the body disappears.
     internal sealed partial class EnemyMotion : IDisposable
     {
         enum Part
         {
             Core, Ring, Leg, Knee, Foot, Crown, Fin, Cap, Tendril, Curl, Tip, Wing, Spar, Head, Tail, Sting,
-            Arm, Claw, Crest, Pad, Dome, NeckLow, NeckHigh, Skirt, Plate, Helm, Guard, Horn
+            Arm, Claw, Crest, Pad, Dome, NeckLow, NeckHigh, Skirt, Plate, Helm, Guard, Horn, Whip, Upper, Lower
         }
 
         sealed class Joint
@@ -61,14 +61,15 @@ namespace S.Battle
 
         readonly EnemySpec spec;
         readonly Transform model, bounce;
-        readonly Vector3 baseScale, inkRest, inkScale;
+        readonly Vector3 baseScale;
         readonly Pose restBounce;
         readonly Joint[] joints;
         readonly Joint core, ring;
-        readonly SkinnedMeshRenderer skin, ink;
+        readonly SkinnedMeshRenderer skin;
         readonly EnemyCharacterPose pose;
+        readonly MoonFlow moonFlow;
         readonly float height, flex;
-        readonly bool flying, floating, soft, pincer, plated, neck, tripod, hasFins;
+        readonly bool flying, floating, soft, pincer, plated, neck, tripod, hasFins, ray, moons, cobra;
 
         System.Random noise;
         float cyclesPerMeter, moodTime, weight, weightRate;
@@ -81,7 +82,6 @@ namespace S.Battle
         float previousFloor, deathGround;
         Vector3 strideDirection;
 
-        internal bool BurstVisible => ink.isVisible;
         internal float FlightHeight { get; private set; }
         internal Vector3 Muzzle => ring != null ? ring.bone.position : core.bone.position;
 
@@ -95,9 +95,6 @@ namespace S.Battle
             baseScale = bounce.localScale;
             restBounce = new Pose(bounce.localPosition, bounce.localRotation);
             skin = model.Find("Body").GetComponent<SkinnedMeshRenderer>();
-            ink = model.Find("Rig/InkBurst").GetComponent<SkinnedMeshRenderer>();
-            inkRest = ink.transform.localPosition;
-            inkScale = ink.transform.localScale;
             var children = bounce.Find("Core").GetComponentsInChildren<Transform>();
             joints = new Joint[children.Length];
             int count = 0;
@@ -111,6 +108,9 @@ namespace S.Battle
                 {
                     case Part.Ring: ring = j; break;
                     case Part.Fin: hasFins = true; break;
+                    case Part.Whip: ray = true; break;
+                    case Part.Upper: moons = flying = true; break;
+                    case Part.Tip: cobra |= j.parent.part == Part.Tail; break;
                     case Part.Wing: flying = true; break;
                     case Part.Cap: floating = true; break;
                     case Part.Dome: soft = true; break;
@@ -120,6 +120,7 @@ namespace S.Battle
                     case Part.Foot: count++; break;
                 }
             }
+            if (moons) moonFlow = new MoonFlow(skin);
             core = joints[0];
             tripod = count == 3;
             feet = new Foot[count];
@@ -127,7 +128,7 @@ namespace S.Battle
             foreach (var j in joints)
                 if (j.part == Part.Foot) feet[count++] = new Foot(j, tripod, pincer);
             skinBones = skin.bones;
-            spec.soles ??= EnemySole.Build(model, skin, height);
+            spec.soles ??= EnemySole.Build(model, skin, height, ray || moons);
             if (feet.Length >= 3) Foot.BindStance(feet, spec.soles, skinBones);
             foreach (var sole in spec.soles)
                 footprint = Mathf.Max(footprint, Vector3.ProjectOnPlane(sole.centre, Vector3.up).magnitude);
@@ -158,6 +159,7 @@ namespace S.Battle
             hoverPhase = Range(0f, 1f);
             flightPhase = swimPhase = Range(0f, 1f);
             driftPhase = flightPhase;
+            moonFlow?.Reset(flightPhase);
             flapRate = Range(.9f, 1.06f);
             lungeSide = noise.Next(2) == 0 ? -1 : 1;
             FlightHeight = flightRate = weight = weightRate = 0f;
@@ -168,9 +170,6 @@ namespace S.Battle
             relief = 0f;
             fresh = true;
             skin.enabled = true;
-            ink.enabled = false;
-            ink.transform.localPosition = inkRest;
-            ink.transform.localScale = inkScale;
             foreach (var j in joints) j.angle = j.rate = Vector3.zero;
             foreach (var foot in feet) foot.Reset();
             Neutral();
@@ -282,7 +281,7 @@ namespace S.Battle
             Plane surface = default)
         {
             if (onSurface) bounce.SetLocalPositionAndRotation(levelPose.position, levelPose.rotation);
-            onSurface = (soft || feet.Length >= 3) && surface.normal.y > .7f;
+            onSurface = (cobra || soft || feet.Length >= 3) && surface.normal.y > .7f;
             if (clip == spec.death && !dying)
                 deathGround = onSurface ? 0f : surface.normal.y > .7f
                     ? -surface.GetDistanceToPoint(model.position) / surface.normal.y
@@ -290,7 +289,6 @@ namespace S.Battle
             Evaluate(clip, time, dt, localVelocity, aim);
             if (!onSurface) return;
             levelPose = new Pose(bounce.localPosition, bounce.localRotation);
-            if (!skin.enabled) return;
             AlignToSurface(surface);
         }
 
@@ -349,14 +347,22 @@ namespace S.Battle
                 fresh = false;
                 return;
             }
-            if (flying) Fly(h, g, cycles);
+            if (ray || moons || cobra) Glide(h, g, cycles);
+            else if (flying) Fly(h, g, cycles);
             Body(h, g);
             // A long kinematic chain takes several frames to transmit a strike. Drive
             // its root early so the claw or tip arrives with the gameplay impact.
             float lead = floating ? .055f : pincer ? .077f : neck ? .066f : flying ? .067f : spec.boss ? .052f : 0f;
             var reach = clip == spec.attack && lead > 0f
                 ? new Gesture(this, clip, Mathf.Min(clip.length, time + lead * Ease(0f, .19f, time))) : g;
-            Appendages(h, reach, g);
+            if (cobra) Serpent(h, reach, g);
+            else if (ray) RayFins(h, reach, g);
+            else if (moons)
+            {
+                moonFlow.Advance(h, pose.Run, g.strike, g.flinch);
+                DriftMoons();
+            }
+            else Appendages(h, reach, g);
             foreach (var foot in feet) foot.Place(this, h, g);
             if (feet.Length >= 3) BalanceFeet(g);
             if (!flying) Ground(g);
@@ -370,6 +376,7 @@ namespace S.Battle
                 - g.load * (spec.boss ? .058f : .105f)
                 + g.strike * (spec.boss ? -.105f : .082f)
                 - .045f * g.recoil - .115f * g.flinch;
+            if (moons) squash *= .52f;
             float vertical = Mathf.Clamp(1f + squash, .71f, 1.26f);
             float width = 1f / Mathf.Sqrt(vertical);
             bounce.localScale = Vector3.Scale(baseScale, new Vector3(width, vertical, width));
@@ -399,6 +406,24 @@ namespace S.Battle
                 shift.y = .064f + .13f * pose.Offset.y + breath * .009f - .057f * g.strike - swimPulse * .031f;
                 shift.z -= swimPulse * .024f;
             }
+            else if (cobra)
+            {
+                shift.x = .034f * beat + weight * .014f;
+                shift.y = 0f;
+                shift.z *= .45f;
+            }
+            else if (moons)
+            {
+                // Only the actor facing the target can turn the model.
+                shift = new Vector3(.011f * tipBeat, -.012f * g.strike, .037f * g.power);
+                bounce.position = model.TransformPoint(shift * height);
+                return;
+            }
+            else if (ray)
+            {
+                shift.y = -.13f * g.strike;
+                shift.z += .40f * g.power;
+            }
             else if (flying) shift.y = beat * .045f - g.strike * .196f;
             else shift.y = Mathf.Max(0f, pose.Offset.y - .060f * pose.Run) * .72f;
             bounce.position = model.TransformPoint(shift * height);
@@ -425,13 +450,24 @@ namespace S.Battle
                 balance *= Mathf.Lerp(.38f, .85f, Mathf.Clamp01(g.strike + g.flinch));
                 balance.x += 3.4f * swimPulse;
             }
+            // Keep the coiled base on its support plane. Pitch belongs to the neck.
+            if (cobra) balance = new Vector3(0, .68f * balance.y + 8f * beat, 0);
+            if (ray)
+            {
+                balance.x *= .56f;
+                balance.z = .6f * balance.z + 3f * tipBeat;
+            }
             Ornament.Follow(ref upper, ref upperVelocity, balance, spec.boss ? 15f : 19f, 35f, dt, fresh);
             core.Turn(balance);
             core.angle = balance;
         }
 
+        internal const float RuptureTime = 16f / 24f;
+
         void Death(float time, float dt)
         {
+            // Settle the wisps into the support hull during the fall.
+            moonFlow?.Apply(1f - Ease(0f, .32f, time));
             if (!dying)
             {
                 dying = true;
@@ -450,30 +486,16 @@ namespace S.Battle
                     j.previousScale = j.bone.localScale;
                 }
             }
-            // Only use the authored visibility and ink channels. Shrinking Core
-            // would pull feet upward, especially during an interrupted attack.
-            // The final 13 frames of each 24 fps clip are the ink burst.
-            float end = Mathf.Max(.2f, spec.death.length - 13f / 24f);
+            // Supply the full rebound pose even on the frame that hides the skin.
+            // The rupture effect takes its one mesh snapshot after this solve.
             spec.death.SampleAnimation(model.gameObject, time);
-            if (!skin.enabled)
-            {
-                // The falling body has already reached the surface. Start the
-                // split there, including when the actor itself still hovers.
-                var burst = ink.transform;
-                burst.localPosition = inkRest + burst.parent.InverseTransformVector(Vector3.up * deathGround);
-                float age = time - end;
-                burst.localScale = inkScale * (1.04f + .24f * Ease(0f, .064f, age)
-                    - .28f * Ease(.09f, .31f, age));
-                return;
-            }
             foreach (var j in joints)
             {
                 j.bone.SetLocalPositionAndRotation(j.previous.position, j.previous.rotation);
                 j.bone.localScale = j.previousScale;
             }
-            // Keep compression independent of the clip's remaining ink lifetime.
-            float compress = Ease(0f, .5f, time);
-            float expand = Ease(.515f, end, time);
+            float compress = Ease(0f, S.World.EnemyRupture.CompressionEnd, time);
+            float expand = Ease(.515f, RuptureTime, time);
             float scale = 1f - .20f * compress + .40f * expand;
             bounce.SetLocalPositionAndRotation(previousBounce.position * scale, previousBounce.rotation);
             bounce.localScale = previousScale * scale;

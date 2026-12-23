@@ -8,7 +8,7 @@ using Random = UnityEngine.Random;
 
 namespace S.World
 {
-    // One pooled dynamic mesh carries the main stain and the drops from a single burst.
+    // One pooled effect owns the posed shell, small scraps and single ground stain.
     public sealed class EnemyInkSplash : MonoBehaviour
     {
         const int SurfaceLayer = 10;
@@ -16,7 +16,15 @@ namespace S.World
         const int Sides = 32;
         const int Stride = Sides + 2;
         const int MaxDrops = 16;
+        const int ScrapCount = 5;
+        const int ScrapStride = 7;
+        const int ScrapStart = MaxDrops * Stride;
+        const float ScrapDuration = .5f;
+        // Two folded panels and a V-shaped tear. The splash shader culls back faces.
+        static readonly int[] ScrapFace = { 0, 1, 2, 2, 1, 3, 2, 3, 5, 2, 5, 4, 5, 3, 6 };
+        static readonly int ScrapIndices = ScrapCount * ScrapFace.Length * 2;
         const int MaxPooledSplashes = 24;
+        const float InkDelay = .135f;
         const float SpreadTime = 0.13f;
         const float HoldTime = 2.4f;
         const float FadeTime = .96f;
@@ -36,6 +44,19 @@ namespace S.World
             public Transform receiver;
             public Matrix4x4 bind, previous;
         }
+
+        struct Scrap
+        {
+            public Vector3 direction;
+            public int parent;
+            public float distance, rise, length, spin, phase, duration;
+        }
+
+        readonly Scrap[] scraps = new Scrap[ScrapCount];
+        EnemyRupture shell;
+        bool hasShell;
+        float burstHeight, flightEnd;
+        bool scrapsVisible;
 
         static readonly Vector2[] Ring = MakeRing();
 
@@ -123,9 +144,10 @@ namespace S.World
             return bounds.size;
         }
 
-        public static void Spawn(Transform source, Vector3 bodySize, Material material, BattleSession battle = null, MeshCollider terrain = null)
+        public static void Spawn(Transform source, Vector3 bodySize, Material material, BattleSession battle = null, MeshCollider terrain = null,
+            SkinnedMeshRenderer body = null)
         {
-            Create(source.gameObject.scene, source.position, bodySize, material, battle, terrain);
+            Create(source.gameObject.scene, source.position, bodySize, material, battle, terrain, body);
         }
 
         static EnemyInkSplash Acquire(Scene scene, Vector3 position)
@@ -160,7 +182,7 @@ namespace S.World
             IdlePool.Push(this);
         }
 
-        static EnemyInkSplash Create(Scene scene, Vector3 origin, Vector3 bodySize, Material material, BattleSession battle, MeshCollider terrain)
+        static EnemyInkSplash Create(Scene scene, Vector3 origin, Vector3 bodySize, Material material, BattleSession battle, MeshCollider terrain, SkinnedMeshRenderer body = null)
         {
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             if (BattleFrameTrace.Mode == "noInk") return null;
@@ -177,9 +199,10 @@ namespace S.World
             var splash = Acquire(scene, ground.point);
             splash.battle = battle;
             // In battle the silhouette collapses at the contact point before the splash.
-            float startHeight = battle ? Mathf.Abs(bodySize.y) * .08f
-                : Mathf.Max(0f, origin.y - ground.point.y) + Mathf.Abs(bodySize.y) * .42f;
-            splash.Build(ground, bodySize, material, startHeight);
+            splash.burstHeight = Mathf.Abs(bodySize.y) * .42f;
+            if (!battle) splash.burstHeight += Mathf.Max(0f, origin.y - ground.point.y);
+            float startHeight = battle ? Mathf.Abs(bodySize.y) * .08f : splash.burstHeight;
+            splash.Build(ground, bodySize, material, startHeight, body);
             return splash;
         }
 
@@ -187,8 +210,8 @@ namespace S.World
         {
             if (mesh) return;
             CacheTopology(MaxDrops);
-            vertices = new Vector3[MaxDrops * Stride];
-            mesh = new Mesh { name = "Burst drops and ground stains" };
+            vertices = new Vector3[ScrapStart + ScrapCount * ScrapStride];
+            mesh = new Mesh { name = "Burst scraps, drops and ground stains" };
             mesh.MarkDynamic();
             mesh.vertices = vertices;
             mesh.colors32 = Colours[MaxDrops];
@@ -201,7 +224,7 @@ namespace S.World
             properties = new MaterialPropertyBlock();
         }
 
-        void Build(RaycastHit ground, Vector3 bodySize, Material material, float startHeight)
+        void Build(RaycastHit ground, Vector3 bodySize, Material material, float startHeight, SkinnedMeshRenderer body)
         {
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             var inkFootprints = new BattleFrameTrace.Span(FrameTask.InkFootprints);
@@ -216,6 +239,7 @@ namespace S.World
             float bodyWidth = Mathf.Abs(bodySize.x);
             float depth = Mathf.Abs(bodySize.z);
             float height = Mathf.Abs(bodySize.y);
+            hasShell = body && body.sharedMesh && body.sharedMaterial;
             float radius = .65f * Mathf.Max(bodyWidth, depth) + .20f * Mathf.Min(bodyWidth, depth);
             Vector3 start = Vector3.up * startHeight;
             var palette = ground.collider.GetComponent<LandscapeDayNight>();
@@ -300,10 +324,8 @@ namespace S.World
 #endif
             lifetimeScale = Random.Range(.85f, 1.15f);
             EnsureMesh();
-            int usedVertices = drops.Count * Stride;
-            if (usedVertices < vertices.Length)
-                Array.Clear(vertices, usedVertices, vertices.Length - usedVertices);
-            mesh.SetSubMesh(0, new SubMeshDescriptor(0, drops.Count * Sides * 6), MeshUpdateFlags.DontRecalculateBounds);
+            Array.Clear(vertices, 0, vertices.Length);
+            ShowScraps(true);
 
             var bounds = new Bounds(Vector3.zero, Vector3.zero);
             for (int i = 0; i < footprints.Count; i++) bounds.Encapsulate(footprints[i]);
@@ -315,6 +337,52 @@ namespace S.World
                 bounds.Encapsulate(d.start + Vector3.up * d.height);
             }
             bounds.Expand(radius * 1.4f);
+            // Reuse the splash phase without drawing more values from the gameplay RNG.
+            float size = Mathf.Max(height, .62f * Mathf.Max(bodyWidth, depth));
+            if (hasShell)
+            {
+                shell ??= new EnemyRupture(transform);
+                shell.Capture(body, transform, size, angleOffset);
+            }
+            if (hasShell) settleTime += InkDelay;
+            flightEnd = 0f;
+            for (int i = 0; i < ScrapCount; i++)
+            {
+                float phase = angleOffset + i * 2.4f;
+                float angle = angleOffset + i * (2f * Mathf.PI / ScrapCount) + .15f * Mathf.Sin(phase);
+                var s = new Scrap
+                {
+                    direction = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)),
+                    distance = size * (.74f + .12f * Mathf.Sin(phase)),
+                    rise = size * (.40f + .17f * Mathf.Cos(phase)),
+                    length = size * (.145f + .032f * Mathf.Cos(phase * 2f)),
+                    phase = phase,
+                    spin = (i % 2 == 0 ? 1f : -1f) * (390f + 100f * Mathf.Sin(phase)),
+                    duration = ScrapDuration - .025f * ((3 * i) % ScrapCount)
+                };
+                if (hasShell)
+                {
+                    // Two pairs peel away to either side, the last flap folds into one scrap.
+                    s.parent = i / 2;
+                    float fan = i == 4 ? 0f : (i % 2 == 0 ? -37f : 37f);
+                    s.direction = Quaternion.AngleAxis(fan, Vector3.up) * shell.Direction(s.parent);
+                    s.distance *= .63f;
+                    s.rise *= .62f;
+                }
+                float delay = hasShell ? EnemyRupture.Split(s.parent) : 0f;
+                flightEnd = Mathf.Max(flightEnd, delay + s.duration);
+                scraps[i] = s;
+                var extent = Vector3.one * s.length;
+                var end = s.direction * s.distance;
+                if (hasShell)
+                {
+                    var pivot = shell.Centre(s.parent, EnemyRupture.End);
+                    bounds.Encapsulate(pivot + end + extent + Vector3.up * s.rise);
+                    bounds.Encapsulate(pivot + end - extent);
+                }
+                bounds.Encapsulate(Vector3.Min(Vector3.zero, end) - extent);
+                bounds.Encapsulate(Vector3.Max(Vector3.zero, end) + Vector3.up * (burstHeight + s.rise) + extent);
+            }
             mesh.bounds = bounds;
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             inkMesh.Dispose();
@@ -333,9 +401,21 @@ namespace S.World
         static void CacheTopology(int count)
         {
             if (Triangles[count] != null) return;
-            var indices = new int[count * Sides * 6];
-            var colours = new Color32[count * Stride];
+            var indices = new int[ScrapIndices + count * Sides * 6];
+            var colours = new Color32[ScrapStart + ScrapCount * ScrapStride];
             int index = 0;
+            for (int i = 0; i < ScrapCount; i++)
+            {
+                int v = ScrapStart + i * ScrapStride;
+                // Reuse the palette's ink highlight on the outside of the fold.
+                colours[v + 2] = colours[v + 3] = colours[v + 4] = Color.white;
+                for (int j = 0; j < ScrapFace.Length; j += 3)
+                {
+                    int a = v + ScrapFace[j], b = v + ScrapFace[j + 1], c = v + ScrapFace[j + 2];
+                    indices[index++] = a; indices[index++] = b; indices[index++] = c;
+                    indices[index++] = a; indices[index++] = c; indices[index++] = b;
+                }
+            }
             for (int i = 0; i < count; i++)
             {
                 int top = i * Stride;
@@ -399,6 +479,59 @@ namespace S.World
         static bool Project(Collider ground, Vector3 point, out RaycastHit hit) =>
             ground.Raycast(new Ray(point + Vector3.up * 2f, Vector3.down), out hit, 4f);
 
+        void ShowScraps(bool visible)
+        {
+            scrapsVisible = visible;
+            // Skip the scrap indices once the flight ends, leaving just the original decals.
+            int start = visible ? 0 : ScrapIndices;
+            mesh.SetSubMesh(0, new SubMeshDescriptor(start, ScrapIndices - start + drops.Count * Sides * 6),
+                MeshUpdateFlags.DontRecalculateBounds);
+        }
+
+        void DeformScraps(float time)
+        {
+            if (hasShell && scrapsVisible) shell.Sample(time);
+            if (time >= flightEnd)
+            {
+                if (scrapsVisible) ShowScraps(false);
+                return;
+            }
+            for (int i = 0; i < ScrapCount; i++)
+            {
+                var s = scraps[i];
+                int v = ScrapStart + i * ScrapStride;
+                float delay = hasShell ? EnemyRupture.Split(s.parent) : 0f;
+                if (time <= delay && hasShell) continue;
+                float t = Mathf.Clamp01((time - delay) / s.duration);
+                // Quick outward snap, then drag and a loose flutter as the scrap falls.
+                float travel = 1f - (1f - t) * (1f - t) * (1f - t);
+                if (hasShell) travel *= Mathf.SmoothStep(.22f, 1f, t / .24f);
+                float flutter = Mathf.Sin(s.phase + 11f * t);
+                Vector3 origin = hasShell ? shell.Centre(s.parent, time)
+                    : Vector3.up * burstHeight + s.direction * (.16f * s.distance);
+                Vector3 p = origin + s.direction * (s.distance * (hasShell ? 1f : .84f) * travel)
+                    + Vector3.up * (4f * s.rise * t * (1f - t) - origin.y * t * t);
+                float length = s.length * (1f - Mathf.SmoothStep(0f, 1f, (t - .6f) / .4f));
+                if (hasShell)
+                {
+                    float unfurl = Mathf.SmoothStep(0f, 1f, (time - delay) / .07f);
+                    length *= unfurl * Mathf.SmoothStep(1.45f, 1f, t / .52f);
+                }
+                var rotation = Quaternion.LookRotation(s.direction) *
+                    Quaternion.Euler(-32f + s.spin * (.55f * travel + .45f * t), 22f * flutter, s.phase * Mathf.Rad2Deg + 210f * t);
+                Vector3 along = rotation * Vector3.forward * length;
+                Vector3 across = rotation * Vector3.right * length;
+                Vector3 curl = rotation * Vector3.up * (length * (.19f + .09f * flutter));
+                vertices[v]     = p - .44f * along - .19f * across + curl;
+                vertices[v + 1] = p - .32f * along + .14f * across + curl;
+                vertices[v + 2] = p - .26f * across;
+                vertices[v + 3] = p + .28f * across;
+                vertices[v + 4] = p + .56f * along - .19f * across + curl;
+                vertices[v + 5] = p + .22f * along + .07f * across + .35f * curl;
+                vertices[v + 6] = p + .41f * along + .30f * across + curl;
+            }
+        }
+
         void Deform(float time)
         {
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
@@ -408,33 +541,22 @@ namespace S.World
             {
                 var d = drops[i];
                 int first = i * Stride;
-                if (time < d.flight * d.travelFraction)
+                // Offset the whole footprint sequence until the large pieces lift away.
+                float landed = time - d.flight * d.travelFraction - (hasShell ? InkDelay : 0f);
+                if (landed < 0f) continue;
+                float spread = Mathf.SmoothStep(0f, 1f, landed / SpreadTime);
+                vertices[first] = d.landing + d.normal * .006f;
+                vertices[first + 1] = d.landing;
+                for (int k = 0; k < Sides; k++)
+                    vertices[first + 2 + k] = Vector3.Lerp(d.landing, footprints[i * Sides + k], spread);
+                if (d.attached)
                 {
-                    float t = time / d.flight;
-                    Vector3 centre = Arc(d, t);
-                    Vector3 velocity = (d.destination - d.start + Vector3.up * (4f * d.height * (1f - 2f * t))).normalized;
-                    Vector3 side = Vector3.Cross(velocity, Vector3.up).normalized;
-                    Vector3 other = Vector3.Cross(velocity, side);
-                    vertices[first] = centre + velocity * d.width * .8f;
-                    vertices[first + 1] = centre - velocity * d.width * 1.7f;
-                    for (int k = 0; k < Sides; k++)
-                        vertices[first + 2 + k] = centre + d.width * .50f * (side * Ring[k].x + other * Ring[k].y);
-                }
-                else
-                {
-                    float spread = Mathf.SmoothStep(.25f, 1f, (time - d.flight * d.travelFraction) / SpreadTime);
-                    vertices[first] = d.landing + d.normal * .006f;
-                    vertices[first + 1] = d.landing;
-                    for (int k = 0; k < Sides; k++)
-                        vertices[first + 2 + k] = Vector3.Lerp(d.landing, footprints[i * Sides + k], spread);
-                    if (d.attached)
-                    {
-                        var follow = d.receiver ? transform.worldToLocalMatrix * d.receiver.localToWorldMatrix * d.bind : Matrix4x4.zero;
-                        for (int k = 0; k < Stride; ++k)
-                            vertices[first + k] = follow.MultiplyPoint3x4(vertices[first + k]);
-                    }
+                    var follow = d.receiver ? transform.worldToLocalMatrix * d.receiver.localToWorldMatrix * d.bind : Matrix4x4.zero;
+                    for (int k = 0; k < Stride; ++k)
+                        vertices[first + k] = follow.MultiplyPoint3x4(vertices[first + k]);
                 }
             }
+            DeformScraps(time);
             mesh.SetVertices(vertices, 0, vertices.Length, MeshUpdateFlags.DontRecalculateBounds);
         }
 
@@ -443,7 +565,8 @@ namespace S.World
             float previous = age;
             float dt = battle ? battle.EffectDeltaTime : Time.deltaTime;
             if (dt <= 0f) return;
-            age += dt;
+            float speed = hasShell ? EnemyRupture.FragmentSpeed : 1f;
+            age += dt * speed;
             bool moved = false;
             for (int i = 0; i < drops.Count; i++)
             {
@@ -455,14 +578,16 @@ namespace S.World
                 drops[i] = d;
                 moved = true;
             }
-            if (moved || (previous < settleTime && (age >= nextDeform || age >= settleTime)))
+            float animationEnd = Mathf.Max(settleTime, flightEnd);
+            if (moved || (previous < animationEnd && (age >= nextDeform || age >= animationEnd)))
             {
                 Deform(age);
                 receiverHasMoved |= moved;
                 if (receiverHasMoved) mesh.RecalculateBounds();
-                nextDeform = age + 1f / 30f;
+                nextDeform = age + (hasShell && age < EnemyRupture.End ? 1f / 60f : 1f / 30f);
             }
-            float settledAge = (age - settleTime) / lifetimeScale;
+            // Keep the map stain's hold and fade durations in real effect seconds.
+            float settledAge = (age - settleTime) / (lifetimeScale * speed);
             float fade = (settledAge - HoldTime) / FadeTime;
             if (fade <= 0f) return;
             if (fade >= 1f)
@@ -476,6 +601,7 @@ namespace S.World
 
         void OnDestroy()
         {
+            shell?.Dispose();
             if (mesh) Destroy(mesh);
         }
     }
