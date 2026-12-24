@@ -105,6 +105,7 @@ namespace S.Battle
         internal float EffectDeltaTime => Screen == ScreenState.Victory || Screen == ScreenState.Defeat
             ? Time.unscaledDeltaTime : Time.deltaTime;
         public float Hp { get; private set; }
+        internal float Shield { get; private set; }
         internal double TimeUntilRegen { get; private set; }
         public BattleEnemy Boss => enemyRegistry != null ? enemyRegistry.Boss : null;
         RewardFlow rewards;
@@ -354,6 +355,7 @@ namespace S.Battle
             TickHealthRegen(dt);
             foreach (var config in weaponConfigs.Values)
                 if (config.gun != Gun) config.gun.TickReserve(dt);
+            TickCompanion(dt);
             Combat.Tick(dt);
             if (!Safe) Summons.Tick(dt);
             Gun.Tick(dt);
@@ -433,6 +435,8 @@ namespace S.Battle
                 Gun.Mode == AttackMode.FullAuto && shot.Kind == Part.FocusCore);
             FireOne(shot, true);
             foreach (var extra in Gun.ExtraShots) FireOne(extra, false);
+            int meteors = Gun.TakeMeteors();
+            for (int i = 0; i < meteors; i++) CallPassiveMeteor();
 
             void FireOne(Shot current, bool primary)
             {
@@ -632,6 +636,9 @@ namespace S.Battle
                 return;
             }
             if (Restricted(ContractKind.Fragile)) damage *= 1.5f;
+            float absorbed = Mathf.Min(Shield, damage);
+            Shield -= absorbed;
+            damage -= absorbed;
             Hp = Mathf.Max(0f, Hp - damage);
             TimeUntilRegen = RegenDelay;
             playerView.NotifyDamage();
@@ -874,6 +881,7 @@ namespace S.Battle
             playerView.EquipWeapon(prefab);
             Run.EquipRack(config.rack, frame);
             Gun = config.gun;
+            if (frame == Part.JellyfishFrame || !weaponConfigs.ContainsKey(Part.JellyfishFrame)) HideCompanion();
             Gun.Draw();
         }
 

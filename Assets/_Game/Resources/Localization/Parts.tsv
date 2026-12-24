@@ -22,7 +22,7 @@ part.ChargeLaser.detail	可通過蓄力提升持續時間和傷害的激光，�
 part.Bubble.name	浮泡	Bubble
 part.Bubble.tag	核心 · 水泡	Core · Bubble
 part.Bubble.simple	會持續飛行的水泡，對接觸的敵人造成傷害並擊退，持續時間結束後造成一次範圍傷害。	A drifting bubble damages and pushes enemies on contact, then bursts in an area.
-part.Bubble.detail	會持續飛行的水泡，對接觸的敵人造成傷害並擊退，持續時間結束後造成一次範圍傷害。	A drifting bubble deals damage and pushes enemies on contact. It bursts for area damage when it expires.
+part.Bubble.detail	浮泡接觸敵人時造成 {0}% 傷害並擊退，持續時間結束後爆炸，造成 {1}% 範圍傷害。	Deals {0}% contact damage and pushes enemies back. Bursts for {1}% area damage on expiry.
 part.Meteor.name	隕星	Meteor
 part.Meteor.tag	核心 · 落星	Core · Impact
 part.Meteor.simple	標記目標後召喚隕星墜落，以目標為中心造成範圍傷害。	Marks a target and calls down a meteor that hits nearby enemies.
@@ -46,7 +46,7 @@ part.Butterfly.detail	命中後造成 {0}% 傷害，並分裂為 {1} 枚具有�
 part.Gravity.name	引力黑洞	Black Hole
 part.Gravity.tag	核心 · 引力	Core · Gravity
 part.Gravity.simple	可持續吸引敵人並對其中敵人造成傷害的黑洞。	Pulls in nearby enemies and damages those inside.
-part.Gravity.detail	可持續吸引敵人並對其中敵人造成 {0}% 傷害的黑洞，持續 {1}s。	Pulls enemies in for {1}s and deals {0}% damage to those inside.
+part.Gravity.detail	命中造成 {0}% 範圍傷害，生成黑洞吸引附近敵人，持續 {1}s，每秒造成 {2}% 傷害。	Deals {0}% area damage and pulls enemies in for {1}s, dealing {2}% damage each second.
 part.Magnet.name	雙生星	Twin Stars
 part.Magnet.tag	核心 · 磁標	Core · Magnet
 part.Magnet.simple	交替發射正負磁標造成傷害，命中地面可附著在地面，不同的磁標附著同一敵人可共鳴造成額外傷害，相近的磁標可連線並對接觸的敵人造成傷害。	Alternating poles stick to the ground or enemies. Opposites on one target resonate. Links hurt enemies on contact.

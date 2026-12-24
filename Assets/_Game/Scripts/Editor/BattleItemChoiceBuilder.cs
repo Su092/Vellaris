@@ -376,6 +376,16 @@ public static class BattleItemChoiceBuilder
         descText.text = "效果描述";
         descText.raycastTarget = false;
 
+        var effect = UnityEngine.Object.Instantiate(descText, cardGo.transform, false);
+        effect.name = "Weapon Effect";
+        effect.rectTransform.anchoredPosition = new Vector2(0f, -184f);
+        effect.rectTransform.sizeDelta = new Vector2(324f, 82f);
+        effect.alignment = TextAnchor.MiddleCenter;
+        effect.resizeTextForBestFit = true;
+        effect.resizeTextMinSize = 14;
+        effect.resizeTextMaxSize = effect.fontSize = 22;
+        effect.gameObject.SetActive(false);
+
         var badge = CreateRect("RarityBadge", cardGo.transform, new Vector2(0f, -221f), new Vector2(104f, 32f));
         var marks = new Image[4];
         for (int i = 0; i < marks.Length; i++)
@@ -404,6 +414,7 @@ public static class BattleItemChoiceBuilder
             scopeDots = dots,
             tagText = tagText,
             descText = descText,
+            weaponEffect = effect,
         };
     }
 

@@ -31,7 +31,7 @@ namespace S.Core
         public float Damage, Speed, Radius, Range, RangeBonus, Area, Duration, Spread, OrbitSpeed;
         public float Life, BeamFraction, SidePelletScale;
         internal ShotEffects Effects;
-        internal bool Fragment, Returned, Prepaid, FixedAim;
+        internal bool Fragment, Returned, Prepaid, FixedAim, PassiveButterfly;
         internal ShotProgress Progress;
         internal object TrailKey;
         internal void StartFlight()
@@ -55,10 +55,12 @@ namespace S.Core
             // Share only immutable compiled effects. The carrier owns the summon
             // slot, relay links, gun volley and mutable flight progress.
             float ratio = special ? config.SecondaryRatio : config.PrimaryRatio;
+            // Separate the carrier's base stat from its final multipliers.
+            float power = 14f + .4f * BaseDamage;
             var attack = new Shot
             {
                 Kind = Kind, Level = Level, SourceFrame = SourceFrame, SummonerId = id,
-                Damage = FromBase(ratio), summonRatio = ratio, BaseDamage = BaseDamage,
+                Damage = FromBase(ratio) * (power / BaseDamage), summonRatio = ratio, BaseDamage = power,
                 Effects = Effects, Burn = Burn, Freeze = Freeze, Plague = Plague,
                 Lightning = Lightning, Blast = Blast, Area = Area, Duration = Duration,
                 Burst = 1, Pellets = 1, Spread = 1f, SidePelletScale = 1f
@@ -188,7 +190,7 @@ namespace S.Core
             resolvedSlots = new ChainItem[activeCount];
             copySources = new int[activeCount];
             affectedSlots = new bool[activeCount, activeCount];
-            state = new WeaponStateMachine(rounds, stats.Reload, GameDataCatalog.Current.GetWeapon(frame).AttackModes);
+            state = new WeaponStateMachine(rounds, frame, GameDataCatalog.Current.GetWeapon(frame));
             CompileInternal(fillAmmo: true);
         }
 
@@ -199,6 +201,11 @@ namespace S.Core
         internal void Stow() => state.Stow();
         internal void Draw() => state.Draw();
         internal void TickReserve(float dt) => state.TickReserve(dt);
+        internal float ReadyRange => state.ReadyRange;
+        internal int TakeMeteors() => state.TakeMeteors();
+        internal float LuckyBonus => state.LuckyBonus;
+        internal void RecordLuckyHit(bool critical) => state.RecordLuckyHit(critical);
+        internal float ShieldFromDamage(float damage) => state.ShieldFromDamage(damage);
         internal int TakeFireworks() => state.TakeFireworks();
         internal void Recover(int amount) => state.Recover(amount);
         internal bool LuckyRefund(int amount, float interval) => state.LuckyRefund(amount, interval);
@@ -216,6 +223,7 @@ namespace S.Core
         internal WeaponStateMachine.Snapshot Capture() => state.Capture();
         internal void Restore(WeaponStateMachine.Snapshot saved) => state.Restore(saved);
 
+        internal void AutoReload() => state.AutoReload();
         public void StartReload() => state.StartReload();
         public void Tick(float dt) => state.Tick(dt);
         public void EndChannel() => state.EndChannel();

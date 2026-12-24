@@ -24,6 +24,7 @@ namespace S.AppServices
         public readonly Dictionary<Part, AttackMode> AttackModes = new();
         public readonly int Kills, UnopenedChests;
         public readonly float Elapsed, Hp;
+        public readonly float Shield;
         public readonly double TimeUntilRegen;
         public readonly DamageLedger Ledger;
         public readonly TrialLoadout Trial;
@@ -55,6 +56,7 @@ namespace S.AppServices
             Setup = setup;
             Trial = trial;
             Hp = saved.hp;
+            Shield = saved.shield;
             TimeUntilRegen = saved.regen;
             Kills = saved.kills;
             Elapsed = saved.previousElapsed;
@@ -83,6 +85,7 @@ namespace S.AppServices
             if (Index >= MapRoute.Length) throw new InvalidOperationException("已到达最终关");
             State = game.Run;
             Hp = game.Hp;
+            Shield = game.Shield;
             TimeUntilRegen = game.TimeUntilRegen;
             Kills = game.Kills;
             UnopenedChests = game.UnopenedChests;

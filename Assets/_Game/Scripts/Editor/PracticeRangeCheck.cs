@@ -165,7 +165,7 @@ public static class PracticeRangeCheck
             Near(game.Range.Combined.Total, 13f), "Five frost hits with independent statuses");
         float end = Time.time + 1.15f;
         while (Time.time < end) yield return null;
-        Check(Near(center.Meter.Total, 13f + 2 * 2 * .2f * 1.3f + 5 * 18 * .15f) && center.Frozen,
+        Check(Near(center.Meter.Total, 13f + 2 * 2 * .2f * 1.3f + 5 * 16 * .15f) && center.Frozen,
             "Status tick rates or base damage");
         int active = game.FriendlyShots.CountActive;
         end = Time.time + .6f;
@@ -244,29 +244,29 @@ public static class PracticeRangeCheck
         Advance(ram, 230);
         Check(game.Range.Combined.Total == 0, "Early ram slam");
         Advance(ram, 8);
-        Check(targets.All(t => Near(t.Meter.Total, 18f * .65f * 1.2f * 1.4f) &&
+        Check(targets.All(t => Near(t.Meter.Total, 20.4f * .85f * 1.2f * 1.4f) &&
             Near(t.Status.BurnEnd - Time.time, 3f * 1.35f) && t.AggroTarget == ram),
             "Ram attack rate, size, burn, attribution or duplicate area blasts");
         Advance(ram, 750);
         game.Range.Reset();
         Advance(ram, 75);
-        Check(Near(center.Meter.Total, 18f * 1.3f * 1.2f * 1.4f) && center.ForcedThreat == 100 &&
+        Check(Near(center.Meter.Total, 20.4f * 1.7f * 1.2f * 1.4f) && center.ForcedThreat == 100 &&
             center.Status.BurnEnd > Time.time, "Ram dash should hit once, apply parts and taunt");
         game.Summons.Clear();
 
         var puffer = Spawn(Make(1, Part.FireRate, Part.Overload, Part.Plague, Part.PufferCore), .65f);
         Advance(puffer, 68);
-        Check(puffer.Stacks == 1 && center.Status.PlagueLayers == 1 && Near(center.Meter.Total, 18f * .45f * 1.5f),
+        Check(puffer.Stacks == 1 && center.Status.PlagueLayers == 1 && Near(center.Meter.Total, 20.4f * .4f * 1.5f),
             "Puffer pulse or stack count");
         for (int i = 0; i < 49; i++) puffer.Hurt(.1f);
         Check(!puffer.Alive && puffer.Stacks == 50 && center.Status.PlagueLayers == 2 &&
-            Near(center.Meter.Total, 18f * (.45f + 4.5f) * 1.5f), "Puffer burst modifiers or recursion");
+            Near(center.Meter.Total, 20.4f * (.4f + 3f) * 1.5f), "Puffer burst modifiers or recursion");
         game.Summons.Clear();
 
         var chain = Spawn(Make(3, Part.Lucky, Part.Lucky, Part.Lucky, Part.Critical, Part.Lightning, Part.PufferCore), .65f);
         Advance(chain, 81);
-        Check(Near(center.Meter.Total, 18f * .85f * 3.2f) && chain.Stacks == 1 &&
-            targets.Where(t => t != center).All(t => Near(t.Meter.Total, 18f * .85f * .9f) &&
+        Check(Near(center.Meter.Total, 20.4f * .75f * 3.2f) && chain.Stacks == 1 &&
+            targets.Where(t => t != center).All(t => Near(t.Meter.Total, 20.4f * .75f * .9f) &&
                 t.AggroTarget == chain), "Summon critical, lightning or secondary attribution");
         game.Summons.Clear();
 
@@ -275,7 +275,7 @@ public static class PracticeRangeCheck
         Advance(mushroom, 85);
         end = Time.time + 1.5f;
         while (center.Meter.Total == 0 && Time.time < end) yield return null;
-        Check(Near(center.Meter.Total, 18f * .55f * 1.2f) && center.Status.PlagueLayers == 1 &&
+        Check(Near(center.Meter.Total, 20.4f * .4f * 1.2f) && center.Status.PlagueLayers == 1 &&
             center.Status.BurnEnd > Time.time && center.AggroTarget == mushroom && game.Summons.Active.Count == 1,
             "Mushroom wave inheritance");
         game.Summons.Clear();
@@ -350,40 +350,100 @@ public static class PracticeRangeCheck
         Check(station.weaponChoices.Select(w => w.Frame).SequenceEqual(S.Core.Balance.GameDataCatalog.Current.EnabledFrames), "Weapon count");
         foreach (var weapon in station.weaponChoices)
         {
+            station.detail.ShowGun(station.nextWeapon, weapon);
+            Check(station.detail.weaponEffect.gameObject.activeSelf &&
+                station.detail.weaponEffect.text == S.GameText.WeaponEffect(weapon.Frame, true), "Weapon tooltip " + weapon.Frame);
+            station.detail.Leave(station.nextWeapon);
             station.nextWeapon.onClick.Invoke();
             yield return null;
         }
         Check(station.weaponChoices.All(game.OwnsWeapon) && game.Gun == gun &&
             run.At(2).Level == ItemFusion.MaxLevel, "Per-weapon loadouts");
         Check(game.Range.Combined.Total == 0 && Time.timeScale == 0f, "Paused range");
+        var jelly = station.weaponChoices.Single(w => w.Frame == Part.JellyfishFrame);
+        var assist = game.GunFor(jelly);
+        int remaining = assist.Ammo;
         game.Resume();
         end = Time.timeAsDouble + 1.2;
         while (Time.timeAsDouble < end) yield return null;
-        Check(game.Range.Combined.Total == 0 && !game.Boss && game.Director.Elapsed == 0, "Reset or waves");
+        Check(assist.Ammo < remaining && game.Gun == gun && !game.Boss && game.Director.Elapsed == 0, "Companion and wave isolation");
+        // Let the last bubble expire before measuring each primary weapon in isolation.
+        var jellyRack = game.RackFor(jelly);
+        var bubble = jellyRack[0];
+        jellyRack[0] = null;
+        assist.Refresh();
+        end = Time.timeAsDouble + 3.7;
+        while (Time.timeAsDouble < end) yield return null;
+        Check(game.Range.Combined.Total > 0, "Stowed jellyfish spent ammo but never hit");
+        game.Range.Reset();
         for (int i = 1; i < station.weaponChoices.Length; i++)
         {
             game.CyclePracticeWeapon();
             yield return null;
             var frame = station.weaponChoices[i].Frame;
+            if (frame == Part.JellyfishFrame)
+            {
+                jellyRack[0] = bubble;
+                assist.Refresh();
+            }
             Check(game.Run.At(0).Kind == S.Core.Balance.GameDataCatalog.Current.GetWeapon(frame).DefaultAmmo, "Quick swap " + frame);
             game.Range.Reset();
             var kind = game.Run.At(0).Kind;
             var firedAt = Time.timeAsDouble;
             game.TryFireWeapon(kind == Part.GrenadeCore ? dummy.transform.position : dummy.Aim);
+            Check(game.Gun.Ammo < game.Gun.Capacity || game.Gun.Channeling, "No shot from " + frame);
             end = Time.timeAsDouble + 3;
             while (Time.timeAsDouble < end && dummy.Meter.Total == 0) yield return null;
             Check(dummy.Meter.Total > 0, "No centre target damage from " + frame + " / " + kind);
+            if (frame == Part.LeafFluteFrame)
+            {
+                for (int repeat = 0; repeat < 4; repeat++)
+                {
+                    game.Range.Reset();
+                    game.Gun.Tick(.25f);
+                    game.TryFireWeapon(dummy.transform.position);
+                    end = Time.timeAsDouble + 1.5;
+                    while (Time.timeAsDouble < end && dummy.Meter.Total == 0) yield return null;
+                    Check(Math.Abs(dummy.Meter.Total - 21.85) < .001, "Low muzzle clearance, shot " + repeat);
+                }
+                Debug.Log("LEAF FLUTE GRENADE PASS");
+            }
+            if (frame == Part.SeedCore)
+            {
+                Check(Mathf.Approximately(game.Shield, .16f), "Only one pellet should grant shield during cooldown");
+                float hp = game.Hp;
+                game.DamagePlayer(.1f);
+                Check(Mathf.Approximately(game.Shield, .06f) && game.Hp == hp, "Shield before health");
+            }
             if (frame == Part.CrescentStaffFrame)
             {
                 Check(kind == Part.MushroomCore && game.Summons.Active.Count == 1 &&
-                    game.Summons.Active[0].Core == game.Run.At(0), "Crescent Staff did not summon its mushroom");
+                    game.Summons.Active[0].Core == game.Run.At(0) && Mathf.Approximately(game.Summons.Active[0].Hp, 64f * 1.3f), "Crescent Staff did not summon its mushroom");
                 var firstHit = dummy.Meter.Total;
                 while (Time.timeAsDouble < end && dummy.Meter.Total == firstHit) yield return null;
-                Check(dummy.Meter.Total > firstHit, "Mushroom did not hit with Ripple");
+                Check(Math.Abs(dummy.Meter.Total - firstHit - 9.44) < .001, "Mushroom wave damage");
+                game.Gun.Tick(1f);
+                Check(game.Gun.TryFire(out var seed), "Additional summon carrier");
+                for (int j = 0; j < 6; j++)
+                    game.Summons.OnImpact(seed, dummy.Aim + Vector3.right * j, Vector3.up);
+                Check(game.Summons.Active.Count == 5, "Crescent Staff cap per core");
                 Debug.Log($"CRESCENT SUMMON PASS {kind} initial={firstHit} withWave={dummy.Meter.Total}");
                 // Keep the persistent summon from scoring damage in the next weapon's test.
                 game.Summons.Clear();
             }
+            if (frame == Part.LilyBellStaffFrame)
+            {
+                for (int j = 0; j < 4; j++)
+                {
+                    game.Gun.Tick(.5f);
+                    game.TryFireWeapon(dummy.Aim);
+                }
+                Check(Object.FindObjectsByType<LineRenderer>(FindObjectsSortMode.None)
+                    .Count(l => l.name == "陨星预警") == 5 && game.Gun.Ammo == 30, "Fifth attack bonus meteor");
+                end = Time.timeAsDouble + 1;
+                while (Time.timeAsDouble < end) yield return null;
+            }
+            if (frame == Part.JellyfishFrame) { jellyRack[0] = null; assist.Refresh(); }
             // Finish the current attack before resetting meters for the next weapon.
             double settle = kind == Part.Bubble ? 3.6 : kind == Part.ChargeLaser ? .75 : .25;
             while (Time.timeAsDouble < firedAt + settle) yield return null;
@@ -392,6 +452,15 @@ public static class PracticeRangeCheck
         Check(game.Gun == gun, "Quick swap failed to wrap");
         end = Time.timeAsDouble + 2.2;
         while (Time.timeAsDouble < end) yield return null;
+        game.Range.Reset();
+        int active = game.FriendlyShots.CountActive;
+        dummy.Hit(200f, Vector3.zero, Part.ButterflyConchFrame);
+        Check(game.FriendlyShots.CountActive == active + 1, "No passive butterfly on kill");
+        end = Time.timeAsDouble + 1;
+        while (Time.timeAsDouble < end && game.Range.Combined.Total == 200) yield return null;
+        Check(Math.Abs(game.Range.Combined.Total - 209) < .001, "Butterfly homing and damage");
+        game.Range.Reset();
+        Debug.Log("WEAPON PASSIVE PLAY PASS");
         var effects = CheckCoreEffects(game);
         while (effects.MoveNext()) yield return null;
         game.Pause();

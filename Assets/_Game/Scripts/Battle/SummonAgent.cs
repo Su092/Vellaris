@@ -48,6 +48,8 @@ namespace S.Battle
             kind = shot.Kind;
             cfg = config;
             Hp = cfg.ExtraParam;
+            if (shot.SourceFrame == Part.CrescentStaffFrame)
+                Hp *= 1f + session.Catalog.GetWeapon(shot.SourceFrame).PassiveValue;
             attack = shot.SummonAttack(id, cfg);
             if (kind != Part.MushroomCore) skill = shot.SummonAttack(id, cfg, special: true);
             interval = cfg.TickInterval / Mathf.Max(1f, shot.SummonRate);

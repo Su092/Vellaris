@@ -45,7 +45,13 @@ public static class LocalizationCheck
             sources.Add(prefix + ".detail", row.GetString("template"));
         }
         foreach (var row in TsvTable.Parse("Weapons.tsv", tables.Weapons).Rows)
-            if (row.GetBool("enabled")) sources.Add("weapon." + row.GetString("id"), row.GetString("displayName"));
+        {
+            if (!row.GetBool("enabled")) continue;
+            var key = "weapon." + row.GetString("id");
+            sources.Add(key, row.GetString("displayName"));
+            sources.Add(key + ".simple", row.GetString("simpleTemplate"));
+            sources.Add(key + ".detail", row.GetString("template"));
+        }
         foreach (var row in TsvTable.Parse("Trials.tsv", tables.Trials).Rows)
         {
             string prefix = "trial." + row.GetString("id");
@@ -189,7 +195,10 @@ public static class LocalizationCheck
         string Signature(string text) => string.Join(",", Tokens.Matches(text).Cast<Match>()
             .Select(m => m.Value).OrderBy(v => v, StringComparer.Ordinal));
         string signature = Signature(source);
-        var args = Enumerable.Repeat<object>(1, Tokens.Matches(source).Count).ToArray();
+        // Weapon descriptions may reference only the count ({2}) or interval ({1}).
+        int size = Tokens.Matches(source).Cast<Match>()
+            .Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) + 1).DefaultIfEmpty(0).Max();
+        var args = Enumerable.Repeat<object>(1, size).ToArray();
         foreach (string translation in translations)
         {
             Check(Signature(translation) == signature, key + " format arguments differ");

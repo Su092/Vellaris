@@ -663,7 +663,7 @@ namespace S.Battle
 
         public bool Hit(float amount) => Hit(amount, Vector3.zero);
 
-        internal bool Hit(float amount, Vector3 impactDirection, Part sourceFrame = default, DamageKind kind = DamageKind.Direct, int summonerId = 0)
+        internal bool Hit(float amount, Vector3 impactDirection, Part sourceFrame = default, DamageKind kind = DamageKind.Direct, int summonerId = 0, bool passiveButterfly = false)
         {
             if (dead || !session.Playing || session.Safe || amount <= 0f) return false;
             threat.Record(summonerId == 0 ? null : session.Summons.Find(summonerId));
@@ -678,6 +678,7 @@ namespace S.Battle
                 session.Range.Combined.Record(now, amount);
                 // Simulate a normal enemy for kill relays without capping damage or awarding loot.
                 remaining -= amount;
+                session.OnWeaponDamage(sourceFrame, amount, remaining <= 0f, this, passiveButterfly);
                 if (remaining <= 0f) { remaining = MaxHp; PracticeBreaks++; }
                 SetHitFlash(HitFlashDuration);
                 return true;
@@ -685,6 +686,7 @@ namespace S.Battle
             float before = Hp;
             Hp = Mathf.Max(0f, Hp - amount);
             double lost = before - Hp;
+            session.OnWeaponDamage(sourceFrame, (float)lost, Hp <= 0f, this, passiveButterfly);
             session.Hud?.ShowDamage(this, (float)lost, kind);
             if (lost > 0 && Hp > 0f && !IsBoss && !spec.elite)
                 session.Hud?.ShowEnemyHealth(this);

@@ -161,7 +161,9 @@ namespace S.Battle.UI
         {
             var card = CardAt(x, .83f);
             BindWeapon(card, weapon, "");
-            card.descText.rectTransform.anchoredPosition += Vector2.up * 36f;
+            card.descText.rectTransform.anchoredPosition = new Vector2(0f, -49f);
+            card.weaponEffect.rectTransform.anchoredPosition = new Vector2(0f, -121f);
+            card.weaponEffect.rectTransform.sizeDelta = new Vector2(324f, 68f);
             card.button.enabled = false;
             if (incoming)
             {
@@ -193,7 +195,12 @@ namespace S.Battle.UI
             card.nameText.text = BattlePauseView.WeaponName(weapon.Frame);
             card.tagText.text = tag;
             card.descText.text = PartDetailView.GunDescription(weapon.Frame);
-            card.descText.alignment = TextAnchor.UpperCenter;
+            card.descText.alignment = TextAnchor.MiddleCenter;
+            card.descText.rectTransform.anchoredPosition = new Vector2(0f, -104f);
+            card.descText.rectTransform.sizeDelta = new Vector2(324f, 74f);
+            card.weaponEffect.gameObject.SetActive(true);
+            LanguageFonts.Apply(card.weaponEffect);
+            card.weaponEffect.text = GameText.WeaponEffect(weapon.Frame, BattleItemChoiceView.Detailed);
             card.descText.resizeTextForBestFit = true;
             card.descText.resizeTextMinSize = 16;
             card.descText.resizeTextMaxSize = card.descText.fontSize;

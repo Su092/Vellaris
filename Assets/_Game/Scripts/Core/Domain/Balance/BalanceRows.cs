@@ -65,11 +65,19 @@ namespace S.Core.Balance
         public readonly int Slots, Magazine;
         public readonly Part DefaultAmmo;
         public readonly float BaseDamage, ReloadSeconds, FireRate;
+        public readonly float PassiveValue, PassiveInterval, PassiveRadius;
+        public readonly int PassiveCount;
+        public readonly string SimpleTemplate, Template;
+
+        public string FormatEffect(string template) => string.Format(System.Globalization.CultureInfo.InvariantCulture,
+            template, Math.Round(PassiveValue * 100, 3), PassiveInterval, PassiveCount, PassiveRadius);
         public readonly System.Collections.Generic.IReadOnlyList<AttackMode> AttackModes;
 
         public WeaponRow(string id, string displayName, bool enabled, int slots, float baseDamage,
             int magazine, float reloadSeconds, float fireRate, string defaultAmmoId,
-            string weaponAssetKey, string roundAssetKey, AttackMode[] attackModes)
+            string weaponAssetKey, string roundAssetKey, AttackMode[] attackModes,
+            float passiveValue, float passiveInterval, int passiveCount, float passiveRadius,
+            string simpleTemplate, string template)
         {
             Id = id; DisplayName = displayName; Enabled = enabled; Slots = slots;
             BaseDamage = baseDamage; Magazine = magazine; ReloadSeconds = reloadSeconds;
@@ -79,6 +87,9 @@ namespace S.Core.Balance
             DefaultAmmo = ammo;
             WeaponAssetKey = weaponAssetKey; RoundAssetKey = roundAssetKey;
             AttackModes = Array.AsReadOnly(attackModes);
+            PassiveValue = passiveValue; PassiveInterval = passiveInterval;
+            PassiveCount = passiveCount; PassiveRadius = passiveRadius;
+            SimpleTemplate = simpleTemplate; Template = template;
         }
     }
 

@@ -179,7 +179,7 @@ namespace S.EditorTools.Balance
                 gun.Tick(1f);
                 Check(Release(), "Burst third");
                 gun.Tick(1f);
-                Check(!Hold() && gun.Ammo == before - 3, "Exactly three paid attacks");
+                Check(!Hold() && gun.Ammo == before - 3 * GameDataCatalog.Current.GetAmmo(Part.DewCore, 1).AmmoCost, "Exactly three paid attacks");
                 Check(Press() && gun.CycleMode(), "Interrupt burst");
                 gun.Tick(1f);
                 Check(!Release() && gun.Mode == AttackMode.SemiAuto, "Cancelled burst");

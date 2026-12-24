@@ -20,4 +20,4 @@ scope.equip	装配后 · {0}	裝配後 · {0}	Scope: {0}
 scope.all	作用于整把武器	作用於整把武器	Affects the whole weapon
 scope.itself	作用于自身	作用於自身	Affects itself
 scope.count	影响 {0} 枚弹芯	影響 {0} 枚彈芯	Cores affected: {0}
-weapon.stats	伤害 {0}\n射速 {1:0.#}\n配件槽 {2}\n弹药量 {3}	傷害 {0}\n射速 {1:0.#}\n配件槽 {2}\n彈藥量 {3}	Damage {0}\nFire rate {1:0.#}\nSlots {2}\nAmmo {3}
+weapon.stats	伤害 {0}    射速 {1:0.#}\n配件槽 {2}    弹药量 {3}\n换弹 {4:0.##} 秒	傷害 {0}    射速 {1:0.#}\n配件槽 {2}    彈藥量 {3}\n換彈 {4:0.##} 秒	Damage {0}    Fire rate {1:0.#}\nSlots {2}    Ammo {3}\nReload {4:0.##}s

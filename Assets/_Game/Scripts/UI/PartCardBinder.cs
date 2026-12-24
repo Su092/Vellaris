@@ -10,6 +10,12 @@ namespace S.Battle.UI
         internal static void Bind(BattleItemChoiceView.CardSlot slot, Part part, bool interactable,
             IPartVisualProvider visuals, Sprite[] rarityFrames, Sprite ammoMark, Sprite starMark, bool detailed)
         {
+            if (slot.weaponEffect && slot.weaponEffect.gameObject.activeSelf)
+            {
+                slot.weaponEffect.gameObject.SetActive(false);
+                slot.descText.rectTransform.anchoredPosition = new Vector2(0f, -149f);
+                slot.descText.rectTransform.sizeDelta = new Vector2(324f, 145f);
+            }
             var info = PartVisualLibrary.GetInfo(part);
             Color rarityColor = PartVisualLibrary.RarityColor(info.Rarity);
 

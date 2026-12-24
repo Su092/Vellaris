@@ -73,8 +73,11 @@ namespace S.AppServices
             if (fx != null)
             {
                 amount *= fx.DistanceFactor(Vector3.Distance(session.PlayerAimPosition, target.Aim));
-                float chance = fx.CriticalChance + (target.Frozen ? fx.FrozenChance : 0f);
-                if (chance > 0f && Random.value < chance)
+                var focus = shot.SourceFrame == Part.FocusCore ? session.SourceGun(shot.SourceFrame) : null;
+                float chance = fx.CriticalChance + (target.Frozen ? fx.FrozenChance : 0f) + (focus?.LuckyBonus ?? 0f);
+                bool critical = chance >= 1f || chance > 0f && Random.value < chance;
+                if (direct) focus?.RecordLuckyHit(critical);
+                if (critical)
                 {
                     kind = DamageKind.Critical;
                     amount *= 2f + fx.CriticalBonus;
@@ -82,7 +85,7 @@ namespace S.AppServices
                         session.SourceGun(shot.SourceFrame)?.LuckyRefund(fx.CriticalRefund, fx.RefundCooldown);
                 }
             }
-            if (direct && !target.Hit(amount, dir, shot.SourceFrame, kind, shot.SummonerId)) return false;
+            if (direct && !target.Hit(amount, dir, shot.SourceFrame, kind, shot.SummonerId, shot.PassiveButterfly)) return false;
             gravity?.Hit(point);
             if (fx?.MoveBonus > 0f) session.GrantMovement(fx.MoveBonus, fx.MoveTime * shot.Duration);
             if (target.Hp > 0f)
@@ -186,7 +189,7 @@ namespace S.AppServices
                     Secondary(shot, target, damage, DamageKind.Blast, target.Aim - point);
         }
 
-        internal BattleEnemy Nearest(Vector3 from, float radius, List<BattleEnemy> excluded = null)
+        internal BattleEnemy Nearest(Vector3 from, float radius, List<BattleEnemy> excluded = null, BattleEnemy ignore = null)
         {
             using var scope = PhysicsQueryService.OverlapSphere(from, radius, EnemyMask);
             BattleEnemy best = null;
@@ -194,7 +197,7 @@ namespace S.AppServices
             for (int i = 0; i < scope.Count; i++)
             {
                 if (!scope.Buffer[i].TryGetComponent<BattleEnemy>(out var e) || e.IsDead || e.Hp <= 0f ||
-                    excluded != null && excluded.Contains(e)) continue;
+                    e == ignore || excluded != null && excluded.Contains(e)) continue;
                 float d = (e.Aim - from).sqrMagnitude;
                 if (d >= distance || Physics.Linecast(from, e.Aim, BattleSession.MapMask, QueryTriggerInteraction.Ignore)) continue;
                 best = e;

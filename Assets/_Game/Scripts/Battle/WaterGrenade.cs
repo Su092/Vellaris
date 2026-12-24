@@ -61,6 +61,17 @@ namespace S.Battle
             shell.sharedMaterial = round.contactMaterial;
             visual.sharedMesh = round.flight;
             visual.transform.localScale = Vector3.one * radius;
+            // A larger shell can overlap the ground at a low muzzle. Lift it before
+            // testing cover so the sweep still stops it at intervening walls.
+            // PhysX generates contacts at the sum of both contact offsets, even
+            // before an overlap. Leave extra clearance for adjacent terrain triangles.
+            float clearance = radius + shell.contactOffset + Physics.defaultContactOffset + .04f;
+            if (muzzle && Physics.Raycast(start, Vector3.down, out var floor, clearance / .55f,
+                BattleSession.MapMask, QueryTriggerInteraction.Ignore) && floor.normal.y > .55f)
+            {
+                float lift = clearance / floor.normal.y - floor.distance;
+                if (lift > 0f) start += Vector3.up * lift;
+            }
             Vector3 toMuzzle = start - owner.PlayerAimPosition;
             if (muzzle && Physics.SphereCast(owner.PlayerAimPosition, radius, toMuzzle.normalized, out var cover,
                 toMuzzle.magnitude, BattleSession.MapMask, QueryTriggerInteraction.Ignore))

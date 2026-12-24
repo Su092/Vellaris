@@ -110,6 +110,16 @@ namespace S.Core.Balance
                 var w = pair.Value;
                 Require(w.Slots >= 1 && w.Slots <= 12 && w.BaseDamage > 0 && w.Magazine > 0 && w.ReloadSeconds > 0 && w.FireRate > 0,
                     $"Weapons.tsv 中 '{w.Id}' 的枪械属性超出有效范围。");
+                Require(w.PassiveValue >= 0 && w.PassiveInterval >= 0 && w.PassiveCount >= 0 && w.PassiveRadius >= 0 &&
+                    !string.IsNullOrWhiteSpace(w.FormatEffect(w.SimpleTemplate)) &&
+                    !string.IsNullOrWhiteSpace(w.FormatEffect(w.Template)), $"Weapons.tsv 中 '{w.Id}' 被动配置无效。");
+                if (Enum.TryParse<Part>(w.Id, out var frame))
+                {
+                    if (frame == Part.DewCore || frame == Part.GrenadeCore || frame == Part.LilyBellStaffFrame || frame == Part.TwinStarLeafFrame)
+                        Require(w.PassiveCount > 0, $"Weapons.tsv 中 '{w.Id}' 被动次数须大于零。");
+                    if (frame == Part.DewCore || frame == Part.GrenadeCore)
+                        Require(w.PassiveInterval > 0, $"Weapons.tsv 中 '{w.Id}' 被动周期须大于零。");
+                }
                 Require(db.PartsById.TryGetValue(w.DefaultAmmoId, out var defAmmo) && defAmmo.IsBullet,
                     $"Weapons.tsv 中 '{w.Id}' 的 defaultAmmoId '{w.DefaultAmmoId}' 必须是有效弹芯。");
             }

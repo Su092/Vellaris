@@ -220,7 +220,7 @@ namespace S.Battle.UI
             SetMapPlayer(session.transform);
             healthFeedback ??= new BattleHudHealthFeedback(health, BattleDamageVignette.Create(transform));
             bossFeedback ??= new BattleHudHealthFeedback(boss);
-            SetHealthLabel(healthText, session.Hp, PlayerDef.MaxHp);
+            PlayerHealthLabel(session.Hp, PlayerDef.MaxHp);
             healthFeedback.Snap(Fraction(session.Hp, PlayerDef.MaxHp));
             shownExperience = default;
             SyncValues();
@@ -514,15 +514,23 @@ namespace S.Battle.UI
             float normalized = Fraction(current, max);
             if (healthFeedback == null) health.SetValue(normalized);
             else healthFeedback.Snap(normalized);
-            SetHealthLabel(healthText, current, max);
+            PlayerHealthLabel(current, max);
         }
 
         internal void AnimateHealth(float current, float max)
         {
-            SetHealthLabel(healthText, current, max);
+            PlayerHealthLabel(current, max);
             float normalized = Fraction(current, max);
             if (isActiveAndEnabled) healthFeedback.Change(normalized, Time.unscaledTimeAsDouble);
             else healthFeedback.Snap(normalized);
+        }
+
+        internal void RefreshShield() => PlayerHealthLabel(game.Hp, PlayerDef.MaxHp);
+
+        void PlayerHealthLabel(float current, float max)
+        {
+            if (!game || game.Shield <= 0f) { SetHealthLabel(healthText, current, max); return; }
+            SetText(healthText, $"{Mathf.CeilToInt(current)} / {Mathf.CeilToInt(max)}  +{game.Shield:0.##}");
         }
 
         static void SetHealthLabel(Text label, float current, float max)

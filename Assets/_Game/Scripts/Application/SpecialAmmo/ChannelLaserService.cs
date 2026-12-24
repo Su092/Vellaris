@@ -41,7 +41,7 @@ namespace S.AppServices.SpecialAmmoServices
         public void BeginLaser(Shot shot, Vector3 origin, Vector3 direction, bool muzzle, GunRuntime payer, bool aimLive)
         {
             if (payer != null) channel = payer;
-            bool grouped = muzzle && !shot.Prepaid && channel != null;
+            bool grouped = !shot.Prepaid && channel != null && (muzzle || payer != null);
             var laser = RunLaser(shot, origin, direction, muzzle, payer, aimLive, grouped ? channelVersion : -1);
             // Unity resumes normal coroutines before LateUpdate, when the hands still have last frame's pose.
             if (!muzzle) coroutineHost.StartCoroutine(laser);
@@ -217,7 +217,7 @@ namespace S.AppServices.SpecialAmmoServices
             {
                 if (!active) CancelChannel();
                 else { payer.EndChannel(); channel = null; }
-                if (payer.Ammo == 0) payer.StartReload();
+                if (payer.Ammo == 0) payer.AutoReload();
             }
         }
 

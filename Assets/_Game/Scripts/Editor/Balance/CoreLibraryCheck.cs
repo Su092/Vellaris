@@ -33,6 +33,76 @@ namespace S.EditorTools.Balance
             return shot;
         }
 
+        static void CheckPassives()
+        {
+            var db = GameDataCatalog.Current;
+            GunRuntime Gun(Part frame, Part round = Part.DewCore) =>
+                new GunRuntime(new[] { Item(round) }, frame);
+            foreach (var frame in db.EnabledFrames)
+            {
+                var row = db.GetWeapon(frame);
+                foreach (var template in new[] { row.SimpleTemplate, row.Template })
+                    Check(!row.FormatEffect(template).Contains("{"), "Weapon effect format " + frame);
+                Check(row.Magazine >= 45, "Magazine floor " + frame);
+                var mushroom = Fire(Gun(frame, Part.MushroomCore));
+                Check(db.TryGetSpecialAmmo(Part.MushroomCore, 1, out var spec)
+                    && Close(mushroom.SummonAttack(1, spec).Damage, (14f + row.BaseDamage * .4f) * .4f)
+                    && Close(mushroom.Damage, row.BaseDamage * .65f), "Summon scaling " + frame);
+            }
+            var flute = Gun(Part.DewCore);
+            for (int i = 0; i < 17; i++)
+            {
+                Check(flute.TryFire(out _), "Sustained fire");
+                flute.Tick(.2f);
+            }
+            Check(flute.TryFire(out _) && Close(flute.Capture().cooldown, 1f / (5.5f * 1.3f)), "Attack speed cap");
+            flute.Tick(5f);
+            Check(flute.TryFire(out _) && Close(flute.Capture().cooldown, 1f / 5.5f), "Attack speed reset");
+            var jaws = Gun(Part.FocusCore);
+            jaws.RecordLuckyHit(false);
+            jaws.RecordLuckyHit(false);
+            Check(Close(jaws.LuckyBonus, .05f), "Lucky hit cooldown");
+            jaws.Tick(.3f);
+            jaws.RecordLuckyHit(false);
+            Check(Close(jaws.LuckyBonus, .10f), "Lucky hit stack");
+            jaws.RecordLuckyHit(true);
+            Check(jaws.LuckyBonus == 0f, "Lucky hit reset");
+            var seed = Gun(Part.SeedCore);
+            Check(Close(seed.ShieldFromDamage(100), 2f) && seed.ShieldFromDamage(10) == 0f, "Shield interval");
+            seed.Tick(.3f);
+            Check(Close(seed.ShieldFromDamage(25), .5f), "Shield amount");
+            Check(Close(Fire(Gun(Part.HornCore)).Life, 2.1f), "Duration independent of core");
+            Check(Close(Fire(Gun(Part.LeafFluteFrame)).Area, 1.3f), "Caliber independent of core");
+            var fruit = Gun(Part.GrenadeCore, Part.ChargeLaser);
+            Check(fruit.TryFire(out _), "Fruit laser");
+            for (int i = 0; i < 12; i++) { fruit.Tick(.2f); Check(fruit.PayBeamTick(), "Laser charge"); }
+            fruit.EndChannel();
+            fruit.Tick(.49f);
+            Check(fruit.Ammo == 96, "No automatic recovery during channel");
+            fruit.Tick(.01f);
+            Check(fruit.Ammo == 111, "Fruit regeneration");
+            fruit.Stow();
+            fruit.TickReserve(.5f);
+            Check(fruit.Ammo == fruit.Capacity, "Stowed fruit recovery");
+            var star = Gun(Part.TwinStarLeafFrame);
+            var lily = Gun(Part.LilyBellStaffFrame);
+            for (int i = 1; i <= 11; i++)
+            {
+                Fire(star);
+                Fire(lily);
+                int bonus = i % 5 == 0 ? 1 : 0;
+                Check(star.ExtraShots.Count == bonus && star.Ammo == star.Capacity - i * 2, "Twin free attack " + i);
+                Check(lily.TakeMeteors() == bonus && lily.TakeMeteors() == 0, "Meteor " + i);
+                if (i == 4)
+                {
+                    var saved = star.Capture();
+                    star = Gun(Part.TwinStarLeafFrame);
+                    star.Restore(saved);
+                }
+            }
+            Debug.Log("WEAPON PASSIVE RULES PASS");
+        }
+
         [MenuItem("Tools/Validation/Core and Plugin Library")]
         public static void Run()
         {
@@ -49,7 +119,7 @@ namespace S.EditorTools.Balance
                 if (Parts.IsFrameOnly(part)) continue;
                 Check(db.HasPart(Parts.Migrate(part)), "Missing save migration " + part);
             }
-            var damage = new[] { 1.4f, 2f, 2.6f };
+            var damage = new[] { 1.25f, 1.8f, 2.45f };
             var radius = new[] { 3.8f, 4.6f, 5.4f };
             var scale = new[] { .8f, .7f, .55f };
             for (int level = 1; level <= 3; level++)
@@ -64,7 +134,7 @@ namespace S.EditorTools.Balance
                     Close(hit.Effects.SplitRatio, new[] { .5f, .6f, .8f }[level - 1]) &&
                     Fire(split).Effects.SplitCount == 0, "Split scope or ratio " + level);
                 var shot = Fire(Build(Item(Part.Meteor, level)));
-                Check(shot.Pellets == 1 && shot.Burst == 1 && Close(shot.Damage, 18f * damage[level - 1]) &&
+                Check(shot.Pellets == 1 && shot.Burst == 1 && Close(shot.Damage, 16f * damage[level - 1]) &&
                     db.TryGetSpecialAmmo(shot.Kind, level, out var sp) && sp.MaxCount == 1 &&
                     Close(sp.EffectRadius, radius[level - 1]) && Close(sp.Duration, .8f) &&
                     Close(sp.PrimaryRatio, 28.35f) && Close(sp.SecondaryRatio, 18f) &&
@@ -73,7 +143,7 @@ namespace S.EditorTools.Balance
                 Check(Close(leaf.Speed, 18f) && Close(leaf.Life, 51f / 18f) && Close(leaf.Range, 51f),
                     "Twin leaf flight " + level);
                 Check(db.TryGetSpecialAmmo(Part.TwinLeaf, level, out var leaves) && leaves.MaxCount == 2 && Close(leaves.SecondaryRatio, 1f / .7f) &&
-                    Close(leaf.FromBase(leaves.PrimaryRatio), 18f * new[] { .8f, 1.2f, 1.6f }[level - 1]), "Leaf pair " + level);
+                    Close(leaf.FromBase(leaves.PrimaryRatio), 16f * new[] { .4f, .6f, .9f }[level - 1]), "Leaf pair " + level);
                 var twins = Build(Item(Part.TwinCast, level), Item(Part.Meteor), Item(Part.Meteor), Item(Part.HornCore));
                 Check(Fire(twins).Kind == Part.Meteor && twins.ExtraShots.Count == 1 &&
                     twins.ExtraShots[0].Kind == Part.Meteor && twins.Capacity - twins.Ammo ==
@@ -82,7 +152,7 @@ namespace S.EditorTools.Balance
                 var impact = Build(Item(Part.DewCore), Item(Part.ImpactRelay, level), Item(Part.Meteor));
                 var main = Fire(impact);
                 Check(main.Links.Length == 1 && main.Links[0].Right.Kind == Part.Meteor &&
-                    main.Links[0].ImpactLimit == 4 && impact.Capacity - impact.Ammo == 2 &&
+                    main.Links[0].ImpactLimit == 4 && impact.Capacity - impact.Ammo == 3 &&
                     Fire(impact).Kind == Part.DewCore, "Impact relay");
                 var kill = Fire(Build(Item(Part.DewCore), Item(Part.KillRelay, level), Item(Part.Gravity)));
                 Check(kill.Links[0].BossThreshold == 5 && Close(kill.Links[0].DamageScale,
@@ -98,8 +168,8 @@ namespace S.EditorTools.Balance
                     storage.Ammo == storage.Capacity, "Storage " + level);
                 int count = storage.StoredCount;
                 Check(storage.Trigger(false, false, .01f, out var stored) && stored.Prepaid &&
-                    storage.ExtraShots.Count == count - 1 && storage.Ammo == storage.Capacity - count &&
-                    stored.Damage > 18f * 1.1f, "Release " + level);
+                    storage.ExtraShots.Count == count - 1 && storage.Ammo == storage.Capacity - count * 2 &&
+                    stored.Damage > 16f * 1.15f, "Release " + level);
                 var reload = Build(Item(Part.Overflow, level), Item(Part.Fireworks, level),
                     Item(Part.QuickReload, level), Item(Part.DewCore));
                 Fire(reload);
@@ -108,9 +178,9 @@ namespace S.EditorTools.Balance
                     reload.TakeFireworks() == 0, "Reload effects " + level);
                 reload.Tick(2f);
                 for (int i = 0; i < level + 2; i++)
-                    Check(Fire(reload).Damage > 18 * 1.1f && reload.Ammo == reload.Capacity, "Free opening rounds");
+                    Check(Fire(reload).Damage > 16f * 1.15f && reload.Ammo == reload.Capacity, "Free opening rounds");
                 Fire(reload);
-                Check(reload.Ammo == reload.Capacity - 1, "Free round limit");
+                Check(reload.Ammo == reload.Capacity - 2, "Free round limit");
             }
 
             for (int level = 1; level <= 3; level++)
@@ -124,9 +194,9 @@ namespace S.EditorTools.Balance
                 Check(db.TryGetSpecialAmmo(kind, level, out var cfg) && carrier.Links.Length == 1 &&
                     carrier.SummonCore != null && Close(carrier.SummonRate, 1.2f), "Summon carrier " + kind);
                 var attack = carrier.SummonAttack(7, cfg);
-                const float summonPower = 18f * 1.2f * 1.5f;
+                const float summonPower = (14f + 16f * .4f) * 1.2f * 1.5f;
                 Check(attack.SummonerId == 7 && attack.SummonCore == null && attack.Links == null &&
-                    attack.Progress == null && attack.Effects == carrier.Effects && attack.BaseDamage == 18f &&
+                    attack.Progress == null && attack.Effects == carrier.Effects && Close(attack.BaseDamage, 20.4f) &&
                     attack.Burn > 0 && attack.Plague > 0 && attack.Freeze > 0 && attack.Lightning > 0 &&
                     Close(attack.Damage, summonPower * cfg.PrimaryRatio) && Close(attack.FromBase(1f), summonPower),
                     "Summon snapshot " + kind + level);
@@ -147,16 +217,16 @@ namespace S.EditorTools.Balance
 
             var stackedSplit = Fire(Build(Item(Part.Split, 3), Item(Part.Split), Item(Part.DewCore)));
             Check(stackedSplit.Effects.SplitCount == 3 && Close(stackedSplit.Effects.SplitRatio, .8f) &&
-                Close(stackedSplit.Damage, 18f * 1.1f), "Split should keep the highest tier and original damage");
+                Close(stackedSplit.Damage, 16f * 1.15f), "Split should keep the highest tier and original damage");
             var echo = Build(Item(Part.DewCore), Item(Part.Echo, 3));
             Check(Fire(echo).Level == 1 && Fire(echo).Level == 3 && echo.CopySource(1) == 0, "Copied tier");
             var gap = Build(Item(Part.DewCore), null, Item(Part.Echo, 2));
             Check(!gap.IsBulletSlot(2) && gap.CopySource(2) == -1, "Mirror crossed gap");
-            Check(Close(Fire(Build(Item(Part.Rest), Item(Part.DewCore))).Damage, 18f * 1.1f * 2.25f) &&
-                Close(Fire(Build(Item(Part.Rest), null, Item(Part.DewCore))).Damage, 18f * 1.1f), "Rest cap or gap");
+            Check(Close(Fire(Build(Item(Part.Rest), Item(Part.DewCore))).Damage, 16f * 1.15f * 2.25f) &&
+                Close(Fire(Build(Item(Part.Rest), null, Item(Part.DewCore))).Damage, 16f * 1.15f), "Rest cap or gap");
             var promoted = Item(Part.DewCore, 2);
             Check(Fire(Build(promoted, Item(Part.Promote))).Level == 3 && promoted.Level == 2 &&
-                Close(Fire(Build(Item(Part.DewCore, 3), Item(Part.Promote))).Damage, 18f * 2.2f * 1.3f), "Promote");
+                Close(Fire(Build(Item(Part.DewCore, 3), Item(Part.Promote))).Damage, 16f * 2.25f * 1.3f), "Promote");
             Check(Fire(Build(Item(Part.Pull), null, Item(Part.DewCore))).Effects.PullRadius == 0f &&
                 Fire(Build(Item(Part.Pull), Item(Part.DewCore))).Effects.PullRadius > 0f, "Pull adjacency");
             var orbit = Build(Item(Part.Orbit), Item(Part.Homing), Item(Part.DewCore), Item(Part.SeedCore), Item(Part.Lance));
@@ -165,7 +235,7 @@ namespace S.EditorTools.Balance
             var mixed = Fire(Build(Item(Part.Scatter), Item(Part.Scatter, 3), Item(Part.Pierce), Item(Part.Pierce, 2),
                 Item(Part.Burst, 2), Item(Part.DewCore)));
             Check(mixed.Pellets == 3 && mixed.Pierce == 3 && mixed.Burst == 3 &&
-                Close(mixed.Damage, 18f * 1.1f * .8f), "Highest and additive stacking");
+                Close(mixed.Damage, 16f * 1.15f * .8f), "Highest and additive stacking");
             var reserve = Build(Item(Part.Refill), Item(Part.SwitchRate), Item(Part.DewCore));
             float power = Fire(reserve).Damage;
             reserve.Stow();
@@ -181,9 +251,10 @@ namespace S.EditorTools.Balance
             laser.Trigger(true, true, 0f, out _);
             laser.Trigger(false, true, 1.2f, out _);
             Check(laser.Trigger(false, false, 0f, out var beamShot) && beamShot.BeamTicks == 12 &&
-                Close(beamShot.Damage, 18f * .36f), "Full charge");
+                Close(beamShot.Damage, 16f * .6f), "Full charge");
             for (int i = 0; i < beamShot.BeamTicks; ++i) Check(laser.PayBeamTick(), "Beam payment");
             Check(laser.Capacity - laser.Ammo == 24, "Beam fees");
+            CheckPassives();
             Debug.Log("CORE LIBRARY PASS");
         }
     }

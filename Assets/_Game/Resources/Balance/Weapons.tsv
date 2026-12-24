@@ -1,14 +1,14 @@
-id	displayName	enabled	slots	baseDamage	magazine	reloadSeconds	fireRate	defaultAmmoId	weaponAssetKey	roundAssetKey	attackModes
-# 武器机架编号，独立于默认弹芯，沿用存档枚举	界面显示的武器名称	是否启用（true 启用，false 停用），试炼只可引用启用项	可装配的槽位数（1～12）	计算弹芯伤害前的武器基础伤害	未加成时弹匣容量（发）	基础换弹时间（秒）	基础射速（每秒攻击次数）	默认弹芯编号，须对应 Parts 中的弹芯	手持武器预制体资源名，供资源核对	弹种资源名，供资源核对	# 按切换顺序以 | 分隔，第一项是默认模式。Single 单发、Burst3 三连发、SemiAuto 半自动、FullAuto 全自动、Charge 蓄力
-DewCore	青鳍哨	true	12	18	50	1.5	6	DewCore	Battle_Prefab_ThreeHoleFlute	Battle_Round_WaterDrop	FullAuto|Single|Burst3|SemiAuto
-FocusCore	咔嗒鳄	true	12	18	50	1.5	6	FocusCore	Battle_Prefab_TwinFangClamp	Battle_Round_TuningFork	FullAuto|Single|Charge
-SeedCore	桃苞铃	true	12	18	50	1.5	6	SeedCore	Battle_Prefab_SeedPod	Battle_Round_SeedPod	FullAuto|Single|SemiAuto
-HornCore	叭叭花	true	12	18	50	1.5	6	HornCore	Battle_Prefab_FlowerHorn	Battle_Round_FlowerHorn	FullAuto|Single|SemiAuto
-GrenadeCore	呼呼果	true	12	18	50	1.5	6	ChargeLaser	Battle_Prefab_WindLeafFruit	Battle_Shader_EnergyStroke	Charge|FullAuto|Single
-JellyfishFrame	飘飘水母	true	12	18	50	1.5	6	Bubble	Battle_Prefab_Jellyfish	Battle_Round_WaterDrop	FullAuto|Single|SemiAuto
-CrescentStaffFrame	新月枝	true	12	18	50	1.5	6	MushroomCore	Battle_Prefab_CrescentStaff	Battle_Prefab_Summons	FullAuto|Single|Burst3
-LilyBellStaffFrame	铃兰枝	true	12	18	50	1.5	6	Meteor	Battle_Prefab_LilyBellStaff	Battle_Round_WaterDrop	FullAuto|Single|SemiAuto
-LeafFluteFrame	叶耳笛	true	12	18	50	1.5	6	GrenadeCore	Battle_Prefab_LeafFlute	Battle_Round_SeedPistol	FullAuto|Single|SemiAuto
-VineHornFrame	藤花号	true	12	18	50	1.5	6	Lance	Battle_Prefab_VineHorn	Battle_Round_WaterDrop	Single|SemiAuto|FullAuto
-TwinStarLeafFrame	双星叶	true	12	18	50	1.5	6	TwinLeaf	Battle_Prefab_TwinStarLeaf	Battle_Round_WaterDrop	FullAuto|Burst3|Single
-ButterflyConchFrame	飞花螺	true	12	18	50	1.5	6	Butterfly	Battle_Prefab_ButterflyConch	Battle_Round_WaterDrop	FullAuto|Single|SemiAuto
+id	displayName	enabled	slots	baseDamage	magazine	reloadSeconds	fireRate	defaultAmmoId	weaponAssetKey	roundAssetKey	attackModes	passiveValue	passiveInterval	passiveCount	passiveRadius	simpleTemplate	template
+# 武器机架编号，独立于默认弹芯，沿用存档枚举	界面显示的武器名称	是否启用（true 启用，false 停用），试炼只可引用启用项	可装配的槽位数（1～12）	计算弹芯伤害前的武器基础伤害	未加成时弹匣容量（发）	基础换弹时间（秒）	基础射速（每秒攻击次数）	默认弹芯编号，须对应 Parts 中的弹芯	手持武器预制体资源名，供资源核对	弹种资源名，供资源核对	# 按切换顺序以 | 分隔，第一项是默认模式。Single 单发、Burst3 三连发、SemiAuto 半自动、FullAuto 全自动、Charge 蓄力	被动比例（1为100%）	被动触发间隔（秒）	触发次数、层数或数量	作用半径（米）	简略效果	详细效果，{0}百分数、{1}间隔、{2}数量、{3}半径
+DewCore	青鳍哨	true	12	16	90	1.6	5.5	DewCore	Battle_Prefab_ThreeHoleFlute	Battle_Round_WaterDrop	FullAuto|Single|Burst3|SemiAuto	0.3	0.5	6	0	持续攻击逐渐提高射速。	持续攻击每 {1} 秒提高射速，最多提高 {0}%。
+FocusCore	咔嗒鳄	true	12	13	80	1.2	8	FocusCore	Battle_Prefab_TwinFangClamp	Battle_Round_TuningFork	FullAuto|Single|Charge	0.05	0.3	0	0	未触发幸运一击时提高幸运一击率。	未触发幸运一击时，幸运一击率提高 {0}%，间隔 {1} 秒。幸运一击后重置。
+SeedCore	桃苞铃	true	12	32	50	0.9	3	SeedCore	Battle_Prefab_SeedPod	Battle_Round_SeedPod	FullAuto|Single|SemiAuto	0.02	0.3	0	0	造成伤害可获得护盾。	将造成伤害的 {0}% 转化为护盾，触发间隔 {1} 秒。
+HornCore	叭叭花	true	12	19	100	2.1	5	HornCore	Battle_Prefab_FlowerHorn	Battle_Round_FlowerHorn	FullAuto|Single|SemiAuto	0.4	0	0	0	延长子弹持续时间。	子弹持续时间提高 {0}%。
+GrenadeCore	呼呼果	true	12	36	120	3.2	2.5	ChargeLaser	Battle_Prefab_WindLeafFruit	Battle_Shader_EnergyStroke	Charge|FullAuto|Single	0	0.5	15	0	停火后自动恢复弹药。	停火后每 {1} 秒自动恢复 {2} 弹药。
+JellyfishFrame	飘飘水母	true	12	16	65	1.6	4.5	Bubble	Battle_Prefab_Jellyfish	Battle_Round_WaterDrop	FullAuto|Single|SemiAuto	0	0	0	30	未在主手时自动攻击敌人。	未在主手时，自主攻击附近的敌人。
+CrescentStaffFrame	新月枝	true	12	24	70	1.4	3.8	MushroomCore	Battle_Prefab_CrescentStaff	Battle_Prefab_Summons	FullAuto|Single|Burst3	0.3	0	1	0	提高召唤物生命值和数量上限。	召唤物生命值提高 {0}%，每枚核心的召唤上限 +{2}。
+LilyBellStaffFrame	铃兰枝	true	12	34	55	2	2.5	Meteor	Battle_Prefab_LilyBellStaff	Battle_Round_WaterDrop	FullAuto|Single|SemiAuto	1	0	5	4	每隔几次攻击额外召唤一颗陨星。	每攻击 {2} 次，对附近随机敌人召唤一颗陨星，造成 {0}% 范围伤害。
+LeafFluteFrame	叶耳笛	true	12	23	60	1.25	4.5	GrenadeCore	Battle_Prefab_LeafFlute	Battle_Round_SeedPistol	FullAuto|Single|SemiAuto	0.3	0	0	0	扩大子弹体积。	子弹体积扩大 {0}%。
+VineHornFrame	藤花号	true	12	44	45	1.7	2.2	Lance	Battle_Prefab_VineHorn	Battle_Round_WaterDrop	Single|SemiAuto|FullAuto	0.3	0	1	0	击败敌人有概率恢复弹药。	击败敌人时有 {0}% 概率恢复 {2} 弹药。
+TwinStarLeafFrame	双星叶	true	12	12	75	1	7.5	TwinLeaf	Battle_Prefab_TwinStarLeaf	Battle_Round_WaterDrop	FullAuto|Burst3|Single	0	0	5	0	每隔几次攻击额外攻击一次。	每第 {2} 次攻击额外攻击一次，不消耗额外弹药。
+ButterflyConchFrame	飞花螺	true	12	18	50	0.85	5	Butterfly	Battle_Prefab_ButterflyConch	Battle_Round_WaterDrop	FullAuto|Single|SemiAuto	0.5	0	0	12	击败敌人生成追踪蝴蝶弹。	击败敌人时生成一枚蝴蝶弹，追踪附近敌人并造成 {0}% 伤害。

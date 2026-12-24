@@ -60,6 +60,11 @@ public static class UpgradeStationBuilder
             detail.description.resizeTextForBestFit=true;
             detail.description.resizeTextMinSize=18;
             detail.description.resizeTextMaxSize=25;
+            detail.weaponEffect=Label(rect,"Weapon Effect",36,253,302,90,22,Plum);
+            detail.weaponEffect.resizeTextForBestFit=true;
+            detail.weaponEffect.resizeTextMinSize=14;
+            detail.weaponEffect.resizeTextMaxSize=22;
+            detail.weaponEffect.gameObject.SetActive(false);
             var badge=Node(rect,"Quality",107,309,160,32);
             detail.star=Art("Common/Icon/com_icon_ItemSpark");
             detail.crystal=Art("Common/Icon/com_icon_AmmoCrystal");

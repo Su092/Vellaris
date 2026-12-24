@@ -8,7 +8,7 @@ namespace S.Battle.UI
     public sealed class PartDetailView : MonoBehaviour
     {
 
-        public Text title, tier, tag, description;
+        public Text title, tier, tag, description, weaponEffect;
         public Image[] marks;
         public Sprite star, crystal;
         Component owner;
@@ -113,6 +113,12 @@ namespace S.Battle.UI
 
         void SetItem(ChainItem item, int index)
         {
+            if (weaponEffect.gameObject.activeSelf)
+            {
+                weaponEffect.gameObject.SetActive(false);
+                description.rectTransform.anchoredPosition = new Vector2(187f, -233.5f);
+                description.rectTransform.sizeDelta = new Vector2(302f, 141f);
+            }
             var info = PartVisualLibrary.GetInfo(item.Kind, item.Level);
             title.text = GameText.PartName(item.Kind);
             tier.text = PartVisualLibrary.TierLabel(item.Level);
@@ -138,7 +144,7 @@ namespace S.Battle.UI
         internal static string GunDescription(Part frame)
         {
             var stats = GunStats.For(frame);
-            return Loc.Format("weapon.stats", stats.Damage, stats.Rate, stats.Slots, stats.Magazine);
+            return Loc.Format("weapon.stats", stats.Damage, stats.Rate, stats.Slots, stats.Magazine, stats.Reload);
         }
 
         internal void ShowGun(Component anchor, BattleHeldWeapon weapon)
@@ -151,6 +157,11 @@ namespace S.Battle.UI
             tier.text = "";
             tag.text = Loc.T("common.weapon");
             description.text = GunDescription(frame);
+            description.rectTransform.anchoredPosition = new Vector2(187f, -197f);
+            description.rectTransform.sizeDelta = new Vector2(302f, 96f);
+            weaponEffect.gameObject.SetActive(true);
+            LanguageFonts.Apply(weaponEffect);
+            weaponEffect.text = GameText.WeaponEffect(frame, true);
             foreach (var mark in marks) mark.enabled = false;
             HighlightTargets(-1);
             Place();

@@ -141,6 +141,7 @@ namespace S.Battle
         void RestoreRun()
         {
             Hp = context.Hp;
+            Shield = context.Shield;
             TimeUntilRegen = context.TimeUntilRegen;
             damageLedger = context.Ledger;
             Kills = context.Kills;

@@ -33,6 +33,13 @@ namespace S
             return Loc.Content("weapon." + row.Id, row.DisplayName);
         }
 
+        internal static string WeaponEffect(Part frame, bool detailed)
+        {
+            ref readonly var w = ref GameDataCatalog.Current.GetWeapon(frame);
+            string key = "weapon." + w.Id + (detailed ? ".detail" : ".simple");
+            return w.FormatEffect(Loc.Content(key, detailed ? w.Template : w.SimpleTemplate));
+        }
+
         internal static string PartName(Part part) => PartText(part)?.VerifyName ?? Loc.T("part.removed");
 
         internal static PartTextRow PartText(Part part)

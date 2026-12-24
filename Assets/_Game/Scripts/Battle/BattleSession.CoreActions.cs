@@ -296,7 +296,8 @@ namespace S.Battle
             return pointed ? pointed : nearby;
         }
 
-        IEnumerator DropMeteor(Shot shot, SpecialAmmoRow spec, Vector3 origin, Vector3 direction, bool muzzle)
+        IEnumerator DropMeteor(Shot shot, SpecialAmmoRow spec, Vector3 origin, Vector3 direction, bool muzzle,
+            float? customRadius = null)
         {
             Vector3 target = origin;
             bool missed = false;
@@ -312,7 +313,7 @@ namespace S.Battle
             }
             // A missed skyward ray can end more than 9 metres above the terrain.
             target = missed ? PhysicsQueryService.ProjectToGround(ground, target, 3f, shot.Range + 12f) : GroundBelow(target);
-            float radius = spec.EffectRadius * shot.Area;
+            float radius = (customRadius ?? spec.EffectRadius) * shot.Area;
             float duration = spec.Duration;
             float height = spec.PrimaryRatio;
             float initialSpeed = spec.SecondaryRatio;

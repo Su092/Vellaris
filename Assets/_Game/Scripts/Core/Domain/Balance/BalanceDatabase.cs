@@ -194,7 +194,10 @@ namespace S.Core.Balance
                 var w = new WeaponRow(id, row.GetString("displayName"), row.GetBool("enabled"), row.GetInt("slots"),
                     row.GetFloat("baseDamage"), row.GetInt("magazine"), row.GetFloat("reloadSeconds"),
                     row.GetFloat("fireRate"), row.GetString("defaultAmmoId"),
-                    row.GetString("weaponAssetKey"), row.GetString("roundAssetKey"), ReadAttackModes(row));
+                    row.GetString("weaponAssetKey"), row.GetString("roundAssetKey"), ReadAttackModes(row),
+                    row.GetFloat("passiveValue"), row.GetFloat("passiveInterval"),
+                    row.GetInt("passiveCount"), row.GetFloat("passiveRadius"),
+                    row.GetString("simpleTemplate"), row.GetString("template"));
                 WeaponsById.Add(id, w);
                 bool known = Enum.TryParse<Part>(id, false, out var corePart) && corePart.ToString() == id &&
                     (Parts.IsFrameOnly(corePart) || (HasPart(corePart) && GetPart(corePart).IsNativeCore));

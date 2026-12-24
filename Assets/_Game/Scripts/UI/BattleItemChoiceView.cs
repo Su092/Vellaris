@@ -26,6 +26,7 @@ namespace S.Battle.UI
             public Image[] scopeDots;
             public Text tagText;
             public Text descText;
+            public Text weaponEffect;
             [NonSerialized] internal int descriptionSize;
         }
 
@@ -94,6 +95,7 @@ namespace S.Battle.UI
         Button closeButton;
         Text closeCaption;
         static bool detailed;
+        internal static bool Detailed => detailed;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetDescriptionMode() => detailed = false;
@@ -107,7 +109,9 @@ namespace S.Battle.UI
             if (!changed) return;
             var offers = chestSession ? chestSession.Offers : shownOffers;
             if (offers == null) return;
-            // Do not rebind buttons, restart entrance motion, or touch a weapon card.
+            // Refresh only text, preserving selection and the running card animation.
+            if (chestSession && chestSession.ChestGun && offers.Length < cards.Length)
+                cards[offers.Length].weaponEffect.text = GameText.WeaponEffect(chestSession.ChestGun.Frame, value);
             for (int i = 0; i < offers.Length && i < cards.Length; i++)
                 if (cards[i]?.root && cards[i].root.activeSelf)
                     PartCardBinder.SetDescription(cards[i], offers[i], value);

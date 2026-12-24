@@ -59,3 +59,27 @@ magic.Prism.condition	擊敗菁英	Defeat an elite
 magic.Bell.name	守夜鈴	Night Bell
 magic.Bell.effect	每張地圖抵擋第一次傷害	Block the first hit on each map.
 magic.Bell.condition	擊敗地圖首領	Defeat a map boss
+weapon.DewCore.simple	持續攻擊逐漸提高射速。	Sustained fire builds fire rate.
+weapon.DewCore.detail	持續攻擊每 {1} 秒提高射速，最多提高 {0}%。	Gain fire rate every {1}s of sustained fire, up to {0}%.
+weapon.FocusCore.simple	未觸發幸運一擊時提高幸運一擊率。	Missed Lucky Hits build Lucky Hit chance.
+weapon.FocusCore.detail	未觸發幸運一擊時，幸運一擊率提高 {0}%，間隔 {1} 秒。幸運一擊後重置。	Non-Lucky hits add {0}% Lucky Hit chance every {1}s. Resets on a Lucky Hit.
+weapon.SeedCore.simple	造成傷害可獲得護盾。	Dealing damage grants a shield.
+weapon.SeedCore.detail	將造成傷害的 {0}% 轉化為護盾，觸發間隔 {1} 秒。	Convert {0}% of damage dealt into a shield every {1}s.
+weapon.HornCore.simple	延長子彈持續時間。	Projectiles last longer.
+weapon.HornCore.detail	子彈持續時間提高 {0}%。	Projectile duration +{0}%.
+weapon.GrenadeCore.simple	停火後自動恢復彈藥。	Recover ammo while not firing.
+weapon.GrenadeCore.detail	停火後每 {1} 秒自動恢復 {2} 彈藥。	Recover {2} ammo every {1}s while not firing.
+weapon.JellyfishFrame.simple	未在主手時自動攻擊敵人。	Attacks while stowed.
+weapon.JellyfishFrame.detail	未在主手時，自主攻擊附近的敵人。	Automatically attacks nearby enemies while stowed.
+weapon.CrescentStaffFrame.simple	提高召喚物生命值和數量上限。	Summons gain health and a higher cap.
+weapon.CrescentStaffFrame.detail	召喚物生命值提高 {0}%，每枚核心的召喚上限 +{2}。	Summon health +{0}%. Summon cap +{2} per core.
+weapon.LilyBellStaffFrame.simple	每隔幾次攻擊額外召喚一顆隕星。	Periodically calls down an extra meteor.
+weapon.LilyBellStaffFrame.detail	每攻擊 {2} 次，對附近隨機敵人召喚一顆隕星，造成 {0}% 範圍傷害。	Every {2} attacks, strike a random nearby enemy for {0}% area damage.
+weapon.LeafFluteFrame.simple	擴大子彈體積。	Larger projectiles.
+weapon.LeafFluteFrame.detail	子彈體積擴大 {0}%。	Projectile size +{0}%.
+weapon.VineHornFrame.simple	擊敗敵人有機率恢復彈藥。	Kills may restore ammo.
+weapon.VineHornFrame.detail	擊敗敵人時有 {0}% 機率恢復 {2} 彈藥。	Kills have a {0}% chance to restore {2} ammo.
+weapon.TwinStarLeafFrame.simple	每隔幾次攻擊額外攻擊一次。	Periodically repeats an attack for free.
+weapon.TwinStarLeafFrame.detail	每第 {2} 次攻擊額外攻擊一次，不消耗額外彈藥。	Every {2} attacks, repeat the last attack at no ammo cost.
+weapon.ButterflyConchFrame.simple	擊敗敵人生成追蹤蝴蝶彈。	Kills spawn a homing butterfly.
+weapon.ButterflyConchFrame.detail	擊敗敵人時生成一枚蝴蝶彈，追蹤附近敵人並造成 {0}% 傷害。	Kills spawn a butterfly that seeks nearby enemies and deals {0}% damage.

@@ -2,8 +2,8 @@ id	mechanism	duration	tickInterval	effectRadius	primaryRatio	secondaryRatio	maxC
 # 特殊参数编号，由 Ammo.specialParamId 引用	特殊效果类型标识，各组首行说明具体用途	效果持续时间或蓄力上限（秒）	两次效果结算间隔（秒）	作用距离或扩散速度，单位见各组说明	主参数，按弹种表示伤害系数或半径	副参数，按弹种表示距离、伤害系数或速度	数量参数，按弹种表示段数、节点数或目标上限	额外参数，具体用途和单位见各组说明
 # B04 聚焦核心　印记保留秒数、爆破半径、满层额外基础倍率、满层数
 FocusBeam_L1	FocusBeam	4	0	2	2	0	4	0
-FocusBeam_L2	FocusBeam	4	0	2	2.8	0	4	0
-FocusBeam_L3	FocusBeam	4	0	2	3.6	0	4	0
+FocusBeam_L2	FocusBeam	4	0	2	3	0	4	0
+FocusBeam_L3	FocusBeam	4	0	2	4	0	4	0
 # B14 梨花雨　maxCount 每次碎片数，extraParam 全锥角（度）
 ShardFan_L1	ShardFan	0	0	0	0	0	6	23.8
 ShardFan_L2	ShardFan	0	0	0	0	0	8	23.8
@@ -13,48 +13,48 @@ HornWave_L1	HornWave	0	0	0.7	0	0	0	0
 HornWave_L2	HornWave	0	0	0.7	0	0	0	0
 HornWave_L3	HornWave	0	0	0.7	0	0	0	0
 # B05 蓄光炮　蓄满秒数、支付和伤害周期、保留、满蓄额外基础倍率、保留、点按段数、满蓄额外段数
-ChargeLaser_L1	ChargeLaser	1.2	0.2	0	0.24	0	3	9
-ChargeLaser_L2	ChargeLaser	1.2	0.2	0	0.36	0	3	9
-ChargeLaser_L3	ChargeLaser	1.2	0.2	0	0.48	0	3	9
+ChargeLaser_L1	ChargeLaser	1.2	0.2	0	0.4	0	3	9
+ChargeLaser_L2	ChargeLaser	1.2	0.2	0	0.6	0	3	9
+ChargeLaser_L3	ChargeLaser	1.2	0.2	0	0.8	0	3	9
 # B09 浮泡　接触间隔、爆炸半径、到期爆炸基础倍率、击退距离
-Bubble_L1	Bubble	0	0.4	5	2.2	1.2	0	0
-Bubble_L2	Bubble	0	0.4	5	3	1.2	0	0
-Bubble_L3	Bubble	0	0.4	5	3.8	1.2	0	0
+Bubble_L1	Bubble	0	0.4	4	1	1.2	0	0
+Bubble_L2	Bubble	0	0.4	4.5	1.45	1.2	0	0
+Bubble_L3	Bubble	0	0.4	5	2	1.2	0	0
 # B13 陨星　duration 为预警至命中秒数，effectRadius 为落点半径，primaryRatio 为下落高度（米），secondaryRatio 为下落初速（米/秒），extraParam 为回返弹速度（米/秒），单次固定一颗
 Meteor_L1	Meteor	0.8	0	3.8	28.35	18	1	45
 Meteor_L2	Meteor	0.8	0	4.6	28.35	18	1	45
 Meteor_L3	Meteor	0.8	0	5.4	28.35	18	1	45
 # B02 水花弹　爆炸半径、初速抬升、重力系数
-WaterGrenade_L1	WaterGrenade	0	0	5	3	1.35	0	0
-WaterGrenade_L2	WaterGrenade	0	0	5	3	1.35	0	0
+WaterGrenade_L1	WaterGrenade	0	0	4	3	1.35	0	0
+WaterGrenade_L2	WaterGrenade	0	0	4.5	3	1.35	0	0
 WaterGrenade_L3	WaterGrenade	0	0	5	3	1.35	0	0
 # B12 穿锋　primaryRatio 每次击败增加的伤害比例
-Lance_L1	Lance	0	0	0	0.15	0	0	0
-Lance_L2	Lance	0	0	0	0.25	0	0	0
-Lance_L3	Lance	0	0	0	0.35	0	0	0
+Lance_L1	Lance	0	0	0	0.1	0	0	0
+Lance_L2	Lance	0	0	0	0.15	0	0	0
+Lance_L3	Lance	0	0	0	0.2	0	0	0
 # B08 双旋叶　螺旋半径、同敌追加基础倍率、转速（每秒圈数）、叶片数
-TwinLeaf_L1	TwinLeaf	0	0	0.27	0.8	1.4285714	2	0
-TwinLeaf_L2	TwinLeaf	0	0	0.27	1.2	1.4285714	2	0
-TwinLeaf_L3	TwinLeaf	0	0	0.27	1.6	1.4285714	2	0
+TwinLeaf_L1	TwinLeaf	0	0	0.27	0.4	1.4285714	2	0
+TwinLeaf_L2	TwinLeaf	0	0	0.27	0.6	1.4285714	2	0
+TwinLeaf_L3	TwinLeaf	0	0	0.27	0.9	1.4285714	2	0
 # B11 蝶舞曲　子蝶寿命、索敌半径（effectRadius）、单蝶基础倍率、子蝶速度、数量、展开角度
-Butterfly_L1	Butterfly	2	0	2	0.45	3	3	110
-Butterfly_L2	Butterfly	2	0	2	0.6	3	4	110
-Butterfly_L3	Butterfly	2	0	2	0.8	3	5	110
+Butterfly_L1	Butterfly	2	0	2	0.25	3	3	110
+Butterfly_L2	Butterfly	2	0	2	0.28	3	4	110
+Butterfly_L3	Butterfly	2	0	2	0.3	3	5	110
 # B06 引力黑洞　持续、跳伤间隔、半径、跳伤相对本弹倍率、保留、保留、牵引速度
-GravityOrb_L1	GravityOrb	3	1	4.5	1	0	0	3
-GravityOrb_L2	GravityOrb	4	1	6	1	0	0	3
-GravityOrb_L3	GravityOrb	5	1	8	1	0	0	3
+GravityOrb_L1	GravityOrb	3	1	4	0.5	0	0	3
+GravityOrb_L2	GravityOrb	4	1	4.5	0.5	0	0	3
+GravityOrb_L3	GravityOrb	5	1	5	0.5	0	0	3
 # B07 双生星　磁标时间、连线伤害间隔、最大连距、共鸣基础倍率、连线基础倍率、节点数、线持续秒数
-MagnetShot_L1	MagnetShot	5	0.4	8	1.1	0.65	13	2.5
-MagnetShot_L2	MagnetShot	5	0.4	8	1.5	0.9	13	2.5
-MagnetShot_L3	MagnetShot	5	0.4	8	1.9	1.2	13	2.5
+MagnetShot_L1	MagnetShot	5	0.4	8	1.1	0.18	13	2.5
+MagnetShot_L2	MagnetShot	5	0.4	8	1.6	0.26	13	2.5
+MagnetShot_L3	MagnetShot	5	0.4	8	2.2	0.36	13	2.5
 # B15–17 召唤　duration 冲撞冷却/爆炸层数，tickInterval 攻击间隔，effectRadius 普攻半径/声波起始比例，primaryRatio 普攻倍率，secondaryRatio 技能倍率，maxCount 每核心上限，extraParam 生命值
-RamCore_L1	Summon	10	2.8	2	0.65	1.3	4	96
-RamCore_L2	Summon	10	2.8	2	0.9	1.8	4	96
-RamCore_L3	Summon	10	2.8	2	1.15	2.3	4	96
-PufferCore_L1	Summon	50	0.8	1	0.45	4.5	2	144
-PufferCore_L2	Summon	50	0.8	1	0.65	6.5	2	144
-PufferCore_L3	Summon	50	0.8	1	0.85	8.5	2	144
-MushroomCore_L1	Summon	0	1	0.3	0.55	0	4	64
-MushroomCore_L2	Summon	0	1	0.3	0.8	0	4	64
-MushroomCore_L3	Summon	0	1	0.3	1.05	0	4	64
+RamCore_L1	Summon	10	2.8	2	0.85	1.7	4	96
+RamCore_L2	Summon	10	2.8	2	1.2	2.4	4	132
+RamCore_L3	Summon	10	2.8	2	1.65	3.3	4	180
+PufferCore_L1	Summon	50	0.8	1	0.4	3	2	144
+PufferCore_L2	Summon	50	0.8	1	0.55	4.3	2	198
+PufferCore_L3	Summon	50	0.8	1	0.75	6	2	270
+MushroomCore_L1	Summon	0	1	0.3	0.4	0	4	64
+MushroomCore_L2	Summon	0	1	0.3	0.55	0	4	88
+MushroomCore_L3	Summon	0	1	0.3	0.75	0	4	120

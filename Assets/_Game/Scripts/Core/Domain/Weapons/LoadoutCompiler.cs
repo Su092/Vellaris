@@ -58,6 +58,7 @@ namespace S.Core.Weapons
             }
 
             var gun = compiled = new WeaponEffects();
+            ref readonly var weapon = ref db.GetWeapon(frame);
             bool Highest(int index, int target)
             {
                 var here = slots[index];
@@ -122,6 +123,8 @@ namespace S.Core.Weapons
                 shot.Damage = stats.Damage * ammo.DamageMultiplier * strength[i] * gun.DamageScale;
                 shot.Speed = ammo.Speed;
                 shot.Area = shot.Duration = shot.Spread = shot.SidePelletScale = 1f;
+                if (frame == Part.HornCore) shot.Duration += weapon.PassiveValue;
+                if (frame == Part.LeafFluteFrame) shot.Area += weapon.PassiveValue;
                 shot.Burst = shot.Pellets = 1;
                 shot.Effects = new ShotEffects();
                 affected[i, i] = true;

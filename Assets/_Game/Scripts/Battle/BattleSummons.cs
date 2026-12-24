@@ -64,9 +64,12 @@ namespace S.Battle
             if (shot.SummonCore == null || game.BattleFinished || !game.Playing ||
                 !game.HasSummonCore(shot.SummonCore) ||
                 !game.Catalog.TryGetSpecialAmmo(shot.Kind, shot.Level, out var spec)) return;
+            int limit = spec.MaxCount;
+            if (shot.SourceFrame == Part.CrescentStaffFrame)
+                limit += game.Catalog.GetWeapon(shot.SourceFrame).PassiveCount;
             int count = 0;
             foreach (var a in agents)
-                if (a.Alive && a.Core == shot.SummonCore && ++count >= spec.MaxCount) return;
+                if (a.Alive && a.Core == shot.SummonCore && ++count >= limit) return;
 
             if (!models) models = Resources.Load<GameObject>("SpecialAmmo/Battle_Prefab_Summons");
             float size = shot.Area;

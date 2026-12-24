@@ -12,6 +12,71 @@ namespace S.Core.Weapons
         readonly CompiledRound[] rounds;
         readonly List<Shot> extras = new List<Shot>(2);
         readonly float baseReloadSeconds;
+        readonly Part frame;
+        readonly WeaponRow weapon;
+        int attackCount, pendingMeteors;
+        float firingTime, idleTime, procCooldown;
+        bool firing;
+        internal float LuckyBonus { get; private set; }
+
+        internal void RecordLuckyHit(bool critical)
+        {
+            if (frame != Part.FocusCore) return;
+            if (critical) LuckyBonus = 0f;
+            else if (procCooldown <= 0f)
+            {
+                LuckyBonus = Math.Min(1f, LuckyBonus + weapon.PassiveValue);
+                procCooldown = weapon.PassiveInterval;
+            }
+        }
+
+        internal float ShieldFromDamage(float damage)
+        {
+            if (frame != Part.SeedCore || procCooldown > 0f || damage <= 0f) return 0f;
+            procCooldown = weapon.PassiveInterval;
+            return damage * weapon.PassiveValue;
+        }
+
+        internal int TakeMeteors()
+        {
+            int count = pendingMeteors;
+            pendingMeteors = 0;
+            return count;
+        }
+
+        void TickPassive(float dt)
+        {
+            procCooldown = Math.Max(0f, procCooldown - dt);
+            if (Channeling) { idleTime = 0f; return; }
+            idleTime += dt;
+            if (frame == Part.DewCore)
+            {
+                if (idleTime > weapon.PassiveInterval) firing = false;
+                firingTime = firing ? Math.Min(weapon.PassiveInterval * weapon.PassiveCount, firingTime + dt)
+                    : Math.Max(0f, firingTime - dt);
+            }
+            else if (frame == Part.GrenadeCore && idleTime >= weapon.PassiveInterval)
+            {
+                int ticks = (int)(idleTime / weapon.PassiveInterval);
+                idleTime -= ticks * weapon.PassiveInterval;
+                Recover(ticks * weapon.PassiveCount);
+                if (Ammo == Capacity && ReloadLeft > 0f) FinishReload();
+            }
+        }
+
+        // Count successful trigger groups, never individual pellets, modifiers or passive copies.
+        void OnAttack(Shot first, Shot second, bool paired)
+        {
+            firing = true;
+            idleTime = 0f;
+            if (stowed) reserveTime = 0f;
+            if (frame != Part.TwinStarLeafFrame && frame != Part.LilyBellStaffFrame) return;
+            if (++attackCount < weapon.PassiveCount) return;
+            attackCount = 0;
+            if (frame == Part.LilyBellStaffFrame) { pendingMeteors++; return; }
+            extras.Add(first);
+            if (paired) extras.Add(second);
+        }
         readonly IReadOnlyList<AttackMode> configured;
         readonly bool nativeCharge;
         int pending;
@@ -37,11 +102,13 @@ namespace S.Core.Weapons
         public bool Channeling { get; private set; }
         public bool Charging => charging >= 0;
 
-        public WeaponStateMachine(CompiledRound[] rounds, float baseReloadSeconds, IReadOnlyList<AttackMode> configured)
+        public WeaponStateMachine(CompiledRound[] rounds, Part frame, in WeaponRow weapon)
         {
             this.rounds = rounds;
-            this.baseReloadSeconds = baseReloadSeconds;
-            this.configured = configured;
+            this.frame = frame;
+            this.weapon = weapon;
+            baseReloadSeconds = weapon.ReloadSeconds;
+            configured = weapon.AttackModes;
             Mode = configured[0];
             for (int i = 0; i < configured.Count; i++)
                 if (configured[i] == AttackMode.Charge) nativeCharge = true;
@@ -108,7 +175,9 @@ namespace S.Core.Weapons
             public AttackMode mode;
             public int ammo, cursor, last, freeShots;
             public float cooldown, reloadDuration, reloadLeft, reserveTime, swapBuff, swapRate, refundCooldown;
-            public bool stowed;
+            public int attackCount;
+            public float firingTime, idleTime, procCooldown, lucky;
+            public bool stowed, firing;
         }
 
         internal Snapshot Capture() => new Snapshot
@@ -116,7 +185,9 @@ namespace S.Core.Weapons
             mode = Mode, ammo = Ammo, cursor = cursor, last = LastFiredSlot, cooldown = cooldown,
             reloadDuration = ReloadDuration, reloadLeft = ReloadLeft, freeShots = freeShots,
             reserveTime = reserveTime, swapBuff = swapBuff, swapRate = swapRate,
-            refundCooldown = refundCooldown, stowed = stowed
+            attackCount = attackCount, firingTime = firingTime, idleTime = idleTime,
+            procCooldown = procCooldown, lucky = LuckyBonus,
+            refundCooldown = refundCooldown, stowed = stowed, firing = firing
         };
 
         internal void Restore(Snapshot saved)
@@ -134,6 +205,12 @@ namespace S.Core.Weapons
             swapRate = saved.swapRate;
             refundCooldown = saved.refundCooldown;
             stowed = saved.stowed;
+            firing = saved.firing;
+            attackCount = saved.attackCount;
+            firingTime = saved.firingTime;
+            idleTime = saved.idleTime;
+            procCooldown = saved.procCooldown;
+            LuckyBonus = saved.lucky;
         }
 
         public void CancelCharge()
@@ -153,6 +230,12 @@ namespace S.Core.Weapons
             refundCooldown = interval;
             Recover(amount);
             return true;
+        }
+
+        internal void AutoReload()
+        {
+            // Natural recovery can make a dry fruit usable before a full manual reload.
+            if (frame != Part.GrenadeCore) StartReload();
         }
 
         public void StartReload()
@@ -188,15 +271,25 @@ namespace S.Core.Weapons
         public void TickReserve(float dt)
         {
             stowed = true;
-            cooldown = Math.Max(0f, cooldown - dt);
-            refundCooldown = Math.Max(0f, refundCooldown - dt);
+            if (frame == Part.JellyfishFrame) Tick(dt);
+            else
+            {
+                TickPassive(dt);
+                cooldown = Math.Max(0f, cooldown - dt);
+                refundCooldown = Math.Max(0f, refundCooldown - dt);
+            }
             if (Effects.ReserveSeconds <= 0f || Ammo == Capacity) return;
             reserveTime += dt;
-            if (reserveTime >= Effects.ReserveSeconds) FinishReload();
+            if (reserveTime >= Effects.ReserveSeconds)
+            {
+                FinishReload();
+                reserveTime = 0f;
+            }
         }
 
         public void Tick(float dt)
         {
+            TickPassive(dt);
             cooldown = Math.Max(0f, cooldown - dt);
             refundCooldown = Math.Max(0f, refundCooldown - dt);
             swapBuff = Math.Max(0f, swapBuff - dt);
@@ -209,9 +302,18 @@ namespace S.Core.Weapons
         public bool PayBeamTick()
         {
             if (!Channeling) return false;
-            if (Ammo < beamFee) { EndChannel(); StartReload(); return false; }
+            if (Ammo < beamFee) { EndChannel(); AutoReload(); return false; }
             Ammo -= beamFee;
             return true;
+        }
+
+        internal float ReadyRange
+        {
+            get
+            {
+                int i = Next();
+                return i < 0 ? 0f : rounds[i].Shot.Range;
+            }
         }
 
         int Next()
@@ -225,7 +327,9 @@ namespace S.Core.Weapons
             return -1;
         }
 
-        float Rate => Effects.FireRate * (swapRate > 0f ? 1f + Effects.SwapRate : 1f);
+        float Rate => (Effects.FireRate + (frame == Part.DewCore
+            ? weapon.PassiveValue * (int)(firingTime / weapon.PassiveInterval) / weapon.PassiveCount : 0f))
+            * (swapRate > 0f ? 1f + Effects.SwapRate : 1f);
         public bool Trigger(bool pressed, bool held, float dt, out Shot shot)
         {
             shot = default;
@@ -390,7 +494,7 @@ namespace S.Core.Weapons
             int fee = Fee(costA + costB);
             int nextBeamFee = Fee((laserA ? costA : 0f) + (laserB ? costB : 0f));
             if (store && (laserA || laserB)) fee += nextBeamFee * ((laserA ? first : second).BeamTicks - 1);
-            if (Ammo < fee) { StartReload(); return false; }
+            if (Ammo < fee) { AutoReload(); return false; }
 
             if (!store) extras.Clear();
             shot = first;
@@ -405,11 +509,12 @@ namespace S.Core.Weapons
                 Ammo -= fee - beamFee;
             }
             else Ammo -= fee;
+            OnAttack(first, second, other != null);
             if (freeShots > 0) freeShots--;
             LastFiredSlot = index;
             cursor = (index + 1) % rounds.Length;
             cooldown = r.Delay * cadence / Rate;
-            if (Ammo == 0 && !Channeling) StartReload();
+            if (Ammo == 0 && !Channeling) AutoReload();
             return true;
         }
     }
