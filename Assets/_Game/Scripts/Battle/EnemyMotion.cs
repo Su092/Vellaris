@@ -128,7 +128,7 @@ namespace S.Battle
             foreach (var j in joints)
                 if (j.part == Part.Foot) feet[count++] = new Foot(j, tripod, pincer);
             skinBones = skin.bones;
-            spec.soles ??= EnemySole.Build(model, skin, height, ray || moons);
+            spec.soles ??= EnemySole.Build(model, skin, height, flying);
             if (feet.Length >= 3) Foot.BindStance(feet, spec.soles, skinBones);
             foreach (var sole in spec.soles)
                 footprint = Mathf.Max(footprint, Vector3.ProjectOnPlane(sole.centre, Vector3.up).magnitude);
@@ -162,6 +162,7 @@ namespace S.Battle
             moonFlow?.Reset(flightPhase);
             flapRate = Range(.9f, 1.06f);
             lungeSide = noise.Next(2) == 0 ? -1 : 1;
+            landingCarry = Vector3.zero;
             FlightHeight = flightRate = weight = weightRate = 0f;
             upper = upperVelocity = gaze = gazeVelocity = interest = Vector3.zero;
             looking = hitImpulse = dying = wasShot = onSurface = false;
@@ -283,9 +284,12 @@ namespace S.Battle
             if (onSurface) bounce.SetLocalPositionAndRotation(levelPose.position, levelPose.rotation);
             onSurface = (cobra || soft || feet.Length >= 3) && surface.normal.y > .7f;
             if (clip == spec.death && !dying)
+            {
+                landingNormal = surface.normal.y > .7f ? surface.normal : Vector3.up;
                 deathGround = onSurface ? 0f : surface.normal.y > .7f
                     ? -surface.GetDistanceToPoint(model.position) / surface.normal.y
                     : flying ? -spec.hoverHeight - FlightHeight : 0f;
+            }
             Evaluate(clip, time, dt, localVelocity, aim);
             if (!onSurface) return;
             levelPose = new Pose(bounce.localPosition, bounce.localRotation);
@@ -312,6 +316,9 @@ namespace S.Battle
             // Only planar travel advances gait. Status, strafing and collision slowdown
             // are already in the motor velocity. Never scale the combat or spring clock.
             var travel = walk ? Vector3.ProjectOnPlane(localVelocity, Vector3.up) : Vector3.zero;
+            if (flying && !ray && dt > 0f)
+                landingCarry = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(localVelocity, Vector3.up) * .14f,
+                    height * model.lossyScale.y * (moons ? .11f : .25f));
             float speed = travel.magnitude;
             float cycles = speed * cyclesPerMeter;
             pose.Advance(dt, travel, flying ? .32f * cycles : cycles, gaze.x, hitImpulse);
@@ -464,17 +471,22 @@ namespace S.Battle
 
         internal const float RuptureTime = 16f / 24f;
 
+        // This also marks the last pose captured by the shell effect.
+        internal float BurstTime => !flying ? RuptureTime : moons ? .28f : ray ? .29f : .31f;
+
         void Death(float time, float dt)
         {
+            bool landed = flying && time >= BurstTime;
+            if (landed) time = BurstTime;
             // Settle the wisps into the support hull during the fall.
-            moonFlow?.Apply(1f - Ease(0f, .32f, time));
+            moonFlow?.Apply(1f - Ease(.11f, BurstTime, time), time);
             if (!dying)
             {
                 dying = true;
                 previousBounce = new Pose(bounce.localPosition, bounce.localRotation);
                 previousScale = bounce.localScale;
-                previousFloor = 0f;
-                if (spec.soles.Length > 0)
+                previousFloor = flying ? FlightSupport(moons ? core.bone : null) : 0f;
+                if (!flying && spec.soles.Length > 0)
                 {
                     previousFloor = float.PositiveInfinity;
                     foreach (var sole in spec.soles)
@@ -484,22 +496,30 @@ namespace S.Battle
                 {
                     j.previous = new Pose(j.bone.localPosition, j.bone.localRotation);
                     j.previousScale = j.bone.localScale;
+                    if (moons && j.part == Part.Upper) upperFloor = FlightSupport(j.bone);
+                    if (moons && j.part == Part.Lower) lowerFloor = FlightSupport(j.bone);
                 }
             }
-            // Supply the full rebound pose even on the frame that hides the skin.
-            // The rupture effect takes its one mesh snapshot after this solve.
-            spec.death.SampleAnimation(model.gameObject, time);
+            // Reuse the clip's hide key on impact. The pose below stays at the
+            // exact contact time even when the renderer skipped past it.
+            spec.death.SampleAnimation(model.gameObject, landed ? RuptureTime : time);
             foreach (var j in joints)
             {
                 j.bone.SetLocalPositionAndRotation(j.previous.position, j.previous.rotation);
                 j.bone.localScale = j.previousScale;
             }
-            float compress = Ease(0f, S.World.EnemyRupture.CompressionEnd, time);
+            float compress = flying ? Ease(.055f, BurstTime, time)
+                : Ease(0f, S.World.EnemyRupture.CompressionEnd, time);
             float expand = Ease(.515f, RuptureTime, time);
             float scale = 1f - .20f * compress + .40f * expand;
             bounce.SetLocalPositionAndRotation(previousBounce.position * scale, previousBounce.rotation);
             bounce.localScale = previousScale * scale;
-            float floor = Mathf.Lerp(previousFloor, deathGround, Ease(0f, flying ? .32f : .16f, time));
+            if (flying)
+            {
+                Land(time);
+                return;
+            }
+            float floor = Mathf.Lerp(previousFloor, deathGround, Ease(0f, .16f, time));
             if (floating)
             {
                 // Keep the wave travelling down the arms while the cap folds.

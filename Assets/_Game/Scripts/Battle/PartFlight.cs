@@ -22,6 +22,14 @@ namespace S.Battle
         {
             switch (shot.Trajectory)
             {
+                case Part.Split:
+                    // A split round may follow its original local target, never acquire a distant one.
+                    if (locked && locked.isActiveAndEnabled && !locked.IsDead)
+                    {
+                        var toTarget = locked.Aim - point;
+                        if (toTarget.sqrMagnitude > .0001f) forward = toTarget.normalized;
+                    }
+                    break;
                 case Part.Homing:
                     if (shot.Fragment)
                     {

@@ -32,7 +32,8 @@ namespace S.Core
 
         Bubble = 55, MoonSlash, Meteor, Lance, TwinLeaf, Butterfly,
         Encore = 61, Trail, Knockback, Pull, Rest, Promote, Volley, Wildfire, Icicle, Conductor, Bounce,
-        Lucky, Critical, FarShot, Guard, Overflow, Fireworks, ShortMag, Refill, SwitchRate, Momentum, Steady
+        Lucky, Critical, FarShot, Guard, Overflow, Fireworks, ShortMag, Refill, SwitchRate, Momentum, Steady,
+        Split = 83
     }
 
     public enum PartRarity { Common, Fine, Rare, Epic, Ammo }

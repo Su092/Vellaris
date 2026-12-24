@@ -189,7 +189,9 @@ public static class EnemyRosterCheck
                 CheckSlope(motion, spec, skin);
                 CheckSockets();
             }
-            CheckDeathFloor(motion, spec, skin, bounce);
+            CheckDeathFloor(motion, spec, skin, bounce, Vector3.up);
+            if (spec.hoverHeight > 0f)
+                CheckDeathFloor(motion, spec, skin, bounce, new Vector3(.22f, 1f, -.13f));
             CheckAppendages(motion, spec, root, core);
             if (core.Find("Dome")) CheckJelly(motion, spec, skin, bounce, height);
             Debug.Log($"ENEMY MOTION {spec.model.name} idle={idle:F2} stride={stride:F2} hit={reaction:F3} " +
@@ -240,32 +242,82 @@ public static class EnemyRosterCheck
             Check(excursion[k] > 1f, root.name + " inactive joint " + paths[k]);
     }
 
-    static void CheckDeathFloor(EnemyMotion motion, EnemySpec spec, SkinnedMeshRenderer skin, Transform bounce)
+    static void CheckDeathFloor(EnemyMotion motion, EnemySpec spec, SkinnedMeshRenderer skin, Transform bounce, Vector3 normal)
     {
         var mesh = new Mesh();
         try
         {
             var root = skin.transform.parent;
             root.SetPositionAndRotation(Vector3.up * spec.hoverHeight, Quaternion.identity);
-            var ground = new Plane(Vector3.up, Vector3.zero);
+            var ground = new Plane(normal, Vector3.zero);
             motion.Reset(29);
             const float dt = 1f / 48f;
             for (int f = 0; f <= 18; f++)
                 motion.Sample(spec.attack, f * spec.attack.length * spec.impactTime / 18f, dt,
                     Vector3.zero, Vector3.forward, ground);
             Vector3 initial = bounce.localScale;
-            float minimum = 1f, previous = 1f;
+            bool flyer = spec.hoverHeight > 0f;
+            var facing = bounce.rotation;
             var vertices = new System.Collections.Generic.List<Vector3>();
+            bool moon = root.name.Contains("TwinMoon");
+            bool bee = root.name.Contains("Foldwing");
+            var bones = skin.bones;
+            var weights = skin.sharedMesh.boneWeights;
+            int Index(string name) => Array.FindIndex(bones, bone => bone.name == name);
+            int core = Index("Core"), lower = Index("Lower"), upper = Index("Upper");
+            int tail = Index("Tail"), sting = Index("Sting");
+            float Gap(int bone, float sign = 1f)
+            {
+                float floor = float.PositiveInfinity;
+                var matrix = skin.transform.localToWorldMatrix;
+                for (int i = 0; i < vertices.Count; ++i)
+                    if (weights[i].boneIndex0 == bone)
+                        floor = Mathf.Min(floor, sign * ground.GetDistanceToPoint(matrix.MultiplyPoint3x4(vertices[i])));
+                return floor;
+            }
+            float minimum = 1f, previous = 1f;
             for (int f = 0; f < 48; ++f)
             {
                 motion.Sample(spec.death, f * dt, dt, Vector3.zero, Vector3.forward, ground);
+                float t = f * dt;
+                if (flyer)
+                {
+                    bool contact = t >= motion.BurstTime;
+                    Check(skin.enabled != contact, root.name + " burst timing " + t);
+                    if (moon) Check(Quaternion.Angle(facing, bounce.rotation) < .1f, "TwinMoon body rotation");
+                    if (!contact && f != 8) continue;
+                    // Bake the hidden pose too. This is the exact mesh used by the shell effect.
+                    skin.BakeMesh(mesh, false);
+                    mesh.GetVertices(vertices);
+                    float gap = float.PositiveInfinity;
+                    foreach (var v in vertices) gap = Mathf.Min(gap, ground.GetDistanceToPoint(skin.transform.TransformPoint(v)));
+                    float x = bounce.localScale.x / initial.x;
+                    float y = bounce.localScale.y / initial.y;
+                    if (!contact)
+                    {
+                        Check(gap > .04f && x * x * y < .96f, root.name + " airborne compression");
+                        continue;
+                    }
+                    Check(y < .8f && x > .8f, root.name + " impact squash");
+                    if (moon)
+                    {
+                        float bottom = Gap(core), top = -Gap(core, -1f);
+                        Check(bottom < -.1f && top > .1f && Mathf.Abs(bottom + top) < .12f, "TwinMoon immersion");
+                        foreach (int bone in new[] { upper, lower })
+                            Check(Mathf.Abs(Gap(bone)) < .005f && -Gap(bone, -1f) < .20f, "TwinMoon crescent off ground");
+                    }
+                    else
+                    {
+                        Check(Mathf.Abs(gap) < .005f, root.name + " burst off ground " + gap);
+                        if (bee) Check(Gap(tail) < .025f && Gap(sting) > Gap(tail), "Foldwing balancing on sting");
+                    }
+                    return;
+                }
                 if (!skin.enabled)
                 {
                     Check(f == 32, root.name + " body hide timing " + f);
                     break;
                 }
-                // All rigs use the first batch's uniform death curve relative to the interrupted pose.
-                float t = f * dt;
                 float expected = 1f - .20f * Mathf.SmoothStep(0f, 1f, t / .5f)
                     + .40f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.515f, 16f / 24f, t));
                 Check((bounce.localScale - initial * expected).sqrMagnitude < 1e-8f,
@@ -282,7 +334,7 @@ public static class EnemyRosterCheck
                 mesh.GetVertices(vertices);
                 var world = skin.transform.localToWorldMatrix;
                 float low = float.PositiveInfinity;
-                foreach (var v in vertices) low = Mathf.Min(low, world.MultiplyPoint3x4(v).y);
+                foreach (var v in vertices) low = Mathf.Min(low, ground.GetDistanceToPoint(world.MultiplyPoint3x4(v)));
                 Check(low > -.005f && low < .01f, root.name + " death floor " + low);
             }
             Check(!skin.enabled && minimum <= .807f && previous > 1.12f, root.name + " death collapse");

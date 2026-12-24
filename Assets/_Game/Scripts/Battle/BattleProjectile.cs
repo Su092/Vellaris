@@ -22,7 +22,8 @@ namespace S.Battle
         readonly HashSet<Collider> contacts = new HashSet<Collider>();
         readonly PartFlight flight = new PartFlight();
         WaterDropRound payload;
-        public static void Launch(BattleSession session, Vector3 start, Vector3 direction, Shot shot, bool friendly, WaterDropRound payload = null, TwinContacts twins = null, BattleEnemy initialTarget = null)
+        public static void Launch(BattleSession session, Vector3 start, Vector3 direction, Shot shot, bool friendly, WaterDropRound payload = null, TwinContacts twins = null, BattleEnemy initialTarget = null,
+            Collider ignore = null)
         {
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new BattleFrameTrace.Span(FrameTask.Shot);
@@ -37,6 +38,7 @@ namespace S.Battle
             p.friendly = friendly;
             p.active = true;
             p.contacts.Clear();
+            if (ignore) p.contacts.Add(ignore);
             p.twins = twins;
             p.age = 0f;
             p.offset = Vector3.zero;

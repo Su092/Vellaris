@@ -37,8 +37,8 @@ namespace S.EditorTools.Balance
         public static void Run()
         {
             var db = GameDataCatalog.Current;
-            Check(Parts.Count == 59 && Parts.Available.Count(Parts.IsBullet) == 14 &&
-                Parts.Available.Select(p => db.GetPart(p).DesignId).Distinct().Count() == 59, "Catalogue IDs");
+            Check(Parts.Count == 60 && Parts.Available.Count(Parts.IsBullet) == 14 &&
+                Parts.Available.Select(p => db.GetPart(p).DesignId).Distinct().Count() == 60, "Catalogue IDs");
             Check(db.EnabledFrames.Count == 12 && db.EnabledFrames.Select(w => db.GetWeapon(w).DefaultAmmo)
                 .Distinct().Count() == 12, "Starting cores");
             foreach (Part part in Enum.GetValues(typeof(Part)))
@@ -51,6 +51,15 @@ namespace S.EditorTools.Balance
             var scale = new[] { .8f, .7f, .55f };
             for (int level = 1; level <= 3; level++)
             {
+                Check(db.GetPart(Part.Split).IconKey == "com_icon_P46" &&
+                    db.GetPartText(Part.Split).Description(level).Contains(new[] { "50%", "60%", "80%" }[level-1]),
+                    "Split display " + level);
+                var split = Build(Item(Part.DewCore), Item(Part.Split, level), null, Item(Part.FocusCore), Item(Part.DewCore));
+                Check(Fire(split).Effects.SplitCount == 0, "Split affected a left core");
+                var hit = Fire(split);
+                Check(hit.Kind == Part.FocusCore && hit.Pellets == 1 && hit.Effects.SplitCount == 3 &&
+                    Close(hit.Effects.SplitRatio, new[] { .5f, .6f, .8f }[level - 1]) &&
+                    Fire(split).Effects.SplitCount == 0, "Split scope or ratio " + level);
                 var shot = Fire(Build(Item(Part.Meteor, level)));
                 Check(shot.Pellets == 1 && shot.Burst == 1 && Close(shot.Damage, 18f * damage[level - 1]) &&
                     db.TryGetSpecialAmmo(shot.Kind, level, out var sp) && sp.MaxCount == 1 &&
@@ -97,6 +106,9 @@ namespace S.EditorTools.Balance
                 Check(reload.Ammo == reload.Capacity - 1, "Free round limit");
             }
 
+            var stackedSplit = Fire(Build(Item(Part.Split, 3), Item(Part.Split), Item(Part.DewCore)));
+            Check(stackedSplit.Effects.SplitCount == 3 && Close(stackedSplit.Effects.SplitRatio, .8f) &&
+                Close(stackedSplit.Damage, 18f * 1.1f), "Split should keep the highest tier and original damage");
             var echo = Build(Item(Part.DewCore), Item(Part.Echo, 3));
             Check(Fire(echo).Level == 1 && Fire(echo).Level == 3 && echo.CopySource(1) == 0, "Copied tier");
             var gap = Build(Item(Part.DewCore), null, Item(Part.Echo, 2));

@@ -48,7 +48,7 @@ namespace S.Battle
             Apply(1f);
         }
 
-        internal void Apply(float fade)
+        internal void Apply(float fade, float elapsed = 0f)
         {
             void Wave(int start, float phase, float amplitude)
             {
@@ -56,9 +56,9 @@ namespace S.Battle
                 skin.SetBlendShapeWeight(shapes[start], Mathf.Cos(angle) * amplitude * fade * 100f);
                 skin.SetBlendShapeWeight(shapes[start + 1], Mathf.Sin(angle) * amplitude * fade * 100f);
             }
-            Wave(0, roll, gain);
-            Wave(2, ripple, gain);
-            Wave(4, tail, .48f - .08f * trail);
+            Wave(0, roll + .56f * elapsed, gain);
+            Wave(2, ripple + .93f * elapsed, gain);
+            Wave(4, tail + .74f * elapsed, .48f - .08f * trail);
             skin.SetBlendShapeWeight(shapes[7], 55f * fade);
             skin.SetBlendShapeWeight(shapes[6], 100f * trail * fade);
         }

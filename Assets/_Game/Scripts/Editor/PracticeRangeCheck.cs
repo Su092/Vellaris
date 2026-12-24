@@ -92,6 +92,59 @@ public static class PracticeRangeCheck
         void Hit(Shot shot, float amount) =>
             game.Contact(shot, center, center.Aim, -direction, direction, amount);
 
+        var floor = game.GroundBelow(center.transform.position - game.transform.forward * 2f);
+        for (int tier = 1; tier <= 3; ++tier)
+        {
+            game.Range.Reset();
+            var split = Make(tier, Part.Split, Part.DewCore);
+            split.Damage = 10f;
+            float expected = new[] { 5f, 6f, 8f }[tier - 1];
+            int before = game.FriendlyShots.CountActive;
+            Hit(split, split.Damage);
+            Check(game.FriendlyShots.CountActive == before + 3, "Split projectile count");
+            float settle = Time.time + .25f;
+            while (Time.time < settle) yield return null;
+            Check(Near(center.Meter.Total, 10f) && Near(game.Range.Combined.Total, 10f + 3 * expected) &&
+                targets[0].Meter.Total > 0 && targets[2].Meter.Total > 0 &&
+                game.FriendlyShots.CountActive == before, $"Split hit {tier} total={game.Range.Combined.Total} center={center.Meter.Total} flying={game.FriendlyShots.CountActive}");
+
+            game.Range.Reset();
+            game.LaunchProjectile(split, floor + Vector3.up * 2, Vector3.down, false, false);
+            settle = Time.time + .25f;
+            while (Time.time < settle) yield return null;
+            Check(targets.All(t => Near(t.Meter.Total, expected)) && game.FriendlyShots.CountActive == before,
+                $"Split floor {tier} total={game.Range.Combined.Total} center={center.Meter.Total} flying={game.FriendlyShots.CountActive}");
+            Debug.Log($"SPLIT PASS tier={tier}, three rounds, each={expected}, enemy + ground");
+        }
+        game.Range.Reset();
+        var empty = Make(1, Part.Split, Part.DewCore);
+        // Just one target within five metres. The three launches should converge, not overlap.
+        var outside = game.GroundBelow(targets[0].transform.position - game.transform.right * 3.5f);
+        game.Contact(empty, null, outside, Vector3.up, Vector3.down, 10f);
+        var grouped = Object.FindObjectsByType<BattleProjectile>();
+        Check(grouped.Length == 3 && grouped.Select(p => p.transform.position).Distinct().Count() == 3,
+            "Split launch lanes");
+        float limit = Time.time + .25f;
+        while (Time.time < limit) yield return null;
+        Check(Near(targets[0].Meter.Total, 15f) && Near(game.Range.Combined.Total, 15f), "Split single target");
+        game.Range.Reset();
+        game.Combat.AreaImpact(empty, floor, Vector3.up, Vector3.down, 4f, 10f);
+        Check(game.FriendlyShots.CountActive == 3, "One split per area impact");
+        limit = Time.time + .25f;
+        while (Time.time < limit) yield return null;
+        Check(targets.All(t => Near(t.Meter.Total, 15f)), "Area split damage");
+        Debug.Log("SPLIT PASS single target and area");
+        game.Range.Reset();
+        var far = floor + Vector3.up * 12f;
+        game.Contact(empty, null, far, Vector3.up, Vector3.down, empty.Damage);
+        var free = Object.FindObjectsByType<BattleProjectile>();
+        Check(free.Length == 3 && free.All(p => p.transform.position.y > far.y && p.transform.forward.y > 0f) &&
+            Vector3.Dot(free[0].transform.forward, free[1].transform.forward) < .5f, "Split fallback direction");
+        float cutoff = Time.time + .9f;
+        while (Time.time < cutoff) yield return null;
+        Check(game.Range.Combined.Total == 0 && game.FriendlyShots.CountActive == 0, "Split fallback acquired distant targets");
+        Debug.Log("SPLIT PASS no local target");
+
         foreach (var kind in new[] { Part.FocusCore, Part.ChargeLaser })
         {
             game.Range.Reset();

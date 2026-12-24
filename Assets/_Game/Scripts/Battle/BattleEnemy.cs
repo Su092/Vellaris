@@ -757,7 +757,7 @@ namespace S.Battle
                 poseElapsed += dt;
                 float poseTime = Mathf.Min(EnemyRupture.PoseTime(clipAge, compressionDuration), clip.length);
                 // Never skip the visibility transition, even at reduced pose update rates.
-                SamplePose(poseTime, poseTime >= EnemyMotion.RuptureTime);
+                SamplePose(poseTime, poseTime >= motion.BurstTime);
             }
             if (splashPending && !body.enabled)
             {

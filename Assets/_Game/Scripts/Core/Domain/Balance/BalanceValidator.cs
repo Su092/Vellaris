@@ -160,6 +160,8 @@ namespace S.Core.Balance
         {
             bool valid = effect.Part switch
             {
+                Part.Split => effect.Count == 3 && effect.Bonus > 0f && effect.Radius > 0f &&
+                    effect.Value >= 0f && effect.Value < 60f,
                 Part.Scatter => effect.Count == 3,
                 Part.Burst => effect.Count > 1,
                 Part.Trail => effect.Interval > 0f && effect.Radius > 0f && effect.Duration > 0f,

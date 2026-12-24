@@ -7,6 +7,8 @@ namespace S.Core
     internal sealed class ShotEffects
     {
         public float PierceBonus, SpreadDegrees, PullRadius, PullSpeed, PullCooldown, BlastRadius;
+        public int SplitCount;
+        public float SplitRatio, SplitJitter, SplitRadius;
         public float TrailRadius, TrailRatio, TrailLife, TrailInterval;
         public float Knockback, KnockbackDistance, CollisionDamage;
         public float RefundChance, RefundRatio;

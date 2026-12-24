@@ -45,7 +45,7 @@ namespace S.Battle
             {
                 if (groups[b] == null) continue;
                 // Floating crescents sit above the sole cutoff, and a folded wing
-                // can land on its upper edge. These only need a single query at death.
+                // can land on its upper edge. Query only during the landing.
                 if (fullRotation)
                 {
                     var points = new Vector3[groups[b].Count];

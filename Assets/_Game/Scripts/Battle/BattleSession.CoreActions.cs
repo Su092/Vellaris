@@ -131,6 +131,57 @@ namespace S.Battle
             }
         }
 
+        internal void SplitOnHit(Shot shot, Vector3 point, Vector3 normal, BattleEnemy host, float damage)
+        {
+            var fx = shot.Effects;
+            // A fresh round keeps damage attribution, without copying links or hit effects.
+            ref readonly var ammo = ref Catalog.GetAmmo(Part.DewCore, 1);
+            var child = Fragment(shot.SourceFrame, damage * fx.SplitRatio, ammo.Speed,
+                ammo.Lifetime * shot.Duration, shot.Area);
+            var origin = host ? point : point + normal * (child.Radius + .025f);
+            var ignore = host ? host.GetComponent<Collider>() : null;
+            using var rental = UnityEngine.Pool.ListPool<BattleEnemy>.Get(out var targets);
+            if (host) targets.Add(host);
+            int first = targets.Count;
+            for (int i = 0; i < fx.SplitCount; i++)
+            {
+                var next = Combat.Nearest(origin, fx.SplitRadius, targets);
+                if (!next) break;
+                targets.Add(next);
+            }
+
+            // Give distinct nearby enemies priority, then share any remaining rounds.
+            int available = targets.Count - first;
+            float phase = available == 0 ? Random.Range(0f, 360f) : 0f;
+            var tangent = Vector3.ProjectOnPlane(Vector3.forward, normal).normalized;
+            if (tangent.sqrMagnitude < .001f) tangent = Vector3.right;
+            for (int i = 0; i < fx.SplitCount; ++i)
+            {
+                var target = available > 0 ? targets[first + i % available] : null;
+                Vector3 direction = target ? target.Aim - origin : Vector3.zero;
+                if (direction.sqrMagnitude < .0001f)
+                {
+                    // Spread around the surface instead of firing back into the ground.
+                    float yaw = phase + i * 360f / fx.SplitCount + Random.Range(-fx.SplitJitter, fx.SplitJitter);
+                    direction = Quaternion.AngleAxis(yaw, normal) * tangent + normal * .15f;
+                }
+                // Keep rounds sharing a target visibly separate until they converge.
+                var start = origin;
+                if (target && available < fx.SplitCount)
+                {
+                    int copies = 1 + (fx.SplitCount - 1 - i % available) / available;
+                    float lane = i / available - .5f * (copies - 1);
+                    Vector3 side = Vector3.Cross(normal, direction).normalized;
+                    if (side.sqrMagnitude < .001f) side = tangent;
+                    var offset = side * (lane * child.Radius * 2.5f);
+                    if (lane != 0f && !Physics.Linecast(origin, origin + offset, MapMask, QueryTriggerInteraction.Ignore))
+                        start += offset;
+                }
+                child.Trajectory = target ? Part.Split : default;
+                BattleProjectile.Launch(this, start, direction.normalized, child, true, initialTarget: target, ignore: ignore);
+            }
+        }
+
         internal void ScatterButterflies(Shot shot, Vector3 point, Vector3 dir, BattleEnemy host)
         {
             if (!Catalog.TryGetSpecialAmmo(Part.Butterfly, shot.Level, out var sp)) return;

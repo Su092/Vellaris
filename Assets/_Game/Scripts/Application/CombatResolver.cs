@@ -58,7 +58,7 @@ namespace S.AppServices
             TriggerLinks(shot, point, Vector3.up, direction, false, true);
         }
 
-        void HitTarget(Shot shot, BattleEnemy target, Vector3 point, Vector3 dir, float amount, bool direct)
+        void HitTarget(Shot shot, BattleEnemy target, Vector3 point, Vector3 dir, float amount, bool direct, bool area = false)
         {
             if (!target || target.IsDead || target.Hp <= 0f || !session.Playing) return;
             int breaks = target.PracticeBreaks;
@@ -93,6 +93,8 @@ namespace S.AppServices
             if (direct || killed) session.Hud.ConfirmHit(target.IsDead);
             if (killed) OnKill(shot, point, dir);
             else if (target.IsBoss) TriggerLinks(shot, point, -dir, dir, false, false, target);
+            if (direct && !area && !shot.Fragment && fx?.SplitCount > 0)
+                session.SplitOnHit(shot, point, Vector3.up, target, amount);
             if (shot.Kind == Part.Butterfly && !shot.Fragment)
                 session.ScatterButterflies(shot, point, dir, target);
         }
@@ -108,6 +110,8 @@ namespace S.AppServices
                 return;
             }
             if (actor) HitTarget(shot, actor, point, impactDirection ?? dir, damage, directDamage);
+            if (!actor && normal.y > 0f && !shot.Fragment && shot.Effects?.SplitCount > 0)
+                session.SplitOnHit(shot, point, normal, null, damage);
             Impact(shot, actor, point, normal, dir, damage);
             if (actor) Chain(shot, actor, point, damage);
             ReturnOnce(shot, point, normal);
@@ -140,10 +144,12 @@ namespace S.AppServices
             {
                 if (!scope.Buffer[i].TryGetComponent<BattleEnemy>(out var e) || e.IsDead) continue;
                 var axis = e.Aim - point;
-                HitTarget(shot, e, e.Aim, axis.sqrMagnitude > .001f ? axis.normalized : dir, damage, true);
+                HitTarget(shot, e, e.Aim, axis.sqrMagnitude > .001f ? axis.normalized : dir, damage, true, area: true);
                 Chain(shot, e, e.Aim, damage);
             }
             // The detonation is one impact even when the area contains several actors.
+            if (!shot.Fragment && shot.Effects?.SplitCount > 0)
+                session.SplitOnHit(shot, point, normal, null, damage);
             Impact(shot, null, point, normal, dir, damage);
             ReturnOnce(shot, point, normal);
         }

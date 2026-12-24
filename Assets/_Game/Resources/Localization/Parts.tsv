@@ -235,3 +235,7 @@ part.Steady.name	堅持不懈	Steady
 part.Steady.tag	全槍 · 站定	Weapon · Still
 part.Steady.simple	站立不動射擊時有機率不消耗彈藥，造成傷害提高。	While still, shots may cost no ammo and deal more damage.
 part.Steady.detail	站立不動射擊時有 {0}% 機率不消耗彈藥，造成傷害提高 {1}%。	While still, shots have a {0}% chance to cost no ammo and deal {1}% more damage.
+part.Split.name	分裂	Split
+part.Split.tag	右側 · 分裂	Right · Split
+part.Split.simple	右側一枚核心，攻擊命中後分裂為 {0} 枚子彈造成傷害。	On impact, the core to the right splits into {0} damaging shots.
+part.Split.detail	右側一枚核心，攻擊命中後分裂為 {0} 枚子彈造成 {1}% 傷害。	On impact, the core to the right splits into {0} shots that each deal {1}% damage.

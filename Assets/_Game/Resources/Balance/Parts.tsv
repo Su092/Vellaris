@@ -1,5 +1,5 @@
 id	legacyEnumId	displayName	rarity	isBullet	isNativeCore	inRewardPool	logicScope	uiScopeDots	ammoTags	iconKey	textKey	designId
-# 配件唯一编号，须与代码中的 Part 枚举名一致	存档及场景使用的枚举数值，须保持原编号	游戏内名称，须与 PartsText.verifyName 一致	品质分类，影响展示、商店售价和宝箱升档	是否为弹芯（true 查 Ammo，false 查 PartEffects）	是否为武器原生核心（true 是，false 否）	是否进入升级、宝箱、首领奖励及商店共用抽取池（true 加入，false 排除）	实际作用对象，如 RightBullet 指右侧最近的弹芯	卡面圆点提示的范围，仅用于展示	弹芯类别标签，多项用 | 分隔，无标签填 None	飞书图标需求表「命名」列的完整资源名，如 com_icon_B01，不含扩展名	文案编号，指向 PartsText.id	本版设计编号，核心 B01 至 B14，插件 P01 至 P45
+# 配件唯一编号，须与代码中的 Part 枚举名一致	存档及场景使用的枚举数值，须保持原编号	游戏内名称，须与 PartsText.verifyName 一致	品质分类，影响展示、商店售价和宝箱升档	是否为弹芯（true 查 Ammo，false 查 PartEffects）	是否为武器原生核心（true 是，false 否）	是否进入升级、宝箱、首领奖励及商店共用抽取池（true 加入，false 排除）	实际作用对象，如 RightBullet 指右侧最近的弹芯	卡面圆点提示的范围，仅用于展示	弹芯类别标签，多项用 | 分隔，无标签填 None	飞书图标需求表「命名」列的完整资源名，如 com_icon_B01，不含扩展名	文案编号，指向 PartsText.id	本版设计编号，核心 B01 至 B14，插件 P01 至 P46
 DewCore	10	水滴弹	Ammo	true	true	true	Self	Self	Body	com_icon_B01	DewCore	B01
 FocusCore	12	聚焦核心	Ammo	true	true	true	Self	Self	Laser	com_icon_B04	FocusCore	B04
 SeedCore	14	梨花雨	Ammo	true	true	true	Self	Self	Body	com_icon_B14	SeedCore	B14
@@ -59,3 +59,4 @@ Refill	79	续杯	Common	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_P
 SwitchRate	80	接力	Common	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_P43	SwitchRate	P43
 Momentum	81	马拉松	Common	false	false	true	WholeGunBullets	WholeGun	None	com_icon_P44	Momentum	P44
 Steady	82	坚持不懈	Common	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_P45	Steady	P45
+Split	83	分裂	Rare	false	false	true	RightBullet	RightOne	None	com_icon_P46	Split	P46

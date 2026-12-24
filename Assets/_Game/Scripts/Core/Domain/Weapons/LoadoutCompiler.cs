@@ -240,6 +240,12 @@ namespace S.Core.Weapons
             float multiplier = 1f + (fx.DamageMul - 1f) * (fx.DamageMul > 1f ? strength : Math.Min(strength, 1f));
             switch (fx.Part)
             {
+                case Part.Split:
+                    f.SplitCount = fx.Count;
+                    f.SplitRatio = Math.Max(f.SplitRatio, bonus);
+                    f.SplitJitter = fx.Value;
+                    f.SplitRadius = fx.Radius;
+                    break;
                 case Part.Scatter:
                     s.Pellets = fx.Count;
                     f.SpreadDegrees = fx.Value;
