@@ -2,6 +2,7 @@ Shader "S/Battle/Resonant Contact"
 {
     Properties
     {
+        [PerRendererData] _FocusHit ("Focus hit", Float) = 0
         [PerRendererData] _Phase ("Pulse phase", Range(0,1)) = 0
         [PerRendererData] _RingInk ("Ring ink", Vector) = (.50,.77,.65,1)
         [PerRendererData] _CoreInk ("Core ink", Vector) = (1,.95,.82,1)
@@ -18,7 +19,7 @@ Shader "S/Battle/Resonant Contact"
             #pragma fragment frag
             float _GameFxFade;
             #include "UnityCG.cginc"
-            float _Phase;
+            float _Phase, _FocusHit;
             half4 _RingInk, _CoreInk;
             half4 frag(v2f_img i) : SV_Target
             {
@@ -35,6 +36,18 @@ Shader "S/Battle/Resonant Contact"
                           * smoothstep(.12,.27,r) * (1-smoothstep(.30,.67,r+t*.24));
                 float core = exp(-r*r*24)*(1-t);
                 float alpha = saturate(ring*.87+echo+rays+core) * (1-smoothstep(.38,1,t));
+                if (_FocusHit > .5)
+                {
+                    half3 jade = half3(.62,.82,.77);
+                    half3 glaze = half3(1,.965,.875);
+                    #ifndef UNITY_COLORSPACE_GAMMA
+                        jade = GammaToLinearSpace(jade);
+                        glaze = GammaToLinearSpace(glaze);
+                    #endif
+                    float heat = exp(-r*r*17);
+                    float fire = saturate(.84*heat+.34*ring+.24*rays);
+                    return half4(lerp(jade,glaze,heat),fire*(1-smoothstep(.48,1,t))*(1-_GameFxFade));
+                }
                 return half4(lerp(_RingInk.rgb,_CoreInk.rgb,saturate(core+rays+echo)),alpha * (1 - _GameFxFade));
             }
             ENDCG

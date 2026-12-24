@@ -5,48 +5,98 @@ Shader "S/Battle/Horn Pressure Wave"
         [PerRendererData] _WaveMask ("Surviving wavefront", 2D) = "white" {}
         [PerRendererData] _WavePhase ("Ripple phase", Float) = 0
         [PerRendererData] _Progress ("Lifetime fraction", Range(0,1)) = 0
+        [PerRendererData] _WaveAge ("Flight seconds", Float) = 0
+        [PerRendererData] _FrontDepth ("Curvature", Float) = 1.15
     }
     SubShader
     {
-        Tags { "Queue"="Transparent" "RenderType"="Transparent" }
-        Cull Off ZWrite Off
+        Tags { "Queue"="Transparent" "RenderType"="Transparent" "DisableBatching"="True" }
+        Cull Back ZWrite Off
         Blend SrcAlpha OneMinusSrcAlpha
+
+        CGINCLUDE
+        #include "UnityCG.cginc"
+        float _GameFxFade, _Progress, _WavePhase, _WaveAge, _FrontDepth;
+        sampler2D _WaveMask;
+
+        struct WaveVertex
+        {
+            float4 pos : SV_POSITION;
+            float2 mask : TEXCOORD0;
+            half4 color : COLOR;
+        };
+
+        WaveVertex band(appdata_base v, float layer, float radius, float width, float weight)
+        {
+            // The delivered C ring is tilted around Y. Resolve its in-plane
+            // and depth coordinates without editing the shared FBX or its UVs.
+            float2 axis = float2(.590996,.806674);
+            float2 ring = float2(dot(v.vertex.xz,axis),v.vertex.y);
+            float axial = dot(v.vertex.xz,float2(-axis.y,axis.x));
+            float2 dir = normalize(ring);
+            float across = (length(ring)-.886)/.051;
+            float a = atan2(dir.y,dir.x);
+            float phase = _WavePhase-layer*1.65;
+            float pulse = sin(3*a+phase)*.013 + sin(5*a-phase*.82)*.007;
+            float swell = sin(phase*1.5)*.012;
+            // Every band follows the same curved front as HornWave.Sweep.
+            float2 p = dir*(radius+pulse+swell+width*across);
+            float z = -_FrontDepth*dot(p,p) + axial*(1-.17*layer);
+            WaveVertex o;
+            o.pos = UnityObjectToClipPos(float3(p,z));
+            o.mask = p*.5+.5;
+            float start = layer*.052;
+            float entry = layer==0 ? 1 : smoothstep(start,start+.065,_WaveAge);
+            float fade = 1-smoothstep(.80,1-.035*layer,_Progress);
+            float highlight = pow(saturate(.5+.5*cos(2*a+phase*.74)),6);
+            float ridge = smoothstep(-.6,.42,across);
+            float3 jade = lerp(float3(.57,.81,.77),float3(.67,.84,.80),layer*.5);
+            float3 ivory = float3(1,.975,.90);
+            // Keep a readable porcelain rim while letting the scene show through the glaze.
+            float opacity = lerp(.42,.72,ridge);
+            float3 pigment = lerp(jade,ivory,saturate(ridge*(1-.22*layer)+highlight*.28));
+            #ifndef UNITY_COLORSPACE_GAMMA
+                pigment = GammaToLinearSpace(pigment);
+            #endif
+            float arc = .88+.12*cos(3*a-phase);
+            if (layer>1.5) arc *= smoothstep(-.9,-.18,cos(4*a+phase*.7));
+            o.color = half4(pigment,opacity*weight*entry*fade*arc);
+            return o;
+        }
+        WaveVertex tail(appdata_base v) { return band(v,2,.916,.031,.30); }
+        WaveVertex echo(appdata_base v) { return band(v,1,.713,.039,.55); }
+        WaveVertex front(appdata_base v) { return band(v,0,.495,.063,1); }
+
+        half4 frag(WaveVertex i) : SV_Target
+        {
+            half coverage = smoothstep(.36,.80,tex2D(_WaveMask,i.mask).r);
+            i.color.a *= coverage*(1-_GameFxFade);
+            return i.color;
+        }
+        ENDCG
+
         Pass
         {
+            Name "Tail"
             CGPROGRAM
-            #pragma vertex vert_img
+            #pragma vertex tail
             #pragma fragment frag
-            float _GameFxFade;
-            #include "UnityCG.cginc"
-            sampler2D _WaveMask;
-            float _Progress, _WavePhase;
-
-            // Move each crest across the curved surface so the cover mask stays in world alignment.
-            float ring(float2 p, float radius, float phase, float width)
-            {
-                float t = phase + .48*sin(.69*phase);
-                float2 offset = float2(sin(t) + .37*sin(1.81*t), cos(1.27*t) + .33*sin(2.07*t));
-                float2 q = p - .022*offset;
-                float angle = atan2(q.y, q.x + .000001);
-                float ripple = .014*sin(3*angle + t) + .009*sin(5*angle - 1.35*t);
-                float d = abs(length(q) - radius + ripple);
-                float aa = clamp(fwidth(length(q)), .007, .065);
-                float crest = 1 - smoothstep(width, width + aa, d);
-                float glow = exp(-48*d);
-                return (.84*crest + .16*glow) * (.88 + .12*cos(2*angle + .58*t));
-            }
-
-            half4 frag(v2f_img i) : SV_Target
-            {
-                float2 p = i.uv*2-1;
-                float rear = ring(p, .92, _WavePhase*.83 + 4.7, .014);
-                float middle = ring(p, .68, _WavePhase*1.19 + 12.3, .012);
-                float leading = ring(p, .42, _WavePhase*1.47 + 1.9, .010);
-                float strength = .92*rear + .74*middle + .69*leading;
-                float coverage = smoothstep(.25,.75,tex2D(_WaveMask,i.uv).r);
-                float3 tint = lerp(float3(.68,.88,.78), float3(1,.965,.84), saturate(rear+.7*leading));
-                return half4(tint, (1 - _GameFxFade) * strength * coverage * saturate(1-_Progress));
-            }
+            ENDCG
+        }
+        Pass
+        {
+            Name "Echo"
+            CGPROGRAM
+            #pragma vertex echo
+            #pragma fragment frag
+            ENDCG
+        }
+        Pass
+        {
+            Name "Front"
+            CGPROGRAM
+            #pragma vertex front
+            #pragma fragment frag
             ENDCG
         }
     }

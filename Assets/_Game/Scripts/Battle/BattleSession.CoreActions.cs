@@ -135,9 +135,10 @@ namespace S.Battle
         {
             var fx = shot.Effects;
             // A fresh round keeps damage attribution, without copying links or hit effects.
-            ref readonly var ammo = ref Catalog.GetAmmo(Part.DewCore, 1);
-            var child = Fragment(shot.SourceFrame, damage * fx.SplitRatio, ammo.Speed,
-                ammo.Lifetime * shot.Duration, shot.Area);
+            // Preserve shard flight independently of the slower DewCore round.
+            const float shardSpeed = 64f, shardLifetime = .75f;
+            var child = Fragment(shot.SourceFrame, damage * fx.SplitRatio, shardSpeed,
+                shardLifetime * shot.Duration, shot.Area);
             var origin = host ? point : point + normal * (child.Radius + .025f);
             var ignore = host ? host.GetComponent<Collider>() : null;
             using var rental = UnityEngine.Pool.ListPool<BattleEnemy>.Get(out var targets);

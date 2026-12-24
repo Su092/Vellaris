@@ -481,7 +481,9 @@ namespace S.Battle
             if (muzzle && !(round is WaterGrenadeRound) &&
                 Physics.Linecast(PlayerAimPosition, origin, out var cover, MapMask, QueryTriggerInteraction.Ignore))
             {
-                if (round) round.ImpactAt(this, shot, cover, direction);
+                if (round is WaterDropRound dew && shot.Kind == Part.DewCore && !shot.Fragment)
+                    dew.Splash(this, cover, direction, shot.Radius, white, dew: true);
+                else if (round) round.ImpactAt(this, shot, cover, direction);
                 else if (shot.Kind != Part.Gravity)
                     SplashAt(cover, direction, shot.Radius, true);
                 Contact(shot, null, cover.point, cover.normal, direction, shot.Damage);

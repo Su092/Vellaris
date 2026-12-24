@@ -143,6 +143,107 @@ namespace S.Battle
             }
         }
 
+        // Local four-way glint for the single-target fourth hit.
+        internal void FocusBurst(Vector3 point, Vector3 direction)
+        {
+            Vector3 axis = direction.sqrMagnitude > .001f ? direction.normalized : transform.forward;
+            var plane = Quaternion.FromToRotation(Vector3.up, axis);
+            Vector3 center = point - axis * .045f;
+            Dab(center, Vector3.zero, Pearl, .105f, .095f, 0f, 4.2f);
+            Dab(center, Vector3.zero, Pearl, .095f, .085f, 90f, 3.6f);
+            for (int i = 0; i < 4; i++)
+            {
+                float angle = i * Mathf.PI * .5f + .32f;
+                Vector3 ray = plane * Radial(angle);
+                var stroke = Begin(center, 6, .038f, .18f, true);
+                if (stroke)
+                {
+                    for (int j = 0; j < 6; j++)
+                        stroke.SetPosition(j, plane * Radial(angle + (j - 2.5f) * .145f) * .48f);
+                }
+                Dab(center + ray * .09f, ray * 2.8f - axis * .25f,
+                    i % 2 == 0 ? Pearl : Jade, .064f, .19f, 25f + i * 90f, 2.1f);
+            }
+        }
+
+        // Presentation has its own random stream. Skip the previous two silhouettes so
+        // adjacent pulses and a pair of pierced targets don't repeat the same flash.
+        readonly System.Random laserRandom = new System.Random();
+        int lastLaserStyle = -1, previousLaserStyle = -1;
+
+        internal void LaserHit(SpecialAmmoPresentation art, Vector3 point, Vector3 normal, float charge, float radius)
+        {
+            int choices = lastLaserStyle < 0 ? 4 : previousLaserStyle < 0 ? 3 : 2;
+            int style = laserRandom.Next(choices);
+            int low = Mathf.Min(lastLaserStyle, previousLaserStyle);
+            int high = Mathf.Max(lastLaserStyle, previousLaserStyle);
+            if (low >= 0 && style >= low) style++;
+            if (high >= 0 && style >= high) style++;
+            previousLaserStyle = lastLaserStyle;
+            lastLaserStyle = style;
+
+            float turn = (float)laserRandom.NextDouble() * 360f;
+            float scale = .90f + .20f * (float)laserRandom.NextDouble();
+            float spin = laserRandom.Next(2) == 0 ? -1f : 1f;
+            var plane = SpecialAmmoPresentation.OnSurface(normal);
+            var center = point + normal * .032f;
+            float size = (.053f + .022f * charge) * scale;
+            float crest = style == 0 ? 1f : style == 1 ? .60f : style == 2 ? .48f : .67f;
+            float span = Mathf.Max(.27f, radius * (3.8f + charge)) * scale;
+            art.Play("LaserActorContact", point + normal * .018f, plane * Quaternion.AngleAxis(turn, Vector3.up),
+                span * crest, .115f, .70f, 1.14f, spin: Vector3.up * (spin * 265f));
+
+            if (style == 0) // Crossed glints
+            {
+                Dab(center, normal * .22f, Pearl, size, .085f, turn, 4.3f);
+                Dab(center, normal * .22f, Ice, size * .88f, .10f, turn + 90f, 3.4f);
+            }
+            else if (style == 1) // Two curled arcs
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    var arc = Begin(center, 8, size * .55f, .135f, true);
+                    if (!arc) break;
+                    for (int j = 0; j < 8; j++)
+                    {
+                        float a = turn * Mathf.Deg2Rad + i * Mathf.PI + spin * j * .24f;
+                        // Curl the tips away from the surface so the profile reads side-on.
+                        Vector3 edge = plane * Radial(a) * (2.1f + .12f * j);
+                        arc.SetPosition(j, (edge + normal * (.042f * j * j)) * size);
+                    }
+                }
+                Dab(center, normal * .18f, Ice, size * 1.45f, .095f, turn, 1f);
+            }
+            else // Three broad petals or a fan of five small porcelain sparks
+            {
+                bool petals = style == 2;
+                int count = petals ? 3 : 5;
+                for (int i = 0; i < count; i++)
+                {
+                    float a = turn * Mathf.Deg2Rad + (petals ? i * 2.0944f : (i - 2) * .54f);
+                    var ray = plane * Radial(a);
+                    float speed = size * (petals ? 17f : (i % 2 == 0 ? 27f : 16f));
+                    float lift = petals ? .22f + i * .60f : .35f + (2 - Mathf.Abs(i - 2)) * .83f;
+                    Dab(center + ray * size, ray * speed + normal * lift,
+                        i % 2 == 0 ? Pearl : Ice, size * (petals ? .92f : .56f),
+                        petals ? .125f : .135f, a * Mathf.Rad2Deg, petals ? 1.95f : 2.75f);
+                }
+            }
+        }
+
+        internal void LaserWall(Vector3 point, Vector3 normal, float charge)
+        {
+            Vector3 center = point + normal * .032f;
+            var plane = Quaternion.FromToRotation(Vector3.up, normal);
+            float phase = Time.time * 4.6f;
+            for (int i = 0; i < 4; i++)
+            {
+                var ray = plane * Radial(phase + i * 1.57f);
+                Dab(center + ray * .085f, ray * (1.95f + charge * .62f + (i % 2) * .74f) + normal * .50f,
+                    i % 2 == 0 ? Pearl : Jade, .063f + charge * .015f, .165f, i * 90f + phase * Mathf.Rad2Deg, 1.95f);
+            }
+        }
+
         internal void Blast(Vector3 point, Vector3 normal, float radius)
         {
             Ring(point+normal*.04f,normal,radius,.31f);

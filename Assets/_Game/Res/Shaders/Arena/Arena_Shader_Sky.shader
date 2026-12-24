@@ -13,12 +13,12 @@ Shader "S/Outdoor/Procedural Sky"
             #pragma target 3.0
             #include "UnityCG.cginc"
             float _Night, _ArenaGreenBlend;
-            float _ArenaTonePreview;
+            float _ArenaTonePreview, _ArenaDaylight;
             float3 _ToneZenith, _ToneHorizon, _ToneCloud, _ToneFarHills, _ToneCliffLight, _ToneCliffShade;
             float3 SkyTone(float3 day, float3 night, float3 green, float3 preview)
             {
                 if (_ArenaTonePreview > .5) return preview;
-                return lerp(lerp(day / 255., night, saturate(_Night)),green / 255.,_ArenaGreenBlend);
+                return lerp(lerp(lerp(day / 255., preview, _ArenaDaylight), night, saturate(_Night)),green / 255.,_ArenaGreenBlend);
             }
             struct Interpolators { float4 pos : SV_POSITION; float3 ray : TEXCOORD0; };
             Interpolators vert(float4 vertex : POSITION)

@@ -15,6 +15,10 @@ namespace S.Battle
         BattleSession session;
         float age, size, directionBias, durationScale;
         Vector3 spreadScale;
+        MaterialPropertyBlock finish;
+        static readonly int Splash = Shader.PropertyToID("_SplashEffect");
+        static readonly int DewFinish = Shader.PropertyToID("_DewFinish");
+        bool dewEnemyHit;
 
         static SkinnedMeshRenderer AddSurface(Transform parent, string name)
         {
@@ -23,9 +27,6 @@ namespace S.Battle
             var renderer = go.AddComponent<SkinnedMeshRenderer>();
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
-            var block = new MaterialPropertyBlock();
-            block.SetFloat("_SplashEffect", 1f);
-            renderer.SetPropertyBlock(block);
             return renderer;
         }
 
@@ -35,6 +36,7 @@ namespace S.Battle
             {
                 var go = new GameObject("Ink impact");
                 var effect = go.AddComponent<BattleImpactSplash>();
+                effect.finish = new MaterialPropertyBlock();
                 effect.droplets = AddSurface(go.transform, "Airborne droplets");
                 effect.stain = AddSurface(go.transform, "Contact stain");
                 return effect;
@@ -43,20 +45,26 @@ namespace S.Battle
                 s => s.gameObject.SetActive(false), s => Destroy(s.gameObject), maxSize: 48);
         }
 
-        static void Bind(SkinnedMeshRenderer surface, Mesh mesh, Material pigment)
+        void Bind(SkinnedMeshRenderer surface, Mesh mesh, Material pigment, bool dew)
         {
             surface.sharedMesh = mesh;
             surface.localBounds = mesh.bounds;
             surface.sharedMaterial = pigment;
+            // Rebind the finish on every reuse, including enemy ink and non-dew impacts.
+            finish.Clear();
+            finish.SetFloat(Splash, 1f);
+            if (dew) finish.SetFloat(DewFinish, surface == stain ? .58f : 1f);
+            surface.SetPropertyBlock(finish);
         }
 
         internal void Burst(BattleSession owner, Vector3 point, Vector3 normal, Vector3 tangent,
-            float bias, float extent, Material pigment, Mesh sprayMesh, Mesh stainMesh, float duration = 1f)
+            float bias, float extent, Material pigment, Mesh sprayMesh, Mesh stainMesh, float duration = 1f, bool dew = false)
         {
             session = owner;
             age = 0f;
             size = extent;
             durationScale = duration;
+            dewEnemyHit = dew && !stainMesh;
             directionBias = bias;
             spreadScale = new Vector3(1f - .42f * bias, 1f - .38f * bias, 1f + .52f * bias);
             var rotation = tangent.sqrMagnitude > .000001f
@@ -67,11 +75,11 @@ namespace S.Battle
             droplets.transform.localRotation = Quaternion.Euler(0f, Random.Range(-yawRange, yawRange), 0f);
             transform.SetPositionAndRotation(point + normal * .006f, rotation);
             droplets.enabled = true;
-            Bind(droplets, sprayMesh, pigment);
+            Bind(droplets, sprayMesh, pigment, dew);
             stain.enabled = stainMesh != null;
             if (stain.enabled)
             {
-                Bind(stain, stainMesh, pigment);
+                Bind(stain, stainMesh, pigment, dew);
                 stain.transform.localRotation = Quaternion.Euler(0f, Random.Range(-yawRange, yawRange), 0f);
             }
             SetPose();
@@ -87,7 +95,8 @@ namespace S.Battle
 
         void SetPose()
         {
-            float open = Mathf.SmoothStep(0f, 1f, age / CrownTime);
+            // A moving target or its death animation can hide the closed first pose.
+            float open = Mathf.SmoothStep(dewEnemyHit ? .65f : 0f, 1f, age / CrownTime);
             float scatter = Mathf.SmoothStep(0f, 1f, (age - CrownTime) / (SprayTime - CrownTime));
             float fall = Mathf.SmoothStep(0f, 1f, (age - SprayTime) / (SettleTime - SprayTime));
             droplets.enabled = age < SettleTime;

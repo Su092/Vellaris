@@ -117,7 +117,7 @@ namespace S.Battle
             focusEnd = Time.time + sp.Duration * shot.Duration;
             bool burst = ++focusHits >= sp.MaxCount;
             if (burst) focusHits = 0;
-            session.AmmoArt.Focus(this, Mathf.RoundToInt(8f * focusHits / sp.MaxCount), burst);
+            session.AmmoArt.Focus(this, focusHits, burst, focusEnd);
             return burst;
         }
 
@@ -200,7 +200,7 @@ namespace S.Battle
             cooldown = saved.cooldown;
             focusHits = saved.focusLeft > 0f ? saved.focus : 0;
             focusEnd = Time.time + saved.focusLeft;
-            if (focusHits > 0) session.AmmoArt.Focus(this, focusHits * 2, false);
+            if (focusHits > 0) session.AmmoArt.Focus(this, focusHits, false, focusEnd, true);
             status.Restore(saved.status);
             attacking = saved.attacking;
             resolved = saved.resolved;
@@ -707,6 +707,7 @@ namespace S.Battle
 #endif
             dead = true;
             focusHits = 0;
+            if (session.AmmoArt) session.AmmoArt.ClearFocus(this);
             if (bossGuide) bossGuide.SetActive(false);
             Hp = 0f;
             box.enabled = false;

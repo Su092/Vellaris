@@ -19,6 +19,7 @@ namespace S.Battle
         float blastRadius, gravity, expiresAt;
         Vector3 previous;
         bool armed;
+        const float ReboundDuration = .18f;
         float reboundTime, compression;
         Vector3 reboundNormal;
 
@@ -111,7 +112,15 @@ namespace S.Battle
                 Vector3 surfaceVelocity = collision.rigidbody ? collision.rigidbody.GetPointVelocity(contact.point) : Vector3.zero;
                 body.linearVelocity = surfaceVelocity + Vector3.Reflect(incoming, reboundNormal) * retention;
                 compression = Mathf.Clamp01(Mathf.Abs(Vector3.Dot(incoming, reboundNormal)) / 15f);
-                reboundTime = .15f;
+                reboundTime = ReboundDuration;
+                if (round.wallSpray)
+                {
+                    var state = Random.state;
+                    session.ImpactSplashes.Get().Burst(session, contact.point, reboundNormal,
+                        Vector3.ProjectOnPlane(incoming.normalized, reboundNormal), .25f,
+                        shell.radius * (.68f + .42f * compression), session.white, round.wallSpray, null, .65f);
+                    Random.state = state;
+                }
                 return;
             }
 
@@ -147,9 +156,12 @@ namespace S.Battle
             if (reboundTime > 0f)
             {
                 reboundTime = Mathf.Max(0f, reboundTime - Time.deltaTime);
-                float squash = 1f - .32f * compression * Mathf.SmoothStep(0f, 1f, reboundTime / .15f);
+                float t = 1f - reboundTime / ReboundDuration;
+                float press = 1f - Mathf.SmoothStep(0f, 1f, t / .48f);
+                float spring = Mathf.SmoothStep(0f, 1f, (t - .35f) / .27f) * (1f - Mathf.SmoothStep(0f, 1f, (t - .62f) / .38f));
+                float squash = 1f + compression * (.12f * spring - .48f * press);
                 float widen = 1f / Mathf.Sqrt(squash);
-                visual.transform.rotation = Quaternion.Slerp(body.rotation, Quaternion.FromToRotation(Vector3.forward, reboundNormal), reboundTime / .15f);
+                visual.transform.rotation = Quaternion.Slerp(body.rotation, Quaternion.FromToRotation(Vector3.forward, reboundNormal), 1f - Mathf.SmoothStep(0f, 1f, (t - .6f) / .4f));
                 visual.transform.localScale = shell.radius * new Vector3(widen, widen, squash);
             }
             if (armed && session.Playing && Time.time >= expiresAt)

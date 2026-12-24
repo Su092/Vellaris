@@ -7,6 +7,7 @@ Shader "S/Battle/Player Ink"
         [HideInInspector] _Color ("Lamp tint", Color) = (.57,.57,.60,1)
         [HideInInspector] _TavernFill ("Room lamp strength", Float) = .32
         _PorcelainGrey ("Porcelain grey mix", Range(0, 1)) = 0
+        [PerRendererData] _DewFinish ("Dew splash glaze", Range(0,1)) = 0
         [PerRendererData] _WaterCrownGlaze ("Water crown glaze", Float) = 0
         [PerRendererData] _HandProjectionY ("Hand projection scale", Float) = 0
         [PerRendererData] _FirstPersonHands ("First person hands", Float) = 0
@@ -26,7 +27,7 @@ Shader "S/Battle/Player Ink"
 
             sampler2D _MainTex;
             float4 _MainTex_ST, _ImpactTint;
-            float _HandProjectionY, _WaterCrownGlaze, _FirstPersonHands, _ArenaNightBlend, _PorcelainGrey;
+            float _HandProjectionY, _DewFinish, _WaterCrownGlaze, _FirstPersonHands, _ArenaNightBlend, _PorcelainGrey;
             float _TavernActive;
 
             struct Varyings
@@ -91,6 +92,13 @@ Shader "S/Battle/Player Ink"
                     float glint = smoothstep(.86, .985, dot(n, halfVector));
                     colour = pigment * lerp(.86 * shade, light, diffuse) * (1 - .15 * i.viewAndCrease.w);
                     colour = lerp(colour, light, .43 * glint);
+                }
+                else if (_DewFinish > 0)
+                {
+                    // Keep the same porcelain bands as the projectile, with a small specular glint.
+                    float3 halfVector = normalize(normalize(i.viewAndCrease.xyz) + normalize(_WorldSpaceLightPos0.xyz));
+                    float shine = smoothstep(.95, .99, dot(normalize(i.normal), halfVector));
+                    colour = lerp(colour, light, shine * _DewFinish);
                 }
                 return OutputColour(colour * _ImpactTint.rgb);
             }

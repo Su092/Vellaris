@@ -41,6 +41,9 @@ MonoBehaviour:
     crownHeight: 1
     lobes: 5
   landingCrown: {fileID: 4300000, guid: 9c0b8cfdbb9ecb747a0ae5bda573726d, type: 2}
+  wallSpray: {fileID: 4300000, guid: ebfa4b37820595d43adac5b9a54c3f69, type: 2}
+  waterMarks: {fileID: 2100000, guid: f83560ec6abd49bab9eeabc948c49abd, type: 2}
+  crownFilm: {fileID: 2100000, guid: 0d0d49091c19495e85636aa253cc5403, type: 2}
   hardSpeedRetention: 0.5
   softSpeedRetention: 0.2
   gravityMultiplier: 1.35

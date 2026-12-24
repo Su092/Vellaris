@@ -20,32 +20,10 @@ namespace S.World
         }
 
         [System.Serializable]
-        struct Palette
+        sealed class Palette : LandscapeDaylight.Colours
         {
-            public Color zenith, horizon, cloud;
-            public Color farHills, cliffLight, cliffShade;
-            public Color nearLight, nearShade, farLight, farShade;
-            public Color groundLight, groundShade, foregroundShade;
             [ColorUsage(false, true)] public Color porcelainTint;
             [Range(0f, 1f)] public float inkGreenBlend;
-
-            // The outdoor shaders work in sRGB until their final output conversion.
-            public void Bind(CommandBuffer commands)
-            {
-                commands.SetGlobalVector("_ToneZenith", zenith);
-                commands.SetGlobalVector("_ToneHorizon", horizon);
-                commands.SetGlobalVector("_ToneCloud", cloud);
-                commands.SetGlobalVector("_ToneFarHills", farHills);
-                commands.SetGlobalVector("_ToneCliffLight", cliffLight);
-                commands.SetGlobalVector("_ToneCliffShade", cliffShade);
-                commands.SetGlobalVector("_ToneNearLight", nearLight);
-                commands.SetGlobalVector("_ToneNearShade", nearShade);
-                commands.SetGlobalVector("_ToneFarLight", farLight);
-                commands.SetGlobalVector("_ToneFarShade", farShade);
-                commands.SetGlobalVector("_ToneGroundLight", groundLight);
-                commands.SetGlobalVector("_ToneGroundShade", groundShade);
-                commands.SetGlobalVector("_ToneForegroundShade", foregroundShade);
-            }
         }
 
         [Tooltip("编辑时预览固定机位，播放时直接战斗。F1–F6 换色，F7 原始日景。")]

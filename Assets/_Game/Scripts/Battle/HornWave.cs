@@ -11,12 +11,13 @@ namespace S.Battle
     internal sealed class HornWave
     {
         const int Grid = 21;
-        const float MeshDepth = .16f;
         const float FrontDepth = 1.15f;
         const int EnemyMask = 1 << BattleSession.EnemyLayer;
         static readonly int Mask = Shader.PropertyToID("_WaveMask");
         static readonly int Progress = Shader.PropertyToID("_Progress");
         static readonly int WavePhase = Shader.PropertyToID("_WavePhase");
+        static readonly int WaveAge = Shader.PropertyToID("_WaveAge");
+        static readonly int Curvature = Shader.PropertyToID("_FrontDepth");
         static readonly Vector3[] front = BuildFront();
         static readonly byte[] openDisc = BuildOpenDisc();
         static Texture2D sharedOpenMask;
@@ -45,6 +46,8 @@ namespace S.Battle
         float age, lifetime, baseRadius, speed, phase, expansionSpeed = .7f;
         int maxTargets = 5;
         bool maskDirty, hasOcclusion;
+        float nextBreak;
+        int edgeBreaks;
 
         static Vector3[] BuildFront()
         {
@@ -89,6 +92,11 @@ namespace S.Battle
             round = ammo;
             shot = fired;
             renderer = surface;
+            // Allow for all three vertex-deformed bands behind the leading tip.
+            renderer.localBounds = new Bounds(Vector3.back * .55f, new Vector3(2.1f, 2.1f, 1.5f));
+            properties.SetFloat(Curvature, FrontDepth);
+            edgeBreaks = 0;
+            nextBreak = 0f;
             origin = surface.transform.position;
             rotation = surface.transform.rotation;
             forward = surface.transform.forward;
@@ -133,7 +141,7 @@ namespace S.Battle
         void Pose()
         {
             renderer.transform.position = center;
-            renderer.transform.localScale = new Vector3(1f, 1f, FrontDepth / MeshDepth) * Radius(age);
+            renderer.transform.localScale = Vector3.one * Radius(age);
             Texture2D activeMask;
             if (!hasOcclusion)
             {
@@ -160,6 +168,7 @@ namespace S.Battle
             }
             properties.SetTexture(Mask, activeMask);
             properties.SetFloat(Progress, age / lifetime);
+            properties.SetFloat(WaveAge, age);
             properties.SetFloat(WavePhase, phase + age * 5.2f);
             renderer.SetPropertyBlock(properties);
         }
@@ -201,15 +210,19 @@ namespace S.Battle
             int count = S.Infrastructure.PhysicsQuery.PhysicsQueryService.OverlapBox(
                 centre, half, rotation, EnemyMask | BattleSession.MapMask, ref contacts);
             if (count > 0 && delta.sqrMagnitude > 0f)
-                Sweep(center, delta, Radius(age), radius, count);
-            if (stopped) session.Contact(shot, null, wall.point, wall.normal, forward, shot.Damage);
+                Sweep(center, delta, Radius(age), radius, count, stopped);
+            if (stopped)
+            {
+                session.Contact(shot, null, wall.point, wall.normal, forward, shot.Damage);
+                BreakAt(wall, true);
+            }
             session.Combat.LeaveTrail(shot, center, center + delta);
             center += delta;
             age = nextTime;
             return stopped || struck.Count >= maxTargets;
         }
 
-        void Sweep(Vector3 start, Vector3 travel, float oldRadius, float newRadius, int count)
+        void Sweep(Vector3 start, Vector3 travel, float oldRadius, float newRadius, int count, bool stopped)
         {
             candidates.Clear();
             bool map = false;
@@ -237,6 +250,8 @@ namespace S.Battle
                     hasOcclusion = true;
                     maskDirty = true;
                     clear = block.distance;
+                    if (!stopped && edgeBreaks < 2 && age >= nextBreak && Mathf.Abs(block.normal.y) < .75f)
+                        BreakAt(block, false);
                 }
                 for (int j = 0; j < candidates.Count; j++)
                 {
@@ -268,6 +283,14 @@ namespace S.Battle
                 shot.AfterPierce();
                 session.InstrumentImpacts.Get().Play(session, round, c.point, c.normal, shot.Radius / .085f, c.enemy);
             }
+        }
+
+        void BreakAt(RaycastHit hit, bool terminal)
+        {
+            if (!terminal) edgeBreaks++;
+            nextBreak = age + .14f;
+            float extent = Mathf.Clamp(Radius(age) * (terminal ? .86f : .42f), .16f, .84f);
+            session.InstrumentImpacts.Get().PlayHornBreak(session, round, hit.point, hit.normal, extent);
         }
 
         static int CompareHits(Candidate a, Candidate b) => a.fraction.CompareTo(b.fraction);

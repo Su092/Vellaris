@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Battle_Round_FlowerHorn
   m_EditorClassIdentifier: Assembly-CSharp::S.Battle.HornRound
   pattern: 2
-  flight: {fileID: 4300000, guid: c0998ac7cc1c31e4e8623561daf5c07f, type: 2}
+  flight: {fileID: 3077689429394523046, guid: cab7794594bd4d72ae257d4e6ea605c3, type: 3}
   impact: {fileID: 4300000, guid: d313b233935485b40850e019df9ffb1f, type: 2}
   cadence: 1.7
   speed: 0.125

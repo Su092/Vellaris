@@ -4,6 +4,7 @@ using S.Battle;
 using S.Core;
 using S.Core.Balance;
 using S.Infrastructure.Content;
+using TwinEvent = S.Battle.InstrumentImpact.TwinEvent;
 using S.Infrastructure.PhysicsQuery;
 using UnityEngine;
 
@@ -11,6 +12,14 @@ namespace S.AppServices.SpecialAmmoServices
 {
     internal sealed class MagnetFieldService
     {
+        const float OrbitDegreesPerSecond = 120f;
+        const float FishScale = .42f * .6f;
+        // Offset from the pair's midpoint to the ivory model's local centre in the reference pose.
+        static readonly Vector3 IvoryOffset = new Vector3(-.479f, .132f, 0f);
+        const float RibbonWidth = .54f;
+        const float FullPearlDiameter = .301f;
+        const float FinalPearlDiameter = .049f;
+        const float FoldTime = .2f;
         const int Enemies = 1 << BattleSession.EnemyLayer;
 
         sealed class Pole
@@ -19,11 +28,22 @@ namespace S.AppServices.SpecialAmmoServices
             public string modelKey;
             public BattleEnemy enemy;
             public int generation;
-            public GameObject marker;
+            public GameObject marker, foldingFish;
+            public float foldStart;
             public BoxCollider body;
-            public float initialYaw;
+            public Link activeLink;
+            public float fishSince;
+            public Vector3 Rest
+            {
+                get
+                {
+                    if (!body) return LinkAnchor(this) + Vector3.up * .235f;
+                    var bounds = body.bounds;
+                    return new Vector3(bounds.center.x, bounds.max.y + .55f, bounds.center.z);
+                }
+            }
             public Vector3 normal, anchor;
-            public float attachedAt, expires;
+            public float expires;
             public bool spent, resonating, attachedToEnemy;
             public Vector3 Point => enemy ? enemy.transform.TransformPoint(anchor) : anchor;
             public bool HostAlive => !attachedToEnemy || (enemy && enemy.SpawnVersion == generation && enemy.Hp > 0f && enemy.isActiveAndEnabled);
@@ -31,13 +51,25 @@ namespace S.AppServices.SpecialAmmoServices
             public Vector3 LinePoint => attachedToEnemy ? enemy.Aim : anchor + normal * .12f;
         }
 
+        sealed class Link
+        {
+            public Pole a, b;
+            public LineRenderer line;
+            public float started, until, interval;
+        }
+
+        static readonly int Stroke = Shader.PropertyToID("_ResonanceStroke");
+        readonly MaterialPropertyBlock strokeProperties = new MaterialPropertyBlock();
+        static readonly int Poles = Shader.PropertyToID("_Poles");
+        static readonly int Current = Shader.PropertyToID("_Current");
+        readonly MaterialPropertyBlock currentProperties = new MaterialPropertyBlock();
+        readonly List<Link> links = new List<Link>();
         readonly BattleSession game;
         readonly MonoBehaviour coroutineHost;
         readonly MagneticContactSampler contacts = new MagneticContactSampler();
         readonly List<Pole> poles = new List<Pole>(16);
         readonly Dictionary<BattleEnemy, int> visiblePoles = new Dictionary<BattleEnemy, int>(16);
         readonly Stack<Dictionary<BattleEnemy, float>> cooldownMapPool = new Stack<Dictionary<BattleEnemy, float>>(4);
-        readonly FocusRound focusImpact;
         bool positive;
 
         bool Finished => game.Safe || game.Screen == ScreenState.Defeat || game.Screen == ScreenState.Victory;
@@ -46,18 +78,20 @@ namespace S.AppServices.SpecialAmmoServices
         {
             this.game = game;
             this.coroutineHost = coroutineHost;
-            focusImpact = ContentCatalog.TuningForkRound;
         }
 
         public bool NextPole() => positive = !positive;
 
         public void Attach(Shot shot, BattleEnemy target, Vector3 point, Vector3 normal)
         {
+            game.InstrumentImpacts.Get().PlayTwin(game, TwinEvent.Direct, point, normal, target, null,
+                shot.Positive, shot.Positive);
+            Shards(point, normal, shot.Positive, false);
             if (target && target.Hp <= 0f) return;
             GameDataCatalog.Current.TryGetSpecialAmmo(Part.Magnet, shot.Level, out var sp);
 
             string label = shot.Positive ? "正极" : "负极";
-            string key = shot.Positive ? "MagnetPositiveMark" : "MagnetNegativeMark";
+            string key = shot.Positive ? "TwinIvory" : "TwinInk";
             var mark = game.ObjectFactory.AcquirePooledModel(game.AmmoArt, game.ground.transform, key, label, point, Quaternion.identity, .45f);
             if (!mark)
             {
@@ -70,12 +104,12 @@ namespace S.AppServices.SpecialAmmoServices
                 shot = shot, modelKey = key, enemy = target,
                 generation = target ? target.SpawnVersion : 0,
                 anchor = target ? target.transform.InverseTransformPoint(point) : point,
-                marker = mark, attachedAt = Time.time, attachedToEnemy = target,
+                marker = mark, fishSince = Time.time, attachedToEnemy = target,
                 body = target ? target.GetComponent<BoxCollider>() : null,
-                normal = normal, initialYaw = game.eyes.transform.eulerAngles.y,
+                normal = normal,
                 expires = Time.time + sp.Duration * shot.Duration
             };
-            DrawPole(pole, false);
+            DrawPole(pole);
             poles.Add(pole);
 
             // Same-host resonance consumes one opposite mark. Nearby hosts can connect regardless of polarity.
@@ -102,131 +136,167 @@ namespace S.AppServices.SpecialAmmoServices
 
         IEnumerator RunDualPole(Pole a, Pole b, SpecialAmmoRow sp)
         {
-            float start = Time.time;
-            float until = Mathf.Min(a.expires, b.expires);
-            const float mergeTime = .12f, ignitionTime = .035f, dropTime = .09f;
+            double start = Time.timeAsDouble;
+            const float mergeTime = .65f, ignitionTime = .10f, dropTime = .25f;
             const float sequenceTime = mergeTime + ignitionTime + dropTime;
-            float landing = Mathf.Min(start + sequenceTime, until);
+            double landing = start + sequenceTime;
+            // The pair has already been consumed. Keep it alive through landing, even on a last-frame hit.
+            // Existing lines have their own fixed deadlines.
+            a.expires = b.expires = (float)landing;
             var crown = contacts.Sample(a.enemy, Vector3.up, a.enemy.Aim);
-            var head = crown.Position;
-            var offsetA = a.marker.transform.position - head;
-            var offsetB = b.marker.transform.position - head;
-            var rotA = a.marker.transform.rotation;
-            var rotB = b.marker.transform.rotation;
-            var facing = Quaternion.Euler(0f, game.eyes.transform.eulerAngles.y, 0f);
+            SetLinkedForm(a, false);
+            SetLinkedForm(b, false);
+            float initialAngle = SwimAngle(Time.time - b.fishSince);
             a.marker.SetActive(true);
             b.marker.SetActive(true);
+            var skinA = a.marker.GetComponent<MeshRenderer>();
+            var skinB = b.marker.GetComponent<MeshRenderer>();
             GameObject orb = null;
 
-            while (!Finished && a.Alive && b.Alive && Time.time < landing)
+            while (!Finished && a.Alive && b.Alive && Time.timeAsDouble + .00001 < landing)
             {
-                float phase = Mathf.InverseLerp(start, landing, Time.time) * sequenceTime;
-                head = crown.Position;
+                float phase = (float)(Time.timeAsDouble - start);
+                // Keep the orbit above the collider. Only the descent follows the animated contact.
+                var head = crown.Position;
+                var pivot = b.Rest;
                 if (phase < mergeTime)
                 {
-                    DrawMerge(a, offsetA, rotA, head, facing, phase / mergeTime);
-                    DrawMerge(b, offsetB, rotB, head, facing, phase / mergeTime);
+                    float t = phase / mergeTime;
+                    float join = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.68f, 1f, t));
+                    float angle = initialAngle + 120f * phase + 642f * t * t;
+                    var spin = game.eyes.transform.rotation * Quaternion.AngleAxis(-angle, Vector3.forward);
+                    float scale = FishScale * Mathf.Lerp(1f + .095f * Mathf.SmoothStep(0f, 1f, t * 3f), .32f, join);
+                    // The two fish take staggered strokes, quickening until the final tuck.
+                    float beat = 2f * Mathf.PI * (1.5f * t + .85f * t * t);
+                    float drive = Mathf.SmoothStep(0f, 1f, t / .15f) * (1f - join);
+                    // One shared radius. The two strokes affect orientation and fins only.
+                    var offset = spin * (IvoryOffset * (FishScale * (1f - join)));
+                    if (!a.shot.Positive) offset = -offset;
+                    DrawTurningFish(a, skinA, pivot + offset, spin, scale, beat, drive);
+                    DrawTurningFish(b, skinB, pivot - offset, spin, scale, beat, drive);
                 }
                 else
                 {
+                    var facing = game.eyes.transform.rotation;
                     if (!orb)
                     {
                         a.marker.SetActive(false);
                         b.marker.SetActive(false);
                         orb = game.ObjectFactory.AcquirePooledModel(game.AmmoArt, game.ground.transform,
-                            "MagnetLightningOrb", "共鸣闪电球", head, facing, .60f);
+                            "TwinResonance", "黑白共鸣球", head, facing, .60f);
                     }
                     if (orb)
                     {
                         float fall = Mathf.Clamp01((phase - mergeTime - ignitionTime) / dropTime);
                         float charge = Mathf.Clamp01((phase - mergeTime) / ignitionTime);
-                        float height = Mathf.Lerp(.85f, .19f, fall * fall);
+                        var apex = pivot + Vector3.up * Mathf.SmoothStep(0f, .30f, charge);
+                        var position = Vector3.Lerp(apex, head + Vector3.up * .19f, fall * fall);
                         float turn = 22f + (phase - mergeTime) * 650f;
                         var pose = orb.transform;
-                        pose.SetPositionAndRotation(head + Vector3.up * height, facing * Quaternion.Euler(11f, turn, 7f));
-                        float size = Mathf.Lerp(.46f, .60f, Mathf.Sin(charge * Mathf.PI * .5f));
+                        pose.SetPositionAndRotation(position, facing * Quaternion.Euler(11f, turn, 7f));
+                        float size = Mathf.Lerp(.18f, .60f, Mathf.Sin(charge * Mathf.PI * .5f));
                         pose.localScale = new Vector3(1f - .12f * fall, 1f + .19f * fall, 1f - .12f * fall) * size;
                     }
                 }
                 yield return null;
             }
 
-            if (orb) game.ObjectFactory.ReleasePooledModel("MagnetLightningOrb", orb);
+            if (orb) game.ObjectFactory.ReleasePooledModel("TwinResonance", orb);
             if (a.marker) a.marker.SetActive(false);
             if (b.marker) b.marker.SetActive(false);
             if (Finished || !a.Alive || !b.Alive) yield break;
 
-            MagneticImpact(a.enemy, crown, Vector3.up, 1.9f);
+            Shards(crown.Position, Vector3.up, true, true);
+            game.InstrumentImpacts.Get().PlayTwin(game, TwinEvent.Resonance, crown.Position,
+                Vector3.up, a.enemy, crown.Bone, a.shot.Positive, b.shot.Positive);
             game.Combat.Secondary(a.shot, a.enemy, a.shot.FromBase(sp.PrimaryRatio), DamageKind.Magnet);
         }
 
-        static void DrawMerge(Pole pole, Vector3 startOffset, Quaternion startRotation, Vector3 head, Quaternion facing, float t)
+        static float SwimAngle(float age) => OrbitDegreesPerSecond * age - 8f * Mathf.Sin(age * (4f * Mathf.PI / 3f));
+
+        void DrawTurningFish(Pole pole, MeshRenderer skin, Vector3 center, Quaternion spin,
+            float scale, float beat, float drive)
         {
-            float join = Mathf.SmoothStep(0f, 1f, t);
-            float sign = pole.shot.Positive ? 1f : -1f;
-            var flare = facing * Vector3.right * (sign * .19f * Mathf.Sin(t * Mathf.PI));
-            var offset = Vector3.Lerp(startOffset, Vector3.up * .85f, join) + flare;
+            float stroke = beat + (pole.shot.Positive ? 0f : 1.7f);
+            float sweep = Mathf.Sin(stroke);
             var pose = pole.marker.transform;
-            pose.SetPositionAndRotation(head + offset, Quaternion.Slerp(startRotation, facing, join));
-            pose.localScale = Vector3.one * Mathf.Lerp(.45f, .24f, join);
+            pose.SetPositionAndRotation(center, spin * Quaternion.Euler(11f * drive * sweep,
+                180f, 10f * drive * Mathf.Cos(stroke)));
+            pose.localScale = Vector3.one * scale;
+            if (!skin) return;
+            strokeProperties.SetVector(Stroke, new Vector4(drive, stroke, 0f, 0f));
+            skin.SetPropertyBlock(strokeProperties);
         }
 
-        void MagneticImpact(BattleEnemy enemy, MagneticContactSampler.Contact point, Vector3 normal, float size) =>
-            game.InstrumentImpacts.Get().Play(game, focusImpact, point.Position, normal, size, enemy, magneticBone: point.Bone);
-
-        void Discharge(Vector3 point, float size)
+        void ReleaseFold(Pole pole)
         {
-            var view = game.eyes.transform.position - point;
-            game.AmmoArt.Play("MagnetDischarge", point, SpecialAmmoPresentation.OnSurface(view), size, .22f, .34f, 1.5f);
+            if (!pole.foldingFish) return;
+            game.ObjectFactory.ReleasePooledModel(pole.shot.Positive ? "TwinIvory" : "TwinInk", pole.foldingFish);
+            pole.foldingFish = null;
+        }
+
+        void SetLinkedForm(Pole pole, bool linked)
+        {
+            string key = pole.shot.Positive
+                ? (linked ? "TwinIvoryBall" : "TwinIvory")
+                : (linked ? "TwinInkBall" : "TwinInk");
+            if (pole.modelKey == key) return;
+            var old = pole.marker;
+            var next = game.ObjectFactory.AcquirePooledModel(game.AmmoArt, game.ground.transform,
+                key, old.name, pole.Rest, Quaternion.identity, .38f);
+            if (!next) return;
+            if (linked)
+            {
+                pole.foldStart = Time.time;
+                pole.foldingFish = old;
+                old.name = "游鱼收拢";
+            }
+            else
+            {
+                ReleaseFold(pole);
+                game.ObjectFactory.ReleasePooledModel(pole.modelKey, old);
+                pole.fishSince = Time.time;
+            }
+            pole.marker = next;
+            pole.modelKey = key;
+        }
+
+        void Shards(Vector3 point, Vector3 normal, bool ivory, bool burst)
+        {
+            int count = burst ? 7 : 3;
+            var surface = SpecialAmmoPresentation.OnSurface(normal);
+            for (int i = 0; i < count; i++)
+            {
+                float angle = i * 2.4f + Time.time;
+                var dir = surface * new Vector3(Mathf.Cos(angle), .24f + (i % 3) * .31f, Mathf.Sin(angle));
+                bool white = burst ? i % 2 == 0 : ivory;
+                game.AmmoArt.Play(white ? "IvoryShard" : "InkShard", point, Quaternion.LookRotation(dir),
+                    burst ? .048f : .027f, burst ? .28f : .17f, .65f, 1f,
+                    dir * ((burst ? .64f : .32f) * (.72f + .14f * (i % 4))), new Vector3(38f, 0f, 0f));
+            }
         }
 
         IEnumerator RunMagneticLine(Pole a, Pole b, SpecialAmmoRow sp)
         {
-            var line = game.ObjectFactory.AcquirePooledLine(coroutineHost.transform, "磁力线", .09f * a.shot.Area, game.AmmoArt.EnergyStroke);
-            int nodes = sp.MaxCount;
-            line.positionCount = nodes;
-            line.numCornerVertices = 2;
-
             float started = Time.time;
+            var line = game.ObjectFactory.AcquirePooledLine(coroutineHost.transform, "磁力线", RibbonWidth * a.shot.Area, game.AmmoArt.TwinLink);
+            line.positionCount = Mathf.Max(25, sp.MaxCount);
             float until = Mathf.Min(started + sp.ExtraParam * a.shot.Duration, Mathf.Min(a.expires, b.expires));
             float interval = sp.TickInterval;
+            var link = new Link { a = a, b = b, line = line, started = started, until = until, interval = interval };
+            links.Add(link);
             float damage = a.shot.FromBase(sp.SecondaryRatio);
             var ready = cooldownMapPool.Count > 0 ? cooldownMapPool.Pop() : new Dictionary<BattleEnemy, float>(8);
             ready.Clear();
-            Vector3 lastFrom = a.Point, lastTo = b.Point;
 
             try
             {
                 while (Time.time < until && !Finished && a.HostAlive && b.HostAlive)
                 {
                     Vector3 from = a.LinePoint, to = b.LinePoint;
-                    lastFrom = from;
-                    lastTo = to;
-                    float age = Time.time - started;
-                    float flutter = Mathf.PerlinNoise(age * 13.7f, 1.71f);
-                    line.startWidth = line.endWidth = (.046f + .047f * flutter) * a.shot.Area;
-                    Vector3 axis = (to - from).normalized;
-                    Vector3 side = Vector3.Cross(axis, game.eyes.transform.forward);
-                    if (side.sqrMagnitude < .001f) side = Vector3.Cross(axis, game.eyes.transform.up);
-                    side.Normalize();
-                    Vector3 up = Vector3.Cross(axis, side);
                     float span = Vector3.Distance(from, to);
                     if (span > sp.EffectRadius * a.shot.Area) break;
-                    float amplitude = Mathf.Min(.14f * a.shot.Area, span * .055f);
-
-                    for (int i = 0; i < nodes; i++)
-                    {
-                        float t = (float)i / (nodes - 1);
-                        float bend = 4f * t * (1f - t) * amplitude;
-                        float kink = 2f * Mathf.PerlinNoise(i * 1.37f + 1.2f, age * 12f) - 1f;
-                        float drift = Mathf.Sin(i * 1.85f - age * 16f);
-                        var stroke = Vector3.Lerp(from, to, t) + bend * (side * (1.45f * kink + .31f * drift) + up * .42f * drift);
-                        if (!a.attachedToEnemy && !b.attachedToEnemy)
-                            stroke += 4f * t * (1f - t) * (.18f * Vector3.Slerp(a.normal, b.normal, t) +
-                                .15f * Mathf.Sin(t * 2f * Mathf.PI) * game.eyes.transform.right);
-                        line.SetPosition(i, stroke);
-                    }
-
+                    Vector3 axis = (to - from).normalized;
                     if (game.Playing)
                     {
                         using var scope = PhysicsQueryService.OverlapCapsule(from, to, .12f * a.shot.Area, Enemies);
@@ -238,9 +308,14 @@ namespace S.AppServices.SpecialAmmoServices
                             ready[e] = Time.time + interval;
                             float along = Mathf.Clamp(Vector3.Dot(c.bounds.center - from, axis), 0f, span);
                             Vector3 hit = from + axis * along;
-                            Vector3 view = (game.eyes.transform.position - hit).normalized;
-                            var surface = contacts.Sample(e, view, hit);
-                            MagneticImpact(e, surface, view, 1.35f);
+                            // The new endpoint already has its direct-hit flash on the first tick.
+                            if (e != a.enemy || Time.time > started)
+                            {
+                                Vector3 view = (game.eyes.transform.position - hit).normalized;
+                                var surface = contacts.Sample(e, view, hit);
+                                game.InstrumentImpacts.Get().PlayTwin(game, TwinEvent.Link, surface.Position,
+                                    view, e, surface.Bone, a.shot.Positive, b.shot.Positive);
+                            }
                             game.Combat.Secondary(a.shot, e, damage, DamageKind.Magnet);
                         }
                     }
@@ -251,48 +326,107 @@ namespace S.AppServices.SpecialAmmoServices
             {
                 ready.Clear();
                 cooldownMapPool.Push(ready);
+                links.Remove(link);
+                if (line) line.SetPropertyBlock(null);
+                game.ObjectFactory.ReleasePooledLine(line);
             }
-
-            if (game.Playing)
-            {
-                Discharge(lastFrom, .29f);
-                Discharge(lastTo, .29f);
-            }
-            game.ObjectFactory.ReleasePooledLine(line);
         }
 
-        void DrawPole(Pole pole, bool both)
+        // Ground markers sit clear of short grass.
+        static Vector3 LinkAnchor(Pole pole) =>
+            pole.attachedToEnemy ? pole.LinePoint : pole.Point + pole.normal * .40f;
+
+        // A spent pair may finish its resonance while its existing damage link is still live.
+        static Vector3 RibbonEnd(Pole pole) =>
+            !pole.resonating && pole.marker && pole.marker.activeSelf ? pole.marker.transform.position : pole.Rest;
+
+        static float FoldEnd(float start, float until) => start + Mathf.Min(FoldTime, (until - start) * .5f);
+
+        static float PearlDiameter(float foldedAt, float until)
         {
-            float age = Time.time - pole.attachedAt;
-            float sign = pole.shot.Positive ? 1f : -1f;
-            Vector3 anchor;
-            Quaternion rotation;
-            if (pole.body)
+            float remaining = Mathf.Clamp01((until - Time.time) / Mathf.Max(.001f, until - foldedAt));
+            return Mathf.Lerp(FinalPearlDiameter, FullPearlDiameter, remaining);
+        }
+
+        void DrawLink(Link link)
+        {
+            if (!link.a.HostAlive || !link.b.HostAlive) return;
+            Vector3 from = RibbonEnd(link.a), to = RibbonEnd(link.b);
+            float span = Vector3.Distance(from, to);
+            float age = Time.time - link.started;
+            float fade = Mathf.SmoothStep(.3f, 1f, age / .09f) * Mathf.SmoothStep(0f, 1f, (link.until - Time.time) / .12f);
+            var line = link.line;
+            currentProperties.SetVector(Current, new Vector4(age, Mathf.Max(.01f, link.interval), span, fade));
+            // Each link shrinks on its own clock, even when another link shares a pole.
+            float widthScale = PearlDiameter(FoldEnd(link.started, link.until), link.until) / FullPearlDiameter;
+            currentProperties.SetVector(Poles, new Vector4(link.a.shot.Positive ? 1f : 0f, link.b.shot.Positive ? 1f : 0f, RibbonWidth, widthScale));
+            line.SetPropertyBlock(currentProperties);
+            // A loose arc, tied to the moving beads. The collision capsule still uses LinePoint.
+            float spanFactor = Mathf.SmoothStep(0f, 1f, span / 2.4f);
+            float sag = spanFactor * (link.a.attachedToEnemy && link.b.attachedToEnemy ? .205f : .105f);
+            float amplitude = .105f * spanFactor;
+            float phase = age * 6.4f + .32f * Mathf.Sin(age * 4.5f);
+            for (int i = 0; i < line.positionCount; i++)
             {
-                var bounds = pole.body.bounds;
-                float bob = .045f * Mathf.Sin(age * 3.8f + sign * .45f);
-                anchor = new Vector3(bounds.center.x, bounds.max.y + .38f + bob, bounds.center.z);
-                if (both)
-                {
-                    var side = Vector3.ProjectOnPlane(game.eyes.transform.right, Vector3.up).normalized;
-                    anchor += side * (sign * .275f);
-                }
-                rotation = Quaternion.Euler(0f, pole.initialYaw + sign * (18f + age * 112f), 0f);
+                float t = (float)i / (line.positionCount - 1);
+                float bow = 4f * t * (1f - t);
+                float drift = amplitude * Mathf.Sin(t * 7.1f - phase);
+                line.SetPosition(i, Vector3.Lerp(from, to, t) + Vector3.up * (bow * (drift - sag)));
             }
-            else
+        }
+
+        void DrawPole(Pole pole)
+        {
+            var link = pole.activeLink;
+            SetLinkedForm(pole, link != null);
+            float age = Time.time - pole.fishSince;
+            float appear = Mathf.SmoothStep(.45f, 1f, age / .12f);
+            float vanish = Mathf.SmoothStep(0f, 1f, (pole.expires - Time.time) / .18f);
+            float fold = 0f;
+            var fish = pole.marker;
+            if (link != null)
             {
-                anchor = pole.Point + pole.normal * .060f;
-                rotation = SpecialAmmoPresentation.OnSurface(pole.normal) * Quaternion.Euler(90f, 0f, 0f);
+                // Start the pearl inside the turn and let it take over the silhouette.
+                float foldedAt = FoldEnd(pole.foldStart, link.until);
+                fold = Mathf.InverseLerp(pole.foldStart, foldedAt, Time.time);
+                float growth = Mathf.SmoothStep(.025f, 1f, fold);
+                var pose = pole.marker.transform;
+                float diameter = growth * PearlDiameter(foldedAt, link.until);
+                pose.localScale = Vector3.one * (diameter / game.AmmoArt.TwinSphereDiameter);
+                // Sway around the visual anchor only. Keep the damage segment fixed.
+                float elapsed = Mathf.Max(0f, Time.time - foldedAt);
+                float swing = elapsed * 14f + .4f * Mathf.Sin(elapsed * 5f) + (pole.shot.Positive ? 0f : 2.4f);
+                float radius = diameter * .20f * Mathf.SmoothStep(0f, 1f, elapsed / .11f);
+                pose.position = pole.Rest + radius * (game.eyes.transform.right * Mathf.Sin(swing)
+                    + Vector3.up * (.38f * Mathf.Sin(swing * 2f + .6f)));
+                if (fold >= 1f) ReleaseFold(pole);
+                fish = pole.foldingFish;
+                if (!fish) return;
             }
-            float appear = 1f + .15f * Mathf.Exp(-age * 11f) * Mathf.Sin(age * 24f);
-            float vanish = Mathf.SmoothStep(0f, 1f, (pole.expires - Time.time) / .16f);
-            pole.marker.transform.SetPositionAndRotation(anchor, rotation);
-            pole.marker.transform.localScale = Vector3.one * (.45f * appear * vanish);
+            float angle = SwimAngle(age) + 135f * fold * fold;
+            var spin = game.eyes.transform.rotation * Quaternion.AngleAxis(-angle, Vector3.forward);
+            float tuck = Mathf.SmoothStep(0f, 1f, fold);
+            float lift = .024f * Mathf.Sin(age * (4f * Mathf.PI / 3f)) * (1f - tuck);
+            float scale = FishScale * appear * vanish * (1f - tuck);
+            var offset = spin * (IvoryOffset * (pole.shot.Positive ? scale : -scale));
+            fish.transform.SetPositionAndRotation(pole.Rest + Vector3.up * lift + offset,
+                spin * Quaternion.Euler(0f, 180f, 0f));
+            fish.transform.localScale = Vector3.one * scale;
+            if (link != null)
+                pole.marker.transform.position = Vector3.Lerp(fish.transform.position, pole.Rest, tuck);
         }
 
         public void TickLateUpdate()
         {
             visiblePoles.Clear();
+            foreach (var pole in poles) pole.activeLink = null;
+            // One marker can belong to several connections. Show the longest remaining timer.
+            foreach (var link in links)
+            {
+                if (!link.a.Alive || !link.b.Alive || link.until <= Time.time) continue;
+                if (link.a.activeLink == null || link.until > link.a.activeLink.until) link.a.activeLink = link;
+                if (link.b.activeLink == null || link.until > link.b.activeLink.until) link.b.activeLink = link;
+            }
             for (int i = poles.Count - 1; i >= 0; i--)
             {
                 var pole = poles[i];
@@ -301,13 +435,16 @@ namespace S.AppServices.SpecialAmmoServices
                     if (pole.enemy && !pole.resonating)
                     {
                         visiblePoles.TryGetValue(pole.enemy, out int mask);
-                        visiblePoles[pole.enemy] = mask | (pole.shot.Positive ? 1 : 2);
+                        if (pole.activeLink != null) mask |= pole.shot.Positive ? 1 : 2;
+                        visiblePoles[pole.enemy] = mask;
                     }
                     continue;
                 }
+                ReleaseFold(pole);
                 if (pole.marker)
                 {
-                    if (pole.Alive && game.Playing && !pole.spent) Discharge(pole.Point, .23f);
+                    if (pole.resonating && pole.marker.TryGetComponent<MeshRenderer>(out var skin))
+                        skin.SetPropertyBlock(null);
                     game.ObjectFactory.ReleasePooledModel(pole.modelKey, pole.marker);
                     pole.marker = null;
                 }
@@ -318,19 +455,23 @@ namespace S.AppServices.SpecialAmmoServices
             {
                 var pole = poles[i];
                 if (pole.resonating) continue;
-                bool both = false;
                 if (pole.enemy)
                 {
                     int mask = visiblePoles[pole.enemy];
                     int drawn = pole.shot.Positive ? 4 : 8;
-                    bool show = (mask & drawn) == 0;
+                    int connected = pole.shot.Positive ? 1 : 2;
+                    bool show = (mask & drawn) == 0 && ((mask & connected) == 0 || pole.activeLink != null);
                     if (pole.marker.activeSelf != show) pole.marker.SetActive(show);
-                    if (!show) continue;
+                    if (!show)
+                    {
+                        ReleaseFold(pole);
+                        continue;
+                    }
                     visiblePoles[pole.enemy] = mask | drawn;
-                    both = (mask & 3) == 3;
                 }
-                DrawPole(pole, both);
+                DrawPole(pole);
             }
+            foreach (var link in links) DrawLink(link);
         }
     }
 }

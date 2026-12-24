@@ -58,7 +58,8 @@ namespace S.AppServices
             TriggerLinks(shot, point, Vector3.up, direction, false, true);
         }
 
-        void HitTarget(Shot shot, BattleEnemy target, Vector3 point, Vector3 dir, float amount, bool direct, bool area = false)
+        void HitTarget(Shot shot, BattleEnemy target, Vector3 point, Vector3 dir, float amount, bool direct, bool area = false,
+            GravityFieldParticles gravity = null)
         {
             if (!target || target.IsDead || target.Hp <= 0f || !session.Playing) return;
             int breaks = target.PracticeBreaks;
@@ -67,8 +68,7 @@ namespace S.AppServices
             if (shot.Kind == Part.FocusCore && target.CountFocusHit(shot))
             {
                 amount *= 1f + shot.FocusBurstRatio;
-                if (session.Catalog.TryGetSpecialAmmo(shot.Kind, shot.Level, out var focus))
-                    session.ModifierArt.Ring(point, dir, focus.EffectRadius * shot.Area, .23f);
+                session.ModifierArt.FocusBurst(point, dir);
             }
             if (fx != null)
             {
@@ -83,6 +83,7 @@ namespace S.AppServices
                 }
             }
             if (direct && !target.Hit(amount, dir, shot.SourceFrame, kind)) return;
+            gravity?.Hit(point);
             if (fx?.MoveBonus > 0f) session.GrantMovement(fx.MoveBonus, fx.MoveTime * shot.Duration);
             if (target.Hp > 0f)
             {
@@ -117,7 +118,8 @@ namespace S.AppServices
             ReturnOnce(shot, point, normal);
         }
 
-        void Impact(Shot shot, BattleEnemy actor, Vector3 point, Vector3 normal, Vector3 dir, float damage)
+        void Impact(Shot shot, BattleEnemy actor, Vector3 point, Vector3 normal, Vector3 dir, float damage,
+            GravityFieldParticles gravity = null)
         {
             if (shot.Blast > 0f)
                 Explode(shot, point, (shot.Effects?.BlastRadius ?? 2.5f) * shot.Area, damage * shot.Blast);
@@ -132,25 +134,26 @@ namespace S.AppServices
                         e.PullPulse(point, fx.PullSpeed, fx.PullCooldown);
             }
             if (shot.Kind == Part.Magnet) session.SpecialAmmoService.Attach(shot, actor, point, normal);
-            if (shot.Kind == Part.Gravity) session.StartCoroutine(RunGravityWell(shot, point, damage, dir));
+            if (shot.Kind == Part.Gravity) session.StartCoroutine(RunGravityWell(shot, point, damage, gravity));
             TriggerLinks(shot, point, normal, dir, true, false);
         }
 
         public void AreaImpact(Shot shot, Vector3 point, Vector3 normal, Vector3 dir, float radius, float damage)
         {
             if (!session.Playing) return;
+            var gravity = shot.Kind == Part.Gravity ? OpenField(point, radius, shot.Area) : null;
             using var scope = PhysicsQueryService.OverlapSphere(point, radius, EnemyMask);
             for (int i = 0; i < scope.Count; i++)
             {
                 if (!scope.Buffer[i].TryGetComponent<BattleEnemy>(out var e) || e.IsDead) continue;
                 var axis = e.Aim - point;
-                HitTarget(shot, e, e.Aim, axis.sqrMagnitude > .001f ? axis.normalized : dir, damage, true, area: true);
+                HitTarget(shot, e, e.Aim, axis.sqrMagnitude > .001f ? axis.normalized : dir, damage, true, area: true, gravity: gravity);
                 Chain(shot, e, e.Aim, damage);
             }
             // The detonation is one impact even when the area contains several actors.
             if (!shot.Fragment && shot.Effects?.SplitCount > 0)
                 session.SplitOnHit(shot, point, normal, null, damage);
-            Impact(shot, null, point, normal, dir, damage);
+            Impact(shot, null, point, normal, dir, damage, gravity);
             ReturnOnce(shot, point, normal);
         }
 
@@ -266,60 +269,80 @@ namespace S.AppServices
             }
         }
 
-        IEnumerator RunGravityWell(Shot shot, Vector3 point, float damage, Vector3 direction)
+        GravityFieldParticles OpenField(Vector3 point, float radius, float areaScale)
         {
-            if (!session.Catalog.TryGetSpecialAmmo(Part.Gravity, shot.Level, out var sp)) yield break;
+            // Project presentation only. Damage and suction still query the actual impact sphere.
+            var ground = session.ground;
+            var bounds = ground.bounds;
+            var above = new Vector3(point.x, bounds.max.y + 1f, point.z);
+            bool found = ground.Raycast(new Ray(above, Vector3.down), out var hit, bounds.size.y + 2f);
+            var field = factory.AcquireGravityField(ground.transform, found ? hit.point : point, radius,
+                session.AmmoArt.ParticleBrush, session.AmmoArt.BrushQuad);
+            field.BindSurface(session.AmmoArt, ground, found, areaScale);
+            return field;
+        }
+
+        IEnumerator RunGravityWell(Shot shot, Vector3 point, float damage, GravityFieldParticles field)
+        {
+            if (!session.Catalog.TryGetSpecialAmmo(Part.Gravity, shot.Level, out var sp))
+            {
+                factory.ReleaseGravityField(field);
+                yield break;
+            }
             float life = sp.Duration * shot.Duration;
             float tick = damage * sp.PrimaryRatio;
             float pullSpeed = sp.ExtraParam;
-            Vector3 visualPoint = point + Vector3.up * .024f;
             float radius = sp.EffectRadius * shot.Area;
-            float size = .64f * shot.Area;
+            field ??= OpenField(point, radius, shot.Area);
             var core = factory.AcquirePooledModel(session.AmmoArt, session.ground.transform,
-                "GravityWellCore", "引力黑洞", visualPoint, Quaternion.identity, size);
-            var field = factory.AcquireGravityField(session.ground.transform, visualPoint, radius,
-                session.AmmoArt.ParticleBrush, session.AmmoArt.BrushQuad);
+                "GravityWellCore", "引力黑洞", point, Quaternion.identity, .64f * shot.Area);
             float age = 0f;
             int next = 1;
-            while (age < life && !session.Safe && session.Screen != ScreenState.Victory && session.Screen != ScreenState.Defeat)
+            var orb = core.transform;
+            try
             {
-                yield return null;
-                if (!session.Playing) continue;
-                float dt = Mathf.Min(Time.deltaTime, life - age);
-                age += dt;
-                float shape = Mathf.Lerp(.22f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / .18f))) *
-                              Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((life - age) / .21f));
-                if (core)
+                field.Draw(orb, session.eyes.transform, age, 0f);
+                while (age < life && !session.Safe && session.Screen != ScreenState.Victory && session.Screen != ScreenState.Defeat)
                 {
-                    core.transform.localScale = Vector3.one * (size * shape);
-                    core.transform.position = visualPoint + Vector3.up * (size * (.34f + .045f * Mathf.Sin(age * 6f)) * shape);
-                    core.transform.rotation = Quaternion.Euler(0f, age * 235f, 0f);
-                }
-                int ticks = Mathf.Max(0, Mathf.FloorToInt((age + .00001f) / sp.TickInterval) - next + 1);
-                next += ticks;
-                field.Draw(age, shape, ticks > 0);
-
-                using (var scope = PhysicsQueryService.OverlapSphere(point, radius, EnemyMask))
-                {
-                    for (int i = 0; i < scope.Count; i++)
+                    yield return null;
+                    if (!session.Playing) continue;
+                    float dt = Mathf.Min(Time.deltaTime, life - age);
+                    age += dt;
+                    int ticks = Mathf.Max(0, Mathf.FloorToInt((age + .00001f) / sp.TickInterval) - next + 1);
+                    next += ticks;
+                    if (ticks > 0) field.Pulse(age);
+                    using (var scope = PhysicsQueryService.OverlapSphere(point, radius, EnemyMask))
                     {
-                        if (!scope.Buffer[i].TryGetComponent<BattleEnemy>(out var e)) continue;
-                        e.PullToward(point, pullSpeed);
-                        if (ticks > 0) Secondary(shot, e, ticks * tick, DamageKind.Gravity);
+                        for (int i = 0; i < scope.Count; i++)
+                        {
+                            if (!scope.Buffer[i].TryGetComponent<BattleEnemy>(out var e)) continue;
+                            e.PullToward(point, pullSpeed);
+                            if (ticks > 0)
+                            {
+                                if (!e.IsDead && tick > 0f) field.Hit(e.Aim);
+                                Secondary(shot, e, ticks * tick, DamageKind.Gravity);
+                            }
+                        }
                     }
+                    field.Draw(orb, session.eyes.transform, age, 0f);
+                }
+
+                // The final tick still has a visible core. Only visuals run during collapse.
+                float tail = 0f;
+                while (tail < GravityFieldParticles.CollapseTime && !session.Safe &&
+                       session.Screen != ScreenState.Victory && session.Screen != ScreenState.Defeat)
+                {
+                    yield return null;
+                    if (!session.Playing) continue;
+                    tail += Time.deltaTime;
+                    field.Draw(orb, session.eyes.transform, age, tail);
                 }
             }
-            factory.ReleasePooledModel("GravityWellCore", core);
-
-            float tail = 0f;
-            while (tail < .33f && !session.Safe && session.Screen != ScreenState.Victory && session.Screen != ScreenState.Defeat)
+            finally
             {
-                yield return null;
-                if (!session.Playing) continue;
-                tail += Time.deltaTime;
-                field.Draw(age + tail, 0f, false);
+                factory.ReleasePooledModel("GravityWellCore", core);
+                factory.ReleaseGravityField(field);
             }
-            factory.ReleaseGravityField(field);
         }
     }
 }

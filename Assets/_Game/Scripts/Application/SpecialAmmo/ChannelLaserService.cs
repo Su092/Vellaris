@@ -16,6 +16,11 @@ namespace S.AppServices.SpecialAmmoServices
         readonly MonoBehaviour coroutineHost;
         GunRuntime channel;
         int channelVersion;
+        const float CloseDuration = .079f;
+        const float BaseWidthScale = 1.5f;
+        static readonly int MuzzleCone = Shader.PropertyToID("_MuzzleCone");
+        static readonly int SolidLimit = Shader.PropertyToID("_SolidLimit");
+        readonly MaterialPropertyBlock light = new MaterialPropertyBlock();
         readonly List<IEnumerator> muzzleLasers = new List<IEnumerator>();
 
         bool Finished => game.Safe || game.Screen == ScreenState.Defeat || game.Screen == ScreenState.Victory;
@@ -66,7 +71,7 @@ namespace S.AppServices.SpecialAmmoServices
             var endings = new GameObject[count];
             for (int i = 0; i < count; i++)
             {
-                lines[i] = factory.AcquirePooledLine(coroutineHost.transform, "蓄力激光", shot.Radius, game.AmmoArt.EnergyStroke);
+                lines[i] = factory.AcquirePooledLine(coroutineHost.transform, "蓄力激光", shot.Radius, game.AmmoArt.ChargeLaser);
                 lines[i].enabled = false;
             }
 
@@ -74,6 +79,10 @@ namespace S.AppServices.SpecialAmmoServices
                 ? sp.TickInterval : .2f;
             float elapsed = 0f, visualAge = 0f;
             bool ignited = false;
+            float charge = Mathf.Clamp01(shot.BeamFraction);
+            float sincePulse = 1f;
+            int lastCost = 0;
+            bool dry = false;
             Vector3 lastOrigin = start, lastAxis = initial;
             Vector3 homingDirection = initial;
             BattleEnemy locked = null;
@@ -108,21 +117,28 @@ namespace S.AppServices.SpecialAmmoServices
                 visualAge += Time.deltaTime;
                 lastOrigin = origin;
                 lastAxis = Direction(0);
-                float width = shot.Radius * Mathf.Lerp(.22f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(visualAge / .085f)));
+                sincePulse += Time.deltaTime;
+                float width = shot.Radius * BaseWidthScale * Mathf.Lerp(1f, 2.5f, charge)
+                    * Mathf.Lerp(.22f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(visualAge / .085f)));
                 if (!ignited)
                 {
                     ignited = true;
                     LaserFlash(origin, lastAxis, shot.Radius * 2.9f, muzzle);
                 }
 
+                if (dry && payer.Ammo >= lastCost) dry = false;
                 for (int i = 0; i < count; i++)
                 {
+                    // A dry weapon can remain channelled until the next payment check.
+                    // Only collapse the visuals here. Do not move that check or the reload.
+                    if (dry)
+                    {
+                        if (endings[i]) endings[i].SetActive(false);
+                        continue;
+                    }
                     Vector3 dir = Direction(i);
                     bool hitMap = Physics.Raycast(origin, dir, out var wall, shot.Range, BattleSession.MapMask);
                     var end = hitMap ? wall.point : origin + dir * shot.Range;
-                    lines[i].enabled = true;
-                    lines[i].startWidth = width * (1f + .085f * Mathf.Sin(visualAge * 29f));
-                    lines[i].endWidth = width * .84f;
                     lines[i].SetPosition(0, origin);
                     lines[i].SetPosition(1, end);
                     if (hitMap)
@@ -145,7 +161,10 @@ namespace S.AppServices.SpecialAmmoServices
                 elapsed += Time.deltaTime;
                 while (ticks > 0 && elapsed + .00001f >= tickInterval)
                 {
+                    int previousAmmo = payer?.Ammo ?? 0;
                     if (payer != null && !payer.PayBeamTick()) { active = false; break; }
+                    if (payer != null) lastCost = previousAmmo - payer.Ammo;
+                    sincePulse = 0f;
                     ticks--;
                     elapsed -= tickInterval;
                     for (int i = 0; i < count; i++)
@@ -155,20 +174,42 @@ namespace S.AppServices.SpecialAmmoServices
                         TracePulse(pellet, origin, dir);
                         if (pellet.Burst > 1) game.Scheduler.ScheduleLaserBurst(in pellet, origin, dir);
                     }
+                    dry = payer != null && ticks > 0 && payer.Ammo < lastCost;
+                }
+
+                float pulse = 1f - Mathf.SmoothStep(0f, 1f, sincePulse / .115f);
+                float collapse = dry ? Mathf.Clamp01(1f - sincePulse / CloseDuration) : 1f;
+                float breathing = visualAge < .085f ? .085f * Mathf.Sin(visualAge * 29f) : .085f * pulse;
+                for (int i = 0; i < count; i++)
+                {
+                    var line = lines[i];
+                    line.enabled = collapse > 0f;
+                    if (!line.enabled) continue;
+                    line.startWidth = width * (1f + breathing) * collapse;
+                    line.endWidth = width * (.84f + .07f * pulse) * collapse;
+                    float distance = (line.GetPosition(1) - line.GetPosition(0)).magnitude;
+                    light.SetVector(SpecialAmmoPresentation.LaserState, new Vector4(visualAge, charge, pulse, distance));
+                    // Only the soft glow can extend past the sphere cast diameter.
+                    light.SetFloat(SolidLimit, Mathf.Clamp01(2f * shot.Radius / Mathf.Max(.00001f, line.startWidth)));
+                    // The flare belongs to the live muzzle, never to stored shots or a covered origin.
+                    float cone = muzzle && !shot.Prepaid && !covered
+                        ? Mathf.Min(distance, Mathf.Lerp(.20f, .34f, charge)) : 0f;
+                    light.SetFloat(MuzzleCone, cone);
+                    line.SetPropertyBlock(light);
                 }
             }
 
             for (int i = 0; i < endings.Length; i++)
                 if (endings[i]) factory.ReleasePooledModel("LaserSurfaceEnd", endings[i]);
 
-            if (ignited && game.Playing)
+            if (ignited && game.Playing && !dry)
             {
                 LaserFlash(lastOrigin, lastAxis, shot.Radius * 1.85f, muzzle);
                 coroutineHost.StartCoroutine(CloseLines(lines));
             }
             else
             {
-                for (int i = 0; i < lines.Length; i++) factory.ReleasePooledLine(lines[i]);
+                ReleaseLines(lines);
             }
 
             if (payer != null && version == channelVersion)
@@ -192,9 +233,9 @@ namespace S.AppServices.SpecialAmmoServices
             float age = 0f;
             var widths = new Vector2[lines.Length];
             for (int i = 0; i < lines.Length; i++) widths[i] = new Vector2(lines[i].startWidth, lines[i].endWidth);
-            while (age < .079f && game.Playing)
+            while (age < CloseDuration && game.Playing)
             {
-                float t = 1f - Mathf.Clamp01(age / .079f);
+                float t = 1f - Mathf.Clamp01(age / CloseDuration);
                 for (int i = 0; i < lines.Length; i++)
                 {
                     if (!lines[i]) continue;
@@ -204,8 +245,17 @@ namespace S.AppServices.SpecialAmmoServices
                 yield return null;
                 age += Time.deltaTime;
             }
-            var factory = game.ObjectFactory;
-            for (int i = 0; i < lines.Length; i++) factory.ReleasePooledLine(lines[i]);
+            ReleaseLines(lines);
+        }
+
+        void ReleaseLines(LineRenderer[] lines)
+        {
+            foreach (var line in lines)
+            {
+                if (!line) continue;
+                line.SetPropertyBlock(null);
+                game.ObjectFactory.ReleasePooledLine(line);
+            }
         }
 
         public void TracePulse(Shot shot, Vector3 origin, Vector3 dir)
@@ -224,13 +274,16 @@ namespace S.AppServices.SpecialAmmoServices
                     var hit = scope.Buffer[i];
                     if (!hit.collider.TryGetComponent<BattleEnemy>(out var e)) continue;
                     if (e.Hp > 0f)
-                        game.AmmoArt.Play("LaserActorContact", hit.point + hit.normal * .018f,
-                            SpecialAmmoPresentation.OnSurface(hit.normal), Mathf.Max(.27f, shot.Radius * 4.2f), .13f, .44f, 1.14f);
+                        game.ModifierArt.LaserHit(game.AmmoArt, hit.point, hit.normal, shot.BeamFraction, shot.Radius);
                     game.Contact(shot, e, hit.point, hit.normal, dir, shot.Damage);
                     shot.AfterPierce();
                 }
             }
-            if (blocked) game.Contact(shot, null, wall.point, wall.normal, dir, shot.Damage);
+            if (blocked)
+            {
+                game.ModifierArt.LaserWall(wall.point, wall.normal, shot.BeamFraction);
+                game.Contact(shot, null, wall.point, wall.normal, dir, shot.Damage);
+            }
             var end = origin + dir * reach;
             game.Combat.LeaveTrail(shot, origin, end);
             game.Combat.ReturnOnce(shot, end, -dir);

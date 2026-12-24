@@ -1,0 +1,50 @@
+Shader "S/Outdoor/Dream Props"
+{
+    Properties
+    {
+        _ShadowTint ("Shadow tint", Color) = (0.72,0.81,0.94,1)
+        _Threshold ("Band threshold", Range(-1,1)) = 0.24
+    }
+    SubShader
+    {
+        Tags { "RenderType"="Opaque" "Queue"="Geometry" }
+        Pass
+        {
+            Tags { "LightMode"="ForwardBase" }
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            #include "Arena_Shader_Palette.cginc"
+            half4 _ShadowTint;
+            float _Threshold;
+            struct Attr {
+                float4 vertex : POSITION;
+                float3 normal : NORMAL;
+                fixed4 color : COLOR;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+            struct Varyings {
+                float4 pos : SV_POSITION;
+                half3 color : COLOR0;
+                float3 normal : TEXCOORD0;
+            };
+            Varyings vert(Attr v)
+            {
+                UNITY_SETUP_INSTANCE_ID(v);
+                Varyings o;
+                o.pos = UnityObjectToClipPos(v.vertex);
+                o.normal = UnityObjectToWorldNormal(v.normal);
+                o.color = v.color.rgb;
+                return o;
+            }
+            half4 frag(Varyings i) : SV_Target
+            {
+                float band = LightBand(i.normal, _Threshold);
+                return half4(i.color * lerp(_ShadowTint.rgb, half3(1,1,1), band), 1);
+            }
+            ENDCG
+        }
+        UsePass "Legacy Shaders/VertexLit/SHADOWCASTER"
+    }
+}

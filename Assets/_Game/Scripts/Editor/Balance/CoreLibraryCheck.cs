@@ -65,7 +65,9 @@ namespace S.EditorTools.Balance
                     db.TryGetSpecialAmmo(shot.Kind, level, out var sp) && sp.MaxCount == 1 &&
                     Close(sp.EffectRadius, radius[level - 1]), "Meteor " + level);
                 var leaf = Fire(Build(Item(Part.TwinLeaf, level)));
-                Check(db.TryGetSpecialAmmo(Part.TwinLeaf, level, out var leaves) && leaves.MaxCount == 2 &&
+                Check(Close(leaf.Speed, 18f) && Close(leaf.Life, 51f / 18f) && Close(leaf.Range, 51f),
+                    "Twin leaf flight " + level);
+                Check(db.TryGetSpecialAmmo(Part.TwinLeaf, level, out var leaves) && leaves.MaxCount == 2 && Close(leaves.SecondaryRatio, 1f / .7f) &&
                     Close(leaf.FromBase(leaves.PrimaryRatio), 18f * new[] { .8f, 1.2f, 1.6f }[level - 1]), "Leaf pair " + level);
                 var twins = Build(Item(Part.TwinCast, level), Item(Part.Meteor), Item(Part.Meteor), Item(Part.HornCore));
                 Check(Fire(twins).Kind == Part.Meteor && twins.ExtraShots.Count == 1 &&

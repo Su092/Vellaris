@@ -22,6 +22,75 @@ namespace S.Battle
         readonly HashSet<Collider> contacts = new HashSet<Collider>();
         readonly PartFlight flight = new PartFlight();
         WaterDropRound payload;
+        LineRenderer dewTail;
+        bool dew;
+        GravityFieldParticles gravityTrail;
+        Vector3 tailEnd;
+        Vector3 arcVelocity;
+        float arcGravity;
+        bool twinBall;
+        TwinLeafEffects.Wake leafWake;
+
+        void StartArc(Vector3 start)
+        {
+            // Aim the low arc through the reticle contact, then sweep the actual curve, including cover.
+            float speed = shot.Speed;
+            int mask = BattleSession.MapMask | (1 << BattleSession.EnemyLayer);
+            float distance = Physics.Raycast(start, forward, out var hit, shot.Range, mask, QueryTriggerInteraction.Ignore)
+                ? hit.distance : Mathf.Min(shot.Range, 8f);
+            arcGravity = Mathf.Min(115f, .72f * speed * speed / Mathf.Max(1f, distance * (1f + forward.y)));
+            float a = speed * speed - arcGravity * distance * forward.y;
+            float b = arcGravity * distance;
+            float time = distance * Mathf.Sqrt(2f / Mathf.Max(.001f, a + Mathf.Sqrt(Mathf.Max(0f, a*a - b*b))));
+            arcVelocity = (forward * distance + Vector3.up * (.5f * arcGravity * time * time)).normalized * speed;
+        }
+
+        Vector3 ArcStep(float dt)
+        {
+            var delta = Vector3.down * (arcGravity * dt);
+            var step = (arcVelocity + .5f * delta) * dt;
+            arcVelocity += delta;
+            return step;
+        }
+
+        // Follow only the distance already flown. No detached trail survives a pool release.
+        void StartDewTail(Vector3 start)
+        {
+            if (!dewTail)
+            {
+                var node = new GameObject("Dew wake");
+                node.transform.SetParent(transform, false);
+                dewTail = node.AddComponent<LineRenderer>();
+                dewTail.useWorldSpace = true;
+                dewTail.shadowCastingMode = ShadowCastingMode.Off;
+                dewTail.receiveShadows = false;
+                dewTail.sharedMaterial = session.AmmoArt.EnergyStroke;
+                dewTail.startWidth = .043f;
+                dewTail.endWidth = 0f;
+                dewTail.startColor = new Color(1, 1, 1, .86f);
+                dewTail.endColor = new Color(1, 1, 1, 0f);
+            }
+            dewTail.sharedMaterial = twinBall ? session.AmmoArt.ParticleBrush : session.AmmoArt.EnergyStroke;
+            Color tint = twinBall && !shot.Positive ? new Color(.21f,.14f,.26f,.9f) : new Color(1,.97f,.87f,.86f);
+            dewTail.startColor = tint;
+            tint.a = 0f;
+            dewTail.endColor = tint;
+            dewTail.startWidth = twinBall ? .031f : .043f;
+            dewTail.enabled = false;
+            dewTail.positionCount = 2;
+            tailEnd = start;
+        }
+
+        void UpdateDewTail(Vector3 head, Vector3 direction)
+        {
+            var delta = head - tailEnd;
+            if (delta.sqrMagnitude > 1.1f * 1.1f) tailEnd = head - delta.normalized * 1.1f;
+            var root = head - direction * (shot.Radius * (twinBall ? .40f : 1.7f));
+            dewTail.enabled = Vector3.Dot(root - tailEnd, direction) > .001f;
+            dewTail.SetPosition(0, root);
+            dewTail.SetPosition(1, tailEnd);
+        }
+
         public static void Launch(BattleSession session, Vector3 start, Vector3 direction, Shot shot, bool friendly, WaterDropRound payload = null, TwinContacts twins = null, BattleEnemy initialTarget = null,
             Collider ignore = null)
         {
@@ -59,6 +128,27 @@ namespace S.Battle
                 filter.sharedMesh = p.payload.flight;
                 surface.sharedMaterial = friendly && !(shot.Kind == Part.Magnet && !shot.Positive)
                     ? session.white : session.black;
+            }
+            if (friendly && shot.Kind == Part.TwinLeaf)
+            {
+                p.transform.localScale *= 1.16f;
+                p.leafWake = session.AmmoArt.Leaves.Begin(start, shot.ChildIndex);
+                p.leafWake.Bind(surface);
+            }
+            p.dew = friendly && shot.Kind == Part.DewCore && !shot.Fragment;
+            p.twinBall = friendly && shot.Kind == Part.Magnet;
+            if (p.twinBall) p.transform.localScale *= .5f;
+            if (p.dew || p.twinBall) p.StartDewTail(start);
+            if (p.twinBall && shot.Trajectory != Part.Orbit && shot.Trajectory != Part.Homing && shot.Trajectory != Part.Split)
+                p.StartArc(start);
+            else p.arcGravity = 0f;
+            if (friendly && shot.Kind == Part.Gravity)
+            {
+                // Shrink the rendered sphere only. The sweep continues to use shot.Radius.
+                p.transform.localScale *= .68f;
+                p.gravityTrail ??= new GravityFieldParticles(p.transform, start, 1f,
+                    session.AmmoArt.ParticleBrush, session.AmmoArt.BrushQuad, flight: true);
+                p.gravityTrail.Fly(0f);
             }
             p.flight.Reset(initialTarget);
             p.remaining = shot.Range;
@@ -101,6 +191,18 @@ namespace S.Battle
         {
             if (!active) return;
             active = false;
+            if (leafWake != null)
+            {
+                leafWake.Finish();
+                leafWake = null;
+            }
+            if (dewTail && (dew || twinBall))
+            {
+                dewTail.enabled = false;
+                dewTail.positionCount = 0;
+            }
+            if (friendly && shot.Kind == Part.Gravity) gravityTrail?.Deactivate();
+            dew = false;
             if (!friendly) session.InkShots.Remove(this);
             twins = null;
             shot = default;
@@ -115,19 +217,22 @@ namespace S.Battle
             using var trace = new BattleFrameTrace.Span(FrameTask.ProjectileStep);
 #endif
             float dt = Mathf.Min(lifetime, Time.deltaTime);
+            // Absorb sub-microsecond drift in the last step instead of holding a stationary tail.
+            if (dew && dt > 0f && lifetime - dt < .000002f) dt = lifetime;
             age += dt;
             Vector3 start = transform.position;
-            Vector3 step = flight.Step(session, shot, start - offset, forward, shot.Speed, dt);
+            Vector3 step = arcGravity > 0f ? ArcStep(dt) : flight.Step(session, shot, start - offset, forward, shot.Speed, dt);
             float travel = step.magnitude;
             if (travel > .00001f)
             {
                 forward = step / travel;
                 if (shot.Trajectory != Part.Orbit && travel > remaining) step = forward * remaining;
+                Quaternion orbit = Quaternion.identity;
                 if (twins != null)
                 {
                     float phase = age * spec.SecondaryRatio * 360f + shot.ChildIndex * 180f;
-                    Vector3 next = Quaternion.LookRotation(forward) * Quaternion.Euler(0f, 0f, phase)
-                        * Vector3.right * (spec.EffectRadius * shot.Area);
+                    orbit = Quaternion.LookRotation(forward) * Quaternion.Euler(0f, 0f, phase);
+                    Vector3 next = orbit * Vector3.right * (spec.EffectRadius * shot.Area);
                     step += next - offset;
                     offset = next;
                 }
@@ -137,6 +242,14 @@ namespace S.Battle
                     transform.rotation = Quaternion.LookRotation(dir);
                     if (Sweep(start, dir, step.magnitude)) { Retire(); return; }
                     transform.position = start + step;
+                    if (leafWake != null)
+                    {
+                        // The orbit frame points +X outward, even if the other leaf has retired.
+                        leafWake.Pose(age, orbit);
+                        leafWake.SampleRoot(transform);
+                    }
+                    if (dew || twinBall) UpdateDewTail(transform.position, dir);
+                    if (friendly && shot.Kind == Part.Gravity) gravityTrail?.Fly(age);
                     if (friendly) session.Combat.LeaveTrail(shot, start, transform.position);
                 }
             }
@@ -188,9 +301,9 @@ namespace S.Battle
 
         bool Contact(RaycastHit hit, Vector3 dir)
         {
-            if (!friendly || shot.Kind != Part.Gravity)
+            if (!friendly || shot.Kind != Part.Gravity && !twinBall && leafWake == null)
                 payload.Splash(session, hit, dir, shot.Radius, friendly && !(shot.Kind == Part.Magnet && !shot.Positive)
-                    ? session.white : session.black);
+                    ? session.white : session.black, dew: dew);
             if (!friendly)
             {
                 if (hit.collider.gameObject.layer == BattleSession.PlayerLayer) session.DamagePlayer(shot.Damage);
@@ -199,7 +312,13 @@ namespace S.Battle
             hit.collider.TryGetComponent<BattleEnemy>(out var enemy);
             int initial = enemy ? enemy.PracticeBreaks : 0;
             float amount = shot.Damage;
-            if (enemy && twins != null && twins.Pair(enemy, shot.ChildIndex)) amount += shot.FromBase(spec.PrimaryRatio);
+            bool combined = enemy && twins != null && twins.Pair(enemy, shot.ChildIndex);
+            if (combined) amount += shot.FromBase(spec.PrimaryRatio);
+            if (leafWake != null)
+            {
+                leafWake.Sample(hit.point);
+                session.AmmoArt.Leaves.Impact(hit.point + hit.normal * .025f, shot.ChildIndex, combined);
+            }
             session.Contact(shot, enemy, hit.point, hit.normal, dir, amount);
             return enemy && (enemy.IsDead || initial != enemy.PracticeBreaks);
         }

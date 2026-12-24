@@ -57,15 +57,25 @@ public static class WeaponCyclePlayCheck
         var obj=GameObject.Find(objectName);
         return obj && obj.TryGetComponent(out MeshFilter filter) && filter.sharedMesh && filter.sharedMesh.name==meshName;
     }
+    static bool TwinShotIs(float style) => Object.FindObjectsByType<BattleProjectile>(FindObjectsSortMode.None)
+        .Any(p => p.GetComponent<MeshFilter>().sharedMesh == Resources.GetBuiltinResource<Mesh>("Sphere.fbx") &&
+            p.GetComponent<Renderer>().sharedMaterial.GetFloat("_Style") == style);
     static bool FlightIs(string meshName) => Object.FindObjectsByType<BattleProjectile>(FindObjectsSortMode.None)
         .Any(p=>p.TryGetComponent(out MeshFilter filter) && filter.sharedMesh && filter.sharedMesh.name==meshName);
-    static bool FocusImpactAt(Vector3 point,float distance,bool magnetic)
+    static bool ImpactAt(Vector3 point,float distance,int twinEvent=0)
     {
         var properties=new MaterialPropertyBlock();
         foreach (var impact in Object.FindObjectsByType<InstrumentImpact>(FindObjectsSortMode.None))
         {
             if (Vector3.Distance(impact.transform.position,point)>distance) continue;
             var halo=impact.transform.Find("Resonance rings");
+            if(twinEvent!=0){
+                var quad=impact.transform.Find("Impact mesh").GetComponent<MeshRenderer>();
+                if(quad.sharedMaterial.shader.name!="Battle/Twin Impact" || (halo && halo.GetComponent<MeshRenderer>().enabled)) continue;
+                quad.GetPropertyBlock(properties);
+                if(properties.GetVector("_TwinHit").w==twinEvent) return true;
+                continue;
+            }
             if (!halo || !halo.GetComponent<MeshRenderer>().enabled) continue;
             var flash=impact.transform.Find("Impact mesh");
             if (flash.GetComponent<MeshFilter>().sharedMesh.name!="Battle_Model_FocusSpark") continue;
@@ -73,7 +83,7 @@ public static class WeaponCyclePlayCheck
             bool ringTint=properties.GetVector("_RingInk").w>0;
             flash.GetComponent<MeshRenderer>().GetPropertyBlock(properties);
             bool sparkTint=properties.GetVector("_ImpactTint").w>0;
-            if (ringTint==magnetic && sparkTint==magnetic) return true;
+            if (!ringTint && !sparkTint) return true;
         }
         return false;
     }
@@ -265,12 +275,12 @@ public static class WeaponCyclePlayCheck
         typeof(BattleEnemy).GetField("nextRecoilTime",Methods).SetValue(target,float.PositiveInfinity);
         float before=target.Hp;
         Fire(target.Aim);
-        Check(FlightIs("MagnetPositiveProjectile"),"positive pole uses imported projectile");
+        Check(TwinShotIs(2f),"positive pole uses ivory round");
         float end=Time.time+.35f;
         while(Time.time<end) yield return null;
         Fire(target.Aim);
-        Check(FlightIs("MagnetNegativeProjectile"),"negative pole uses imported projectile");
-        end=Time.time+1f;
+        Check(TwinShotIs(-2f),"negative pole uses ink round");
+        end=Time.time+1.6f;
         float joinedAt=-1,formedAt=-1,landedAt=-1,peakY=0,lastY=0;
         Vector3 lastOrb=Vector3.zero;
         bool fell=false,damageAtLanding=false;
@@ -284,24 +294,25 @@ public static class WeaponCyclePlayCheck
                 joinedAt=Time.time;
                 hpAtMerge=target.Hp;
             }
-            var orb=GameObject.Find("共鸣闪电球");
+            var orb=GameObject.Find("黑白共鸣球");
             if (orb)
             {
-                Check(!plus && !minus && MeshIs("共鸣闪电球","MagnetLightningOrb"),"paired glyphs replaced by one lightning orb");
+                Check(!plus && !minus && MeshIs("黑白共鸣球","Battle_Model_Resonance"),"paired fish fuse into one marbled orb");
                 lastOrb=orb.transform.position;
                 lastY=lastOrb.y-target.transform.position.y;
                 if (formedAt<0) { formedAt=Time.time; peakY=lastY; }
+                peakY=Mathf.Max(peakY,lastY);
                 fell |= peakY-lastY>.19f;
             }
-            else if (formedAt>=0 && landedAt<0 && FocusImpactAt(lastOrb,.57f,true))
+            else if (formedAt>=0 && landedAt<0 && ImpactAt(lastOrb,.57f,3))
             {
                 landedAt=Time.time;
                 damageAtLanding=target.Hp<hpAtMerge;
             }
             yield return null;
         }
-        Check(joinedAt>=0 && formedAt>joinedAt && formedAt-joinedAt<.17f && fell && landedAt>formedAt &&
-            landedAt-joinedAt<.29f && damageAtLanding,$"Magnet merge {joinedAt}/{formedAt}/{landedAt} fall={fell} hit={damageAtLanding}");
+        Check(joinedAt>=0 && formedAt-joinedAt>=.63f && formedAt-joinedAt<.72f && fell && landedAt>formedAt &&
+            Mathf.Abs(landedAt-joinedAt-1f)<.06f && damageAtLanding,$"Magnet merge {joinedAt}/{formedAt}/{landedAt} fall={fell} hit={damageAtLanding}");
         Check(!GameObject.Find("正极") && !GameObject.Find("负极"),"resonated glyphs retire after impact");
         Check(Mathf.Abs(before-target.Hp-18f*(.55f*2+1.1f))<.001f,"two magnetic hits and dual-pole damage: "+(before-target.Hp));
         float magnetEnd=Time.time+4.1f;
@@ -310,13 +321,14 @@ public static class WeaponCyclePlayCheck
         Equip(Part.Gravity);
         int ammo=game.Gun.Ammo;
         Fire(target.Aim);
-        Check(FlightIs("GravityProjectile"),"gravity uses imported projectile");
+        var sphere = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
+        Check(FlightIs(sphere.name) && GameObject.Find("引力弹碎光"),"gravity uses an ink sphere with inward sparks");
         end=Time.time+.45f;
         while(Time.time<end) yield return null;
         Check(game.Gun.Ammo==ammo-4 && Mathf.Abs(before-target.Hp-18*.6f)<.001f && GameObject.Find("引力黑洞"),"gravity contact and fee");
 
         var particles=GameObject.Find("引力场粒子").GetComponent<ParticleSystem>();
-        Check(MeshIs("引力黑洞","GravityWellCore") && particles.particleCount>0,"gravity well core and attraction particles");
+        Check(MeshIs("引力黑洞",sphere.name) && particles.particleCount>0,"gravity well core and attraction particles");
         Check(Vector3.Dot(particles.transform.up,Vector3.up)>.9999f &&
             Vector3.Dot(GameObject.Find("引力黑洞").transform.up,Vector3.up)>.9999f,"horizontal gravity field and core");
         int restingCount=particles.particleCount;
@@ -401,7 +413,7 @@ public static class WeaponCyclePlayCheck
                 "native impact " + kind + " damage " + (before - foe.Hp));
             if (kind==Part.FocusCore)
             {
-                Check(FocusImpactAt(foe.Aim,foe.GetComponent<BoxCollider>().bounds.extents.magnitude+.2f,false),
+                Check(ImpactAt(foe.Aim,foe.GetComponent<BoxCollider>().bounds.extents.magnitude+.2f),
                     "ordinary focus uses its original spark and ring colour after magnetic impacts");
                 for(int i=1;i<4;i++) { Fire(foe.Aim); yield return null; }
                 Check(Mathf.Abs(before-foe.Hp-18*(4*.4f+2))<.001f,"focus fourth hit");
@@ -429,10 +441,10 @@ public static class WeaponCyclePlayCheck
         bool crossingSpark=false;
         while(Time.time<end)
         {
-            crossingSpark |= FocusImpactAt(middle.Aim,middle.GetComponent<BoxCollider>().bounds.extents.magnitude+.15f,true);
+            crossingSpark |= ImpactAt(middle.Aim,middle.GetComponent<BoxCollider>().bounds.extents.magnitude+.15f,2);
             yield return null;
         }
-        Check(crossingSpark,"crossing target receives tinted focus spark and expanding rings");
+        Check(crossingSpark,"crossing target receives twin glaze impact without focus rings");
         var link=GameObject.Find("磁力线").GetComponent<LineRenderer>();
         Check(link.positionCount>2 && middle.Hp<before,"magnetic arc hits crossing target");
         Vector3 mid=link.GetPosition(link.positionCount/2);

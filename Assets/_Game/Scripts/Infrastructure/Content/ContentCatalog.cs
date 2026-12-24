@@ -17,8 +17,17 @@ namespace S.Infrastructure.Content
         static readonly Dictionary<string, Mesh> specialMeshes = new Dictionary<string, Mesh>();
         static FocusRound tuningForkRound;
         static Shader energyStrokeShader;
+        static Shader gravityCollapseShader;
+        static Shader gravityRimShader;
+        static Shader chargeLaserShader;
         static Shader eliteContourShader;
         static Material specialPalette;
+        internal static Material LeafGlaze { get; private set; }
+        internal static Shader LeafFlex { get; private set; }
+        internal static Shader LeafStroke { get; private set; }
+        internal static Material TwinGlaze { get; private set; }
+        internal static Shader TwinLink { get; private set; }
+        internal static Shader TwinImpact { get; private set; }
         static Texture2D focusProgressAtlas;
 
         public static void EnsureLoaded()
@@ -30,6 +39,9 @@ namespace S.Infrastructure.Content
 
             tuningForkRound = Resources.Load<FocusRound>(TuningForkRoundPath);
             energyStrokeShader = Resources.Load<Shader>(SpecialAmmoPrefix + "Battle_Shader_EnergyStroke");
+            gravityCollapseShader = Resources.Load<Shader>(SpecialAmmoPrefix + "Battle_Shader_GravityCollapse");
+            gravityRimShader = Resources.Load<Shader>(SpecialAmmoPrefix + "Battle_Shader_GravityRim");
+            chargeLaserShader = Resources.Load<Shader>(SpecialAmmoPrefix + "Battle_Shader_ChargeLaser");
             eliteContourShader = Resources.Load<Shader>(EliteContourShaderPath);
             focusProgressAtlas = Resources.Load<Texture2D>(SpecialAmmoPrefix + "Battle_atlas_FocusProgress");
 
@@ -47,6 +59,19 @@ namespace S.Infrastructure.Content
                     }
                 }
             }
+            var leaves = Resources.Load<GameObject>(SpecialAmmoPrefix + "Battle_Model_TwinLeaf");
+            foreach (var item in leaves.GetComponentsInChildren<MeshFilter>(true))
+                specialMeshes["Leaf" + item.name] = item.sharedMesh;
+            LeafGlaze = leaves.GetComponentInChildren<MeshRenderer>(true).sharedMaterial;
+            LeafFlex = Resources.Load<Shader>(SpecialAmmoPrefix + "Battle_Shader_LeafFlex");
+            LeafStroke = Resources.Load<Shader>(SpecialAmmoPrefix + "Battle_Shader_LeafStroke");
+            var fish = Resources.Load<GameObject>(SpecialAmmoPrefix + "Battle_Model_TwinFish");
+            foreach (var item in fish.GetComponentsInChildren<MeshFilter>(true))
+                specialMeshes["Twin" + item.name] = item.sharedMesh;
+            specialMeshes["TwinResonance"] = Resources.Load<Mesh>(SpecialAmmoPrefix + "Battle_Model_Resonance");
+            TwinGlaze = Resources.Load<Material>(SpecialAmmoPrefix + "Battle_Material_TwinGlaze");
+            TwinLink = Resources.Load<Shader>(SpecialAmmoPrefix + "Battle_Shader_TwinLink");
+            TwinImpact = Resources.Load<Shader>(SpecialAmmoPrefix + "Battle_Shader_TwinImpact");
             loaded = true;
         }
 
@@ -58,6 +83,9 @@ namespace S.Infrastructure.Content
 
         public static FocusRound TuningForkRound { get { EnsureLoaded(); return tuningForkRound; } }
         public static Shader EnergyStrokeShader { get { EnsureLoaded(); return energyStrokeShader; } }
+        public static Shader GravityCollapseShader { get { EnsureLoaded(); return gravityCollapseShader; } }
+        public static Shader GravityRimShader { get { EnsureLoaded(); return gravityRimShader; } }
+        public static Shader ChargeLaserShader { get { EnsureLoaded(); return chargeLaserShader; } }
         public static Shader EliteContourShader { get { EnsureLoaded(); return eliteContourShader; } }
         public static Material SpecialPalette { get { EnsureLoaded(); return specialPalette; } }
         public static Texture2D FocusProgressAtlas { get { EnsureLoaded(); return focusProgressAtlas; } }

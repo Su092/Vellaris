@@ -21,6 +21,8 @@ namespace S.Battle
         }
 
         public Mesh landingCrown;
+        public Mesh wallSpray;
+        public Material waterMarks, crownFilm;
         public PhysicsMaterial contactMaterial;
         [Range(0f, 1f)] public float hardSpeedRetention = .5f;
         [Range(0f, 1f)] public float softSpeedRetention = .2f;

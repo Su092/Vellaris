@@ -4,7 +4,6 @@ using S.Core;
 using S.Infrastructure.Content;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.UI;
 
 namespace S.Battle
 {
@@ -17,9 +16,38 @@ namespace S.Battle
         readonly List<Cue> cues = new List<Cue>();
         readonly Dictionary<BattleEnemy, Mark> marks = new Dictionary<BattleEnemy, Mark>();
         readonly List<BattleEnemy> removed = new List<BattleEnemy>();
-        readonly Stack<RawImage> images = new Stack<RawImage>();
+        readonly Stack<Mark> idleMarks = new Stack<Mark>();
+        internal TwinLeafEffects Leaves { get; private set; }
+        Material leafGlaze;
         Material laserGlaze;
+        Mesh gravitySphere;
+        Material gravityInk;
+        Material ivoryFish, inkFish, ivoryShot, inkShot;
+        internal float TwinSphereDiameter => gravitySphere.bounds.size.x;
+        internal Material TwinLink { get; private set; }
+        internal Material TwinImpact { get; private set; }
+
+        static Material TwinMaterial(string name, float style)
+        {
+            var material = new Material(ContentCatalog.TwinGlaze) { name = name };
+            material.SetFloat("_Style", style);
+            return material;
+        }
+        internal Material ChargeLaser { get; private set; }
+        Material chargeLight;
+        MeshRenderer orb;
+        float chargeAge, fullAge = -1f;
+        internal static readonly int LaserState = Shader.PropertyToID("_LaserState");
         internal Material EnergyStroke { get; private set; }
+        readonly List<Mesh> gravityRims = new List<Mesh>();
+        internal Material GravityCollapse { get; private set; }
+        internal Mesh NewGravityRim()
+        {
+            var mesh = GravityFieldParticles.CreateRimMesh();
+            gravityRims.Add(mesh);
+            return mesh;
+        }
+        internal Material GravityRim { get; private set; }
         internal Mesh BrushQuad { get; private set; }
         internal Material ParticleBrush { get; private set; }
         BattleSession game;
@@ -32,27 +60,41 @@ namespace S.Battle
         struct Cue
         {
             public GameObject Object;
-            public Vector3 Point, Move, Spin;
+            public Vector3 Point, Move, Spin, Aspect;
             public Quaternion Rotation;
             public float Age, Life, Size, Start, End;
         }
 
         sealed class Mark
         {
-            public RawImage Image;
+            public FocusPips Image;
             public int Generation, Count;
-            public float BurstUntil;
+            public float Started, Ends;
         }
 
         internal void Bind(BattleSession owner)
         {
             game = owner;
             ContentCatalog.EnsureLoaded();
+            ivoryFish = TwinMaterial("白釉鱼", 1f);
+            inkFish = TwinMaterial("墨釉鱼", -1f);
+            ivoryShot = TwinMaterial("白釉弹", 2f);
+            inkShot = TwinMaterial("墨釉弹", -2f);
+            TwinLink = new Material(ContentCatalog.TwinLink);
+            TwinImpact = new Material(ContentCatalog.TwinImpact);
             var stroke = ContentCatalog.EnergyStrokeShader;
             EnergyStroke = new Material(stroke) { name = "瓷白激光" };
+            ChargeLaser = new Material(ContentCatalog.ChargeLaserShader) { name = "蓄光炮光束" };
             ParticleBrush = new Material(stroke) { name = "引力釉彩粒子" };
             BrushQuad = GravityFieldParticles.CreateBrushMesh();
+            leafGlaze = new Material(ContentCatalog.LeafGlaze) { shader = ContentCatalog.LeafFlex, name = "双旋叶柔釉" };
+            Leaves = new TwinLeafEffects(BrushQuad, ContentCatalog.LeafStroke);
+            GravityCollapse = new Material(ContentCatalog.GravityCollapseShader) { name = "引力收束折射" };
+            GravityRim = new Material(ContentCatalog.GravityRimShader) { name = "引力场双釉边" };
             ParticleBrush.SetFloat("_Petal", 1f);
+            gravitySphere = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
+            // Use the enemy's scene-dependent ink bands without sampling its eyes or plates.
+            gravityInk = new Material(owner.black) { name = "引力墨釉", mainTexture = Texture2D.blackTexture };
             palette = ContentCatalog.SpecialPalette;
             if (palette)
             {
@@ -65,20 +107,33 @@ namespace S.Battle
 
         internal bool TryFlight(Shot shot, out Mesh mesh, out Material material)
         {
-            string key = shot.Kind switch
+            if (shot.Kind == Part.TwinLeaf)
             {
-                Part.Gravity => "GravityProjectile",
-                Part.Magnet => shot.Positive ? "MagnetPositiveProjectile" : "MagnetNegativeProjectile",
-                _ => null
-            };
-            material = palette;
+                material = leafGlaze;
+                return ContentCatalog.TryGetSpecialMesh(shot.ChildIndex == 0 ? "LeafIvory" : "LeafJade", out mesh) && material;
+            }
+            if (shot.Kind == Part.Gravity)
+            {
+                mesh = gravitySphere;
+                material = gravityInk;
+                return mesh && material;
+            }
+            if (shot.Kind == Part.Magnet)
+            {
+                mesh = gravitySphere;
+                material = shot.Positive ? ivoryShot : inkShot;
+                return mesh && material;
+            }
             mesh = null;
-            return key != null && palette && ContentCatalog.TryGetSpecialMesh(key, out mesh);
+            material = null;
+            return false;
         }
 
         internal GameObject Model(string key, string label, Vector3 point, Quaternion rotation, float size)
         {
-            if (!palette || !ContentCatalog.TryGetSpecialMesh(key, out var mesh)) return null;
+            var mesh = gravitySphere;
+            bool sphere = key == "GravityWellCore" || key == "TwinIvoryBall" || key == "TwinInkBall";
+            if (!sphere && (!palette || !ContentCatalog.TryGetSpecialMesh(key, out mesh))) return null;
             var obj = new GameObject(label, typeof(MeshFilter), typeof(MeshRenderer));
             Attach(obj, point, rotation, size);
             obj.GetComponent<MeshFilter>().sharedMesh = mesh;
@@ -95,7 +150,13 @@ namespace S.Battle
 
         void SetSurface(MeshRenderer renderer, string key)
         {
-            renderer.sharedMaterial = key.StartsWith("Laser", StringComparison.Ordinal) ? laserGlaze : palette;
+            renderer.sharedMaterial = key == "TwinIvory" ? ivoryFish :
+                key == "TwinInk" ? inkFish :
+                key == "TwinResonance" ? ContentCatalog.TwinGlaze :
+                key == "IvoryShard" || key == "TwinIvoryBall" ? ivoryShot :
+                key == "InkShard" || key == "TwinInkBall" ? inkShot :
+                key == "GravityWellCore" ? gravityInk :
+                key.StartsWith("Laser", StringComparison.Ordinal) ? laserGlaze : palette;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             renderer.SetPropertyBlock(null);
@@ -107,7 +168,9 @@ namespace S.Battle
         internal void Play(string key, Vector3 point, Quaternion rotation, float size, float life,
             float start = .3f, float end = 1.35f, Vector3 move = default, Vector3 spin = default)
         {
-            if (!palette || !ContentCatalog.TryGetSpecialMesh(key, out var mesh) || cues.Count >= MaxTransientEffects) return;
+            if (cues.Count >= MaxTransientEffects) return;
+            var mesh = gravitySphere;
+            if (key != "IvoryShard" && key != "InkShard" && !ContentCatalog.TryGetSpecialMesh(key, out mesh)) return;
             var obj = idle.Count == 0
                 ? new GameObject(key + " FX", typeof(MeshFilter), typeof(MeshRenderer))
                 : idle.Pop();
@@ -119,7 +182,8 @@ namespace S.Battle
             cues.Add(new Cue
             {
                 Object = obj, Point = point, Rotation = rotation, Life = life,
-                Size = size, Start = start, End = end, Move = move, Spin = spin
+                Size = size, Start = start, End = end, Move = move, Spin = spin,
+                Aspect = key == "IvoryShard" || key == "InkShard" ? new Vector3(.48f, .48f, 1.65f) : Vector3.one
             });
         }
 
@@ -137,44 +201,83 @@ namespace S.Battle
             {
                 chargeReady = false;
                 if (muzzleCharge) muzzleCharge.SetActive(false);
+                HideOrb();
                 return;
             }
             var rotation = Quaternion.LookRotation(direction, Vector3.up) * Quaternion.Euler(90f, 0f, 0f);
             var scale = chargeReady ? .36f : Mathf.Lerp(.15f, .32f, Mathf.Sqrt(fraction)) * (1f + .075f * Mathf.Sin(Time.time * 20f));
+            bool laser = game.Gun.LaserChargeProgress > 0f;
+            if (laser) scale = DrawOrb(fraction, origin, direction);
+            else HideOrb();
             if (!muzzleCharge) muzzleCharge = Model("LaserMuzzleCharge", "蓄力枪口", origin, rotation, scale);
             if (!muzzleCharge) return;
             muzzleCharge.SetActive(true);
-            muzzleCharge.transform.SetPositionAndRotation(game.MuzzleEffectPoint(origin, direction, .06f), rotation * Quaternion.Euler(0f, Time.time * 85f, 0f));
+            muzzleCharge.transform.SetPositionAndRotation(laser ? orb.transform.position : game.MuzzleEffectPoint(origin, direction, .06f), rotation * Quaternion.Euler(0f, Time.time * 85f, 0f));
             muzzleCharge.transform.localScale = Vector3.one * scale;
+        }
+
+        void HideOrb()
+        {
+            chargeAge = 0f;
+            fullAge = -1f;
+            if (orb && orb.gameObject.activeSelf) orb.gameObject.SetActive(false);
+        }
+
+        float DrawOrb(float fraction, Vector3 origin, Vector3 direction)
+        {
+            if (!orb)
+            {
+                chargeLight = new Material(ChargeLaser) { name = "蓄光炮聚光" };
+                chargeLight.EnableKeyword("CHARGING");
+                var obj = new GameObject("蓄光炮聚光", typeof(MeshFilter), typeof(MeshRenderer));
+                obj.transform.SetParent(game.ground.transform, false);
+                obj.GetComponent<MeshFilter>().sharedMesh = BrushQuad;
+                orb = obj.GetComponent<MeshRenderer>();
+                orb.sharedMaterial = chargeLight;
+                orb.shadowCastingMode = ShadowCastingMode.Off;
+                orb.receiveShadows = false;
+            }
+            chargeAge += game.EffectDeltaTime;
+            fullAge = fraction < .99999f ? -1f : fullAge < 0f ? 0f : fullAge + game.EffectDeltaTime;
+            float contraction = fullAge < 0f ? 0f : Mathf.Sin(Mathf.PI * Mathf.Clamp01(fullAge / .16f));
+            float breathe = fullAge < 0f ? 1f : 1f + .045f * Mathf.Sin(fullAge * 6f);
+            float size = Mathf.Lerp(.13f, .31f, fraction) * (breathe - .24f * contraction);
+            var point = game.MuzzleEffectPoint(origin, direction, .095f);
+            bool firstPerson = (point - origin).sqrMagnitude > .0001f;
+            if (!firstPerson) point += direction * .13f;
+            float extent = firstPerson ? .30f : .80f;
+            if (!orb.gameObject.activeSelf) orb.gameObject.SetActive(true);
+            orb.transform.SetPositionAndRotation(point, game.eyes.transform.rotation * Quaternion.Euler(-90f,0,0));
+            orb.transform.localScale = Vector3.one * extent;
+            chargeLight.SetVector(LaserState, new Vector4(chargeAge, fraction, size, fullAge));
+            return extent * size * 1.56f;
         }
 
         internal void ClearFocus(BattleEnemy target)
         {
             if (!marks.TryGetValue(target, out var mark)) return;
             mark.Count = 0;
-            mark.BurstUntil = 0f;
+            mark.Image.enabled = false;
         }
 
-        internal void Focus(BattleEnemy target, int count, bool burst)
+        internal void Focus(BattleEnemy target, int count, bool burst, float end, bool restored = false)
         {
             if (!atlas || !target || target.Hp <= 0f) return;
             if (!marks.TryGetValue(target, out var mark))
             {
-                mark = new Mark { Image = GetImage(), Generation = target.SpawnVersion };
+                mark = idleMarks.Count > 0 ? idleMarks.Pop() : new Mark { Image = GetImage() };
                 marks.Add(target, mark);
             }
-            if (mark.Generation != target.SpawnVersion)
-            {
-                mark.Generation = target.SpawnVersion;
-                mark.BurstUntil = 0f;
-            }
-            mark.Count = count;
-            if (burst) mark.BurstUntil = Time.time + .23f;
+            // A new pulse always supersedes the previous burst, even during rapid fire.
+            mark.Generation = target.SpawnVersion;
+            mark.Count = burst ? 4 : count;
+            mark.Started = Time.time - (restored ? .135f : 0f);
+            mark.Ends = burst ? Time.time + FocusPips.BurstLife : end;
+            mark.Image.Pose(mark.Count, Time.time - mark.Started, mark.Ends - Time.time);
         }
 
-        RawImage GetImage()
+        FocusPips GetImage()
         {
-            if (images.Count > 0) return images.Pop();
             if (!canvas)
             {
                 canvas = new GameObject("Focus Progress 2D", typeof(Canvas)).GetComponent<Canvas>();
@@ -182,20 +285,14 @@ namespace S.Battle
                 canvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 canvas.sortingOrder = 3;
             }
-            var obj = new GameObject("Focus progress sprite", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+            var obj = new GameObject("Focus progress sprite", typeof(RectTransform), typeof(CanvasRenderer), typeof(FocusPips));
             obj.transform.SetParent(canvas.transform, false);
-            var image = obj.GetComponent<RawImage>();
+            var image = obj.GetComponent<FocusPips>();
             image.texture = atlas;
             image.raycastTarget = false;
             image.enabled = false;
             image.rectTransform.anchorMin = image.rectTransform.anchorMax = Vector2.zero;
             return image;
-        }
-
-        internal static Rect FocusFrame(int frame)
-        {
-            const float cell = 1f / 3f;
-            return new Rect(frame % 3 * cell, (2 - frame / 3) * cell, cell, cell);
         }
 
         void DrawFocus()
@@ -209,12 +306,12 @@ namespace S.Battle
             {
                 var target = pair.Key;
                 var marker = pair.Value;
-                bool burst = Time.time < marker.BurstUntil;
+                float remaining = marker.Ends - Time.time;
                 if (!target || !target.isActiveAndEnabled || target.Hp <= 0f ||
-                    target.SpawnVersion != marker.Generation || (marker.Count == 0 && !burst))
+                    target.SpawnVersion != marker.Generation || marker.Count == 0 || remaining <= 0f)
                 {
                     marker.Image.enabled = false;
-                    images.Push(marker.Image);
+                    idleMarks.Push(marker);
                     removed.Add(target);
                     continue;
                 }
@@ -227,9 +324,11 @@ namespace S.Battle
                     BattleSession.MapMask, QueryTriggerInteraction.Ignore);
                 marker.Image.enabled = visible;
                 if (!visible) continue;
-                marker.Image.uvRect = FocusFrame(burst ? 8 : marker.Count);
-                marker.Image.rectTransform.anchoredPosition = new Vector2(screen.x, screen.y);
-                marker.Image.rectTransform.sizeDelta = Vector2.one * (burst ? size * 1.14f : size);
+                marker.Image.Pose(marker.Count, Time.time - marker.Started, remaining);
+                // Leave a screen-space gap above animated silhouettes, including raised wings.
+                float y = Mathf.Min(screen.y + size * .65f, camera.pixelHeight - size * .55f);
+                marker.Image.rectTransform.anchoredPosition = new Vector2(screen.x, y);
+                marker.Image.rectTransform.sizeDelta = Vector2.one * size;
             }
             for (int i = 0; i < removed.Count; i++) marks.Remove(removed[i]);
         }
@@ -237,6 +336,7 @@ namespace S.Battle
         void LateUpdate()
         {
             float dt = game.EffectDeltaTime;
+            Leaves.Tick(dt);
             for (int i = cues.Count - 1; i >= 0; i--)
             {
                 var cue = cues[i];
@@ -254,7 +354,7 @@ namespace S.Battle
                 pose.SetPositionAndRotation(cue.Point + cue.Move * Mathf.Sin(t * Mathf.PI * .5f), cue.Rotation * Quaternion.Euler(cue.Spin * t));
                 float open = Mathf.SmoothStep(cue.Start, cue.End, Mathf.Clamp01(t * 2.3f));
                 float close = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.60f, 1f, t));
-                pose.localScale = Vector3.one * (cue.Size * open * close);
+                pose.localScale = cue.Aspect * (cue.Size * open * close);
                 cues[i] = cue;
             }
             DrawFocus();
@@ -263,10 +363,25 @@ namespace S.Battle
         void OnDestroy()
         {
             if (muzzleCharge) Destroy(muzzleCharge);
+            if (orb) Destroy(orb.gameObject);
+            if (chargeLight) Destroy(chargeLight);
+            if (ChargeLaser) Destroy(ChargeLaser);
             if (laserGlaze) Destroy(laserGlaze);
+            if (gravityInk) Destroy(gravityInk);
+            if (ivoryFish) Destroy(ivoryFish);
+            if (inkFish) Destroy(inkFish);
+            if (ivoryShot) Destroy(ivoryShot);
+            if (inkShot) Destroy(inkShot);
+            if (TwinLink) Destroy(TwinLink);
+            if (TwinImpact) Destroy(TwinImpact);
             if (EnergyStroke) Destroy(EnergyStroke);
             if (ParticleBrush) Destroy(ParticleBrush);
+            Leaves?.Dispose();
+            if (leafGlaze) Destroy(leafGlaze);
             if (BrushQuad) Destroy(BrushQuad);
+            foreach (var mesh in gravityRims) if (mesh) Destroy(mesh);
+            if (GravityCollapse) Destroy(GravityCollapse);
+            if (GravityRim) Destroy(GravityRim);
             for (int i = 0; i < cues.Count; i++) if (cues[i].Object) Destroy(cues[i].Object);
             while (idle.Count > 0) { var obj = idle.Pop(); if (obj) Destroy(obj); }
         }

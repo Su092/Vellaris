@@ -30,7 +30,12 @@ namespace S.Battle
 
         internal void ImpactAt(BattleSession owner, S.Core.Shot shot, RaycastHit hit, Vector3 incoming)
         {
-            if (pattern == InstrumentPattern.Horn) return; // Horn contacts on scenery are silent.
+            if (pattern == InstrumentPattern.Horn)
+            {
+                // Cover between the player and muzzle: no wave was launched.
+                owner.InstrumentImpacts.Get().PlayHornBreak(owner, this, hit.point, hit.normal, .16f);
+                return;
+            }
             if (sharedWaterImpact)
                 sharedWaterImpact.Splash(owner, hit, incoming, shot.Radius, owner.white, impactSize);
             else
