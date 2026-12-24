@@ -34,6 +34,7 @@ namespace S.Battle
 
         Vector3 desiredVelocity, facing, knockbackVelocity;
         float floorOffset, supportedY;
+        Vector3 lastSnowStep;
         Plane supportPlane;
         bool useGroundFlow;
         Vector2 supportXZ;
@@ -51,6 +52,11 @@ namespace S.Battle
         bool dropHeart, dropMagnet;
         bool attacking, resolved, dead, splashPending, lootPending;
         Vector3 strafe;
+        SummonThreat threat;
+        internal SummonAgent AggroTarget => threat.Target;
+        internal int ForcedThreat => threat.Priority;
+        internal void Taunt(SummonAgent ram) => threat.Force(ram);
+        Vector3 AttackAim => AggroTarget?.Aim ?? session.PlayerAimPosition;
 
         // Mirrored status fields preserved for diagnostics and automated reflection checks.
         float burnEnd;
@@ -85,6 +91,7 @@ namespace S.Battle
 
         internal void ResetPractice()
         {
+            threat = default;
             Meter.Reset();
             remaining = MaxHp;
             PracticeBreaks = focusHits = plagueLayers = 0;
@@ -103,7 +110,7 @@ namespace S.Battle
         public float MaxHp { get; private set; }
         internal SkinnedMeshRenderer BodyRenderer => body;
         internal float BodyRadius => radius;
-        internal bool CanRelocate => isActiveAndEnabled && !dead && !PracticeTarget && !attacking &&
+        internal bool CanRelocate => isActiveAndEnabled && AggroTarget == null && !dead && !PracticeTarget && !attacking &&
             !status.IsFrozen && status.ActivePullVelocity == Vector3.zero && knockbackVelocity == Vector3.zero;
         public Vector3 Aim => transform.TransformPoint(box.center);
         internal Vector3 HeadPosition => Aim + Vector3.up * spec.restBounds.extents.y;
@@ -236,6 +243,7 @@ namespace S.Battle
             Physics.IgnoreCollision(box, session.ground);
             session.Crowd.Add(crowdAgent);
 
+            threat = default;
             attacking = resolved = dead = splashPending = lootPending = false;
             cooldown = 0f;
             nextHitTime = 0f;
@@ -249,6 +257,7 @@ namespace S.Battle
 
         void Place(Vector3 position, Quaternion rotation)
         {
+            lastSnowStep = position;
             desiredVelocity = facing = knockbackVelocity = obstacleNormal = strafe = Vector3.zero;
             strafeLeft = 0f;
             probeLeft = Random.value * .12f;
@@ -317,6 +326,7 @@ namespace S.Battle
         {
             if (PracticeTarget || dead || !session.Playing) return;
             Vector3 p = motor.position;
+            if (session.Snow && spec.hoverHeight <= 0f) session.Snow.TrackEnemy(p, radius, ref lastSnowStep);
             float dt = Time.fixedDeltaTime;
             Vector3 velocity = desiredVelocity;
             if (knockbackVelocity.sqrMagnitude > 0f)
@@ -382,7 +392,7 @@ namespace S.Battle
 #endif
             var root = visual.transform;
             var velocity = dead ? Vector3.zero : root.InverseTransformDirection(motor.linearVelocity);
-            var aim = dead ? Vector3.forward : root.InverseTransformDirection(session.PlayerAimPosition - Aim).normalized;
+            var aim = dead ? Vector3.forward : root.InverseTransformDirection(AttackAim - Aim).normalized;
             motion.Sample(clip, time, poseElapsed, velocity, aim, supportPlane);
             nextPose = force || interval <= 0f ? interval : interval - Mathf.Repeat(poseElapsed - nextPose, interval);
             poseElapsed = 0f;
@@ -403,6 +413,7 @@ namespace S.Battle
                 focusHits = 0;
                 session.AmmoArt.ClearFocus(this);
             }
+            threat.Tick(Time.deltaTime);
             if (PracticeTarget) { TickStatus(); return; }
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new BattleFrameTrace.Span(FrameTask.EnemyAI);
@@ -439,7 +450,8 @@ namespace S.Battle
             }
 
             cooldown -= dt;
-            Vector3 delta = session.transform.position - transform.position;
+            var victim = AggroTarget;
+            Vector3 delta = (victim?.Position ?? session.transform.position) - transform.position;
             delta.y = 0f;
             float distance = delta.magnitude;
             Vector3 forward = delta.normalized;
@@ -480,7 +492,7 @@ namespace S.Battle
                 Face(forward);
                 return;
             }
-            if (distance <= reach && !Physics.Linecast(Aim, session.PlayerAimPosition, BattleSession.MapMask))
+            if (distance <= reach && !Physics.Linecast(Aim, AttackAim, BattleSession.MapMask))
             {
                 Face(forward);
                 if (cooldown <= 0f)
@@ -493,7 +505,7 @@ namespace S.Battle
             else
             {
                 var flow = session.EnemyFlow;
-                var direction = flow != null && useGroundFlow
+                var direction = victim == null && flow != null && useGroundFlow
                     ? flow.Steer(p, session.transform.position, forward)
                     : forward;
                 Move(direction, dt);
@@ -607,7 +619,8 @@ namespace S.Battle
         void Impact(float distance)
         {
             Vector3 start = spec.role == EnemyRole.Ranged ? motion.Muzzle : Aim;
-            Vector3 target = session.PlayerAimPosition;
+            var victim = AggroTarget;
+            Vector3 target = victim?.Aim ?? session.PlayerAimPosition;
             bool clear = !Physics.Linecast(start, target, BattleSession.MapMask);
             if (spec.role == EnemyRole.Ranged)
             {
@@ -626,12 +639,15 @@ namespace S.Battle
             else if (spec.role == EnemyRole.Bomber)
             {
                 float blast = stats.BomberBlastRadius > 0f ? stats.BomberBlastRadius : 3.2f;
-                if (clear && distance <= blast) session.DamagePlayer(damage);
+                session.Summons.Blast(start, blast, damage);
+                if (Vector3.ProjectOnPlane(session.transform.position - transform.position, Vector3.up).sqrMagnitude <= blast * blast &&
+                    !Physics.Linecast(start, session.PlayerAimPosition, BattleSession.MapMask)) session.DamagePlayer(damage);
                 Die(false);
             }
             else if (clear && distance <= reach + .3f)
             {
-                session.DamagePlayer(damage * (1f - session.Gun.Effects.Reduction));
+                if (victim != null) victim.Hurt(damage);
+                else session.DamagePlayer(damage * (1f - session.Gun.Effects.Reduction));
             }
         }
 
@@ -647,9 +663,10 @@ namespace S.Battle
 
         public bool Hit(float amount) => Hit(amount, Vector3.zero);
 
-        internal bool Hit(float amount, Vector3 impactDirection, Part sourceFrame = default, DamageKind kind = DamageKind.Direct)
+        internal bool Hit(float amount, Vector3 impactDirection, Part sourceFrame = default, DamageKind kind = DamageKind.Direct, int summonerId = 0)
         {
             if (dead || !session.Playing || session.Safe || amount <= 0f) return false;
+            threat.Record(summonerId == 0 ? null : session.Summons.Find(summonerId));
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new BattleFrameTrace.Span(FrameTask.Hit);
 #endif

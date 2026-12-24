@@ -17,6 +17,10 @@ namespace S.Battle
         readonly Dictionary<BattleEnemy, Mark> marks = new Dictionary<BattleEnemy, Mark>();
         readonly List<BattleEnemy> removed = new List<BattleEnemy>();
         readonly Stack<Mark> idleMarks = new Stack<Mark>();
+        internal MeteorEffects Meteors { get; private set; }
+        internal LanceEffects Lances { get; private set; }
+        internal ButterflyEffects Butterflies { get; private set; }
+        internal DewBubbleEffects Dew { get; private set; }
         internal TwinLeafEffects Leaves { get; private set; }
         Material leafGlaze;
         Material laserGlaze;
@@ -93,6 +97,12 @@ namespace S.Battle
             GravityRim = new Material(ContentCatalog.GravityRimShader) { name = "引力场双釉边" };
             ParticleBrush.SetFloat("_Petal", 1f);
             gravitySphere = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
+            Meteors = new MeteorEffects(game, ContentCatalog.MeteorPrefab, gravitySphere, ContentCatalog.MeteorAccents);
+            Lances = new LanceEffects(game.ground.transform, ContentCatalog.LanceMesh, ContentCatalog.LanceGlaze,
+                BrushQuad, EnergyStroke, ContentCatalog.LanceContact);
+            Butterflies = new ButterflyEffects(game.ground.transform, ContentCatalog.ButterflyFold,
+                ContentCatalog.ButterflyOpen, ContentCatalog.ButterflyGlaze);
+            Dew = new DewBubbleEffects(game.ground.transform, gravitySphere, ContentCatalog.DewFilm);
             // Use the enemy's scene-dependent ink bands without sampling its eyes or plates.
             gravityInk = new Material(owner.black) { name = "引力墨釉", mainTexture = Texture2D.blackTexture };
             palette = ContentCatalog.SpecialPalette;
@@ -105,8 +115,34 @@ namespace S.Battle
             if (!palette || !atlas) Debug.LogWarning("Special ammunition presentation assets are incomplete.", owner);
         }
 
+        static readonly string[] PetalNames = {
+            "SM_B14_1", "SM_B14_2", "SM_B14_3", "SM_B14_4",
+            "SM_B14_5", "SM_B14_6", "SM_B14_7", "SM_B14_8"
+        };
+        int chipFrame, chips;
+
+        internal void PetalHit(Vector3 point, Vector3 normal, int index, float radius)
+        {
+            // Only limit decorative fragments. Each pellet still resolves its own hit.
+            if (chipFrame != Time.frameCount) { chipFrame = Time.frameCount; chips = 0; }
+            var face = Quaternion.LookRotation(normal);
+            for (int i = 0; i < 2 && chips < 16; i++, chips++)
+            {
+                var rot = face * Quaternion.Euler(0f, 0f, index * 137.5f + 153f * i);
+                var move = rot * new Vector3(i == 0 ? 2.1f : 1.35f, 0f, 1.6f) * radius;
+                Play(PetalNames[(index + 3 * i) % PetalNames.Length], point + normal * .018f,
+                    rot, radius * (i == 0 ? .42f : .29f), .15f + .024f * i, .86f, 1f,
+                    move, new Vector3(115f, 72f, 49f));
+            }
+        }
+
         internal bool TryFlight(Shot shot, out Mesh mesh, out Material material)
         {
+            if (shot.Kind == Part.SeedCore)
+            {
+                material = ContentCatalog.PearGlaze;
+                return ContentCatalog.TryGetSpecialMesh(PetalNames[shot.ChildIndex % PetalNames.Length], out mesh);
+            }
             if (shot.Kind == Part.TwinLeaf)
             {
                 material = leafGlaze;
@@ -150,7 +186,8 @@ namespace S.Battle
 
         void SetSurface(MeshRenderer renderer, string key)
         {
-            renderer.sharedMaterial = key == "TwinIvory" ? ivoryFish :
+            renderer.sharedMaterial = key.StartsWith("SM_B14_", StringComparison.Ordinal) ? ContentCatalog.PearGlaze :
+                key == "TwinIvory" ? ivoryFish :
                 key == "TwinInk" ? inkFish :
                 key == "TwinResonance" ? ContentCatalog.TwinGlaze :
                 key == "IvoryShard" || key == "TwinIvoryBall" ? ivoryShot :
@@ -337,6 +374,10 @@ namespace S.Battle
         {
             float dt = game.EffectDeltaTime;
             Leaves.Tick(dt);
+            Dew.Tick(dt);
+            Butterflies.Tick(dt);
+            Meteors.Tick(dt, game.BattleFinished);
+            Lances.Tick(dt);
             for (int i = cues.Count - 1; i >= 0; i--)
             {
                 var cue = cues[i];
@@ -377,6 +418,10 @@ namespace S.Battle
             if (EnergyStroke) Destroy(EnergyStroke);
             if (ParticleBrush) Destroy(ParticleBrush);
             Leaves?.Dispose();
+            Dew?.Dispose();
+            Butterflies?.Dispose();
+            Meteors?.Dispose();
+            Lances?.Dispose();
             if (leafGlaze) Destroy(leafGlaze);
             if (BrushQuad) Destroy(BrushQuad);
             foreach (var mesh in gravityRims) if (mesh) Destroy(mesh);

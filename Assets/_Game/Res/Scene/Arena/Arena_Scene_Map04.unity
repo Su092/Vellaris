@@ -738,7 +738,7 @@ MonoBehaviour:
   normalHeartDropChance: 0.005
   waterDrop: {fileID: 11400000, guid: d48728ec58b948e198e2e99b2d218410, type: 2}
   worldRewards:
-    portalPrefab: {fileID: 2809393473118092009, guid: db0e572a193ed554f9cc34f79939ee10, type: 3}
+    portalPrefab: {fileID: 1798001034635047365, guid: d857d5b4430b9e8468e807e2582baf7f, type: 3}
     stationPrefab: {fileID: 7459924130398809410, guid: 453b3f6dc6eab0d4184054b0a431e114, type: 3}
     chestPrefab: {fileID: 6465963723426641266, guid: 4640c3c4f3c48c34fa13efc69620ed8c, type: 3}
     shopPrefab: {fileID: 2789543891017757396, guid: 0fdc772169ec2014ca33c6c9f59f94ae, type: 3}

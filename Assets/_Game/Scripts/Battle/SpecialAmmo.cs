@@ -42,6 +42,12 @@ namespace S.Battle
         void LateUpdate()
         {
             if (!owner) return;
+            // Movement has resolved this frame. Interrupt the muzzle before any repeat can fire.
+            if (owner.IsRolling)
+            {
+                owner.Scheduler?.CancelMuzzleBursts();
+                if (owner.Gun.Channeling) CancelChannel();
+            }
             owner.Scheduler?.Tick(Time.deltaTime, owner.Playing,
                 owner.Screen == ScreenState.Victory || owner.Screen == ScreenState.Defeat);
             laserService.TickMuzzleLasers();

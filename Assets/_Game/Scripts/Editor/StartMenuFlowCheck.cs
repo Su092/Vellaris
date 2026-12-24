@@ -527,14 +527,19 @@ public static class StartMenuFlowCheck
             var furniture = tavern.GetComponentsInChildren<MeshRenderer>();
             Check(furniture.Length > 0 && furniture.All(r => r.sharedMaterials.All(m => m && m.shader.name == "S/Arena/Tavern")),
                 "Tavern renderers must use the arena palette");
-            var core = GameObject.Find("SM_Portal_EnergyCore").GetComponent<Renderer>();
-            Check(core.sharedMaterial.shader.name == "S/StartRoom/Portal", "Vortex material");
-            var outer = GameObject.Find("SM_Portal_Ring_OuterRose").transform.parent;
-            var middle = GameObject.Find("SM_Portal_Ring_MidIvory").transform.parent;
-            var outerStart = outer.localPosition;
-            var middleStart = middle.localPosition;
+            var portalLods = portal.GetComponent<LODGroup>();
+            Check(portalLods && portalLods.lodCount == 2, "Expected two portal LODs");
+            var levels = portalLods.GetLODs();
+            for (int i = 0; i < levels.Length; i++)
+            {
+                var renderers = levels[i].renderers;
+                Check(renderers.Length == 1 && renderers[0] && renderers[0].sharedMaterial &&
+                    renderers[0].GetComponent<MeshFilter>().sharedMesh.name == "SM_Portal_C1_LOD" + i,
+                    "Invalid C1 portal mesh or material at LOD " + i);
+            }
             waitingFor = "walking to portal";
-            var approach = new Vector3(core.bounds.center.x, walker.transform.position.y, core.bounds.center.z - .9f);
+            var approach = portal.InteractionPoint - Vector3.forward * .9f;
+            approach.y = walker.transform.position.y;
             while (Vector2.Distance(new Vector2(walker.transform.position.x, walker.transform.position.z),
                                     new Vector2(approach.x, approach.z)) > .15f)
             {
@@ -543,8 +548,6 @@ public static class StartMenuFlowCheck
                 walker.Move(Vector3.ClampMagnitude(step, 3f * Time.deltaTime));
                 yield return null;
             }
-            Check((outer.localPosition - outerStart - (middle.localPosition - middleStart)).sqrMagnitude > .000001f,
-                "Portal rings did not move independently");
             Check(portal.TryInteract() && !portal.TryInteract(), "Nearby portal interaction");
             waitingFor = "random battle";
             while (SceneManager.GetActiveScene().path == Room) yield return null;
@@ -598,7 +601,7 @@ public static class StartMenuFlowCheck
             var portal = Object.FindFirstObjectByType<StartRoomPortal>();
             var walker = Camera.main.GetComponentInParent<CharacterController>();
             walker.enabled = false;
-            var destination = GameObject.Find("SM_Portal_EnergyCore").transform.position;
+            var destination = portal.InteractionPoint;
             walker.transform.position = new Vector3(destination.x, walker.transform.position.y, destination.z - .9f);
             walker.enabled = true;
             Check(portal.TryInteract(), "Trial portal");

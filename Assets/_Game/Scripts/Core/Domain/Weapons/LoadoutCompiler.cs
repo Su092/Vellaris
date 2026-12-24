@@ -110,6 +110,12 @@ namespace S.Core.Weapons
                 var r = rounds[i] = new CompiledRound { Cost = ammo.AmmoCost, Delay = 1f / stats.Rate };
                 ref var shot = ref r.Shot;
                 shot.SourceFrame = frame;
+                // Keep the real inventory instance, even for Echo or a promoted slot.
+                if (item.Kind == Part.RamCore || item.Kind == Part.PufferCore || item.Kind == Part.MushroomCore)
+                {
+                    shot.SummonCore = equipment[i];
+                    shot.SummonRate = gun.FireRate;
+                }
                 shot.Kind = item.Kind;
                 shot.Level = item.Level;
                 shot.BaseDamage = stats.Damage;

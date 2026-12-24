@@ -41,15 +41,17 @@ namespace S.Infrastructure.Scheduling
             });
         }
 
-        public void ScheduleLaserBurst(in Shot shot, Vector3 origin, Vector3 dir, float interval = .08f)
+        public void ScheduleLaserBurst(in Shot shot, Vector3 origin, Vector3 dir, float interval = .08f, bool muzzle = false)
         {
             if (shot.Burst <= 1) return;
             tasks.Add(new ScheduledTask
             {
-                Kind = TaskKind.RepeatLaserPulse, Shot = shot, Origin = origin, Direction = dir,
+                Kind = TaskKind.RepeatLaserPulse, Muzzle = muzzle, Shot = shot, Origin = origin, Direction = dir,
                 Interval = interval, RemainingTime = interval, RemainingCount = shot.Burst - 1
             });
         }
+
+        public void CancelMuzzleBursts() => tasks.RemoveAll(t => t.Muzzle);
 
         public void Clear() => tasks.Clear();
 

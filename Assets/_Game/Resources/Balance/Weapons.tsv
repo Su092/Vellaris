@@ -6,7 +6,7 @@ SeedCore	桃苞铃	true	12	18	50	1.5	6	SeedCore	Battle_Prefab_SeedPod	Battle_Rou
 HornCore	叭叭花	true	12	18	50	1.5	6	HornCore	Battle_Prefab_FlowerHorn	Battle_Round_FlowerHorn	FullAuto|Single|SemiAuto
 GrenadeCore	呼呼果	true	12	18	50	1.5	6	ChargeLaser	Battle_Prefab_WindLeafFruit	Battle_Shader_EnergyStroke	Charge|FullAuto|Single
 JellyfishFrame	飘飘水母	true	12	18	50	1.5	6	Bubble	Battle_Prefab_Jellyfish	Battle_Round_WaterDrop	FullAuto|Single|SemiAuto
-CrescentStaffFrame	新月枝	true	12	18	50	1.5	6	MoonSlash	Battle_Prefab_CrescentStaff	Battle_Shader_EnergyStroke	FullAuto|Single|Burst3
+CrescentStaffFrame	新月枝	true	12	18	50	1.5	6	MushroomCore	Battle_Prefab_CrescentStaff	Battle_Prefab_Summons	FullAuto|Single|Burst3
 LilyBellStaffFrame	铃兰枝	true	12	18	50	1.5	6	Meteor	Battle_Prefab_LilyBellStaff	Battle_Round_WaterDrop	FullAuto|Single|SemiAuto
 LeafFluteFrame	叶耳笛	true	12	18	50	1.5	6	GrenadeCore	Battle_Prefab_LeafFlute	Battle_Round_SeedPistol	FullAuto|Single|SemiAuto
 VineHornFrame	藤花号	true	12	18	50	1.5	6	Lance	Battle_Prefab_VineHorn	Battle_Round_WaterDrop	Single|SemiAuto|FullAuto

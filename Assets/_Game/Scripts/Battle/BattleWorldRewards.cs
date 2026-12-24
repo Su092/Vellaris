@@ -187,7 +187,8 @@ namespace S.Battle
             FindNearby(chests, Site.Chest, ref nearest);
             FindNearby(shops, Site.Shop, ref nearest);
             if (Exit && game.CanExit && (Exit.position - game.transform.position).sqrMagnitude < nearest &&
-                !Physics.Linecast(game.PlayerAimPosition, Exit.position + Vector3.up, BattleSession.MapMask, QueryTriggerInteraction.Ignore))
+                (!Physics.Linecast(game.PlayerAimPosition, Exit.position + Vector3.up, out var hit,
+                     BattleSession.MapMask, QueryTriggerInteraction.Ignore) || hit.transform == Exit))
             {
                 nearExit = true;
                 nearby = null;

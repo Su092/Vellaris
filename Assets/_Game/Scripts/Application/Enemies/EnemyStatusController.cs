@@ -210,12 +210,13 @@ namespace S.AppServices.Enemies
             {
                 ice = BattleSession.Fragment(shot.SourceFrame, shot.FromBase(fx.IceRatio), fx.IceSpeed,
                     fx.IceLife * shot.Duration, shot.Area);
+                ice.SummonerId = shot.SummonerId;
                 ice.Pierce = int.MaxValue;
                 ice.Freeze = shot.Freeze;
             }
             session.ModifierArt.IceChips(bodyBounds);
             owner.ClearDesiredVelocity();
-            owner.Hit(hitDamage * shot.Freeze, Vector3.zero, shot.SourceFrame, DamageKind.Freeze);
+            owner.Hit(hitDamage * shot.Freeze, Vector3.zero, shot.SourceFrame, DamageKind.Freeze, shot.SummonerId);
         }
 
         public void Death(BattleSession session, BattleEnemy owner)
@@ -256,7 +257,7 @@ namespace S.AppServices.Enemies
                 burnNext += catalog.BurnStatus.TickInterval;
                 session.ModifierArt.StatusDabs(bodyBounds, false, 0);
                 burnTicking = true;
-                if (owner.Hit(burnDamage, Vector3.zero, fire.SourceFrame, DamageKind.Burn) && owner.IsDead)
+                if (owner.Hit(burnDamage, Vector3.zero, fire.SourceFrame, DamageKind.Burn, fire.SummonerId) && owner.IsDead)
                     session.Combat.OnKill(fire, owner.Aim, Vector3.forward);
                 burnTicking = false;
             }
@@ -265,7 +266,7 @@ namespace S.AppServices.Enemies
                 plagueNext += catalog.PlagueStatus.TickInterval;
                 session.ModifierArt.StatusDabs(bodyBounds, true, PlagueLayers);
                 poisonTicking = true;
-                if (owner.Hit(plagueDamage, Vector3.zero, poison.SourceFrame, DamageKind.Plague) && owner.IsDead)
+                if (owner.Hit(plagueDamage, Vector3.zero, poison.SourceFrame, DamageKind.Plague, poison.SummonerId) && owner.IsDead)
                     session.Combat.OnKill(poison, owner.Aim, Vector3.forward);
                 poisonTicking = false;
             }

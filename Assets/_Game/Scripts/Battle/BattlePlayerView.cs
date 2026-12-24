@@ -32,6 +32,7 @@ namespace S.Battle
         SupportHand bodySupport, handSupport;
         SupportHand Support => ShowingBody ? bodySupport : handSupport;
         QingciRoll roll;
+        DashStrokes rollStrokes;
         CarrySway bodySway, handSway;
         CarrySway Sway => ShowingBody ? bodySway : handSway;
         Transform leftFoot, rightFoot;
@@ -49,6 +50,7 @@ namespace S.Battle
         PlayerRoster.Character qingci;
         Vector3 firstPersonGrip;
         // Use the rendered rig even during a camera blend or when a wall hides the body.
+        internal bool IsRolling => movement.SprintRemaining > 0f;
         internal bool ShowingBody => bodyRoot.parent == transform;
         Vector3 ActiveGrip => ShowingBody ? Character.points.gripOffset : firstPersonGrip;
         const float BodyRevealDistance = .85f;
@@ -222,7 +224,11 @@ namespace S.Battle
 
         void LateUpdate()
         {
-            if (battle && !battle.Playing) return;
+            if (battle && !battle.Playing)
+            {
+                if (battle.BattleFinished) ReleaseStrokes();
+                return;
+            }
             if (!battle)
             {
                 // Keep the avatar in the paused scene. Dialogue hides it for the close-up.
@@ -251,10 +257,10 @@ namespace S.Battle
             if (weapon)
             {
                 shotRecovery = Mathf.Max(0f, shotRecovery - dt);
-                bool firing = (input.FireHeld || input.FirePressed) && !battle.UIPointer && !battle.Clearing;
+                bool firing = !IsRolling && (input.FireHeld || input.FirePressed) && !battle.UIPointer && !battle.Clearing;
                 float ready = firing || battle.Gun.ChargeActive || battle.Gun.Channeling ||
                     battle.FocusActive || shotRecovery > 0f ? 1f : 0f;
-                bool resting = ready == 0f && battle.Gun.ReloadLeft <= 0f && movement.SprintRemaining <= 0f;
+                bool resting = ready == 0f && battle.Gun.ReloadLeft <= 0f && !IsRolling;
                 restWeight = Mathf.MoveTowards(restWeight, resting ? 1f : 0f, dt * (resting ? 4f : 18f));
                 swayTime = Mathf.Repeat(swayTime + dt, 200f * Mathf.PI);
                 // Read the authored phase before directional steps or a jump redirect the feet.
@@ -279,6 +285,11 @@ namespace S.Battle
             float remaining = elasticMotion.rollEnabled ? movement.SprintRemaining : 0f;
             roll.Show(remaining, velocity, dt, ShowingBody,
                 elasticMotion.rollSoftness, elasticMotion.rollSpin);
+            if (remaining > 0f)
+                rollStrokes ??= new DashStrokes(transform, battle, false);
+            float rollHeight = .43f * controller.radius / .34f;
+            rollStrokes?.Tick(viewCamera, transform.TransformPoint(feetLocal), rollHeight,
+                velocity, remaining > 0f, !ShowingBody, dt);
             weaponMount.localScale = Vector3.one * roll.AccessoryScale;
             UpdateWeaponMount();
             weapon.Tick(battle.Gun, dt, battle.FocusActive);
@@ -395,8 +406,15 @@ namespace S.Battle
             return (target - origin).normalized;
         }
 
+        void ReleaseStrokes()
+        {
+            rollStrokes?.Dispose();
+            rollStrokes = null;
+        }
+
         void ReleaseBody()
         {
+            ReleaseStrokes();
             locomotion?.Dispose();
             roll?.Dispose();
         }

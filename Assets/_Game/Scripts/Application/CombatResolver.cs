@@ -30,11 +30,11 @@ namespace S.AppServices
         }
 
         public bool ApplySecondaryHit(BattleEnemy enemy, float amount, Part sourceFrame,
-            DamageKind kind, Vector3 direction = default)
+            DamageKind kind, Vector3 direction = default, int summonerId = 0)
         {
             if (!enemy) return false;
             int breaks = enemy.PracticeBreaks;
-            if (!enemy.Hit(amount, direction, sourceFrame, kind)) return false;
+            if (!enemy.Hit(amount, direction, sourceFrame, kind, summonerId)) return false;
             bool killed = enemy.Hp <= 0f;
             session.Hud.ConfirmHit(killed);
             return killed || enemy.PracticeBreaks != breaks;
@@ -43,7 +43,7 @@ namespace S.AppServices
         // Damage from a secondary effect can deliver the finishing blow, but does not spawn another copy of itself.
         internal void Secondary(Shot shot, BattleEnemy enemy, float amount, DamageKind kind, Vector3 direction = default)
         {
-            if (ApplySecondaryHit(enemy, amount, shot.SourceFrame, kind, direction))
+            if (ApplySecondaryHit(enemy, amount, shot.SourceFrame, kind, direction, shot.SummonerId))
                 OnKill(shot, enemy.Aim, direction);
         }
 
@@ -58,10 +58,10 @@ namespace S.AppServices
             TriggerLinks(shot, point, Vector3.up, direction, false, true);
         }
 
-        void HitTarget(Shot shot, BattleEnemy target, Vector3 point, Vector3 dir, float amount, bool direct, bool area = false,
+        bool HitTarget(Shot shot, BattleEnemy target, Vector3 point, Vector3 dir, float amount, bool direct, bool area = false,
             GravityFieldParticles gravity = null)
         {
-            if (!target || target.IsDead || target.Hp <= 0f || !session.Playing) return;
+            if (!target || target.IsDead || target.Hp <= 0f || !session.Playing) return false;
             int breaks = target.PracticeBreaks;
             var kind = DamageKind.Direct;
             var fx = shot.Effects;
@@ -82,7 +82,7 @@ namespace S.AppServices
                         session.SourceGun(shot.SourceFrame)?.LuckyRefund(fx.CriticalRefund, fx.RefundCooldown);
                 }
             }
-            if (direct && !target.Hit(amount, dir, shot.SourceFrame, kind)) return;
+            if (direct && !target.Hit(amount, dir, shot.SourceFrame, kind, shot.SummonerId)) return false;
             gravity?.Hit(point);
             if (fx?.MoveBonus > 0f) session.GrantMovement(fx.MoveBonus, fx.MoveTime * shot.Duration);
             if (target.Hp > 0f)
@@ -98,6 +98,20 @@ namespace S.AppServices
                 session.SplitOnHit(shot, point, Vector3.up, target, amount);
             if (shot.Kind == Part.Butterfly && !shot.Fragment)
                 session.ScatterButterflies(shot, point, dir, target);
+            return true;
+        }
+
+        // SummonAgent filters walls, counts puffer stacks and tracks each dash victim.
+        // A dash makes individual contacts. A slam or pulse has just one impact.
+        internal bool SummonHit(in Shot attack, BattleEnemy target, Vector3 direction, bool dash)
+        {
+            var point = target.Aim;
+            // Ordinary melee should not acquire projectile recoil without a knockback part.
+            var dir = attack.Effects?.Knockback > 0f ? direction : Vector3.zero;
+            if (!HitTarget(attack, target, point, dir, attack.Damage, true, area: !dash)) return false;
+            if (dash) Impact(attack, target, point, Vector3.up, direction, attack.Damage);
+            Chain(attack, target, point, attack.Damage);
+            return true;
         }
 
         public void ApplyContact(Shot shot, BattleEnemy actor, Vector3 point, Vector3 normal, Vector3 dir,
@@ -150,6 +164,12 @@ namespace S.AppServices
                 HitTarget(shot, e, e.Aim, axis.sqrMagnitude > .001f ? axis.normalized : dir, damage, true, area: true, gravity: gravity);
                 Chain(shot, e, e.Aim, damage);
             }
+            FinishArea(shot, point, normal, dir, damage, gravity);
+        }
+
+        internal void FinishArea(Shot shot, Vector3 point, Vector3 normal, Vector3 dir, float damage,
+            GravityFieldParticles gravity = null)
+        {
             // The detonation is one impact even when the area contains several actors.
             if (!shot.Fragment && shot.Effects?.SplitCount > 0)
                 session.SplitOnHit(shot, point, normal, null, damage);

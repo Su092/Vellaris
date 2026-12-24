@@ -11,7 +11,6 @@ namespace S.Battle
     public sealed partial class BattleSession
     {
         const int TargetMask = 1 << EnemyLayer;
-        internal readonly HashSet<BattleProjectile> InkShots = new HashSet<BattleProjectile>();
         readonly List<Transform> storedMarkers = new List<Transform>();
         float moveUntil, moveBonus;
         internal float MoveMultiplier => Time.time < moveUntil ? 1f + moveBonus : 1f;
@@ -97,14 +96,14 @@ namespace S.Battle
             switch (shot.Kind)
             {
                 case Part.SeedCore:
-                    // Stratify the spray across the cone so each piece has its own collision sweep.
+                    var aim = Quaternion.LookRotation(direction);
+                    if (muzzle) PearPetalEffects.Flash(AmmoArt, MuzzleEffectPoint(origin, direction, .05f), aim);
                     for (int i = 0; i < spec.MaxCount; i++)
                     {
-                        float yaw = ((i + .5f) / spec.MaxCount - .5f) * spec.ExtraParam;
-                        var axis = Quaternion.AngleAxis(yaw, Vector3.up) * direction;
-                        axis = Quaternion.AngleAxis((i % 3 - 1) * spec.ExtraParam * .09f, Vector3.Cross(axis, Vector3.up)) * axis;
+                        var axis = PearPetalEffects.Direction(aim, i, spec.MaxCount, spec.ExtraParam);
                         var piece = shot;
                         piece.StartFlight();
+                        piece.ChildIndex = i;
                         BattleProjectile.Launch(this, origin, axis, piece, true);
                     }
                     return true;
@@ -113,9 +112,6 @@ namespace S.Battle
                     return true;
                 case Part.Meteor:
                     StartCoroutine(DropMeteor(shot, spec, origin, direction, muzzle));
-                    return true;
-                case Part.MoonSlash:
-                    StartCoroutine(SweepMoon(shot, spec, origin, direction));
                     return true;
                 case Part.TwinLeaf:
                     var pair = new TwinContacts();
@@ -139,6 +135,7 @@ namespace S.Battle
             const float shardSpeed = 64f, shardLifetime = .75f;
             var child = Fragment(shot.SourceFrame, damage * fx.SplitRatio, shardSpeed,
                 shardLifetime * shot.Duration, shot.Area);
+            child.SummonerId = shot.SummonerId;
             var origin = host ? point : point + normal * (child.Radius + .025f);
             var ignore = host ? host.GetComponent<Collider>() : null;
             using var rental = UnityEngine.Pool.ListPool<BattleEnemy>.Get(out var targets);
@@ -193,165 +190,155 @@ namespace S.Battle
             shot.Pellets = shot.Burst = 1;
             shot.Radius *= .65f;
             shot.Speed = sp.SecondaryRatio;
-            shot.Life = sp.Duration * shot.Duration;
-            shot.Range = shot.Life * shot.Speed;
-            using var pool = UnityEngine.Pool.ListPool<BattleEnemy>.Get(out var others);
-            using (var scope = PhysicsQueryService.OverlapSphere(point, shot.Range, TargetMask))
-            {
-                for (int j = 0; j < scope.Count; j++)
-                    if (scope.Buffer[j].TryGetComponent<BattleEnemy>(out var other) && !other.IsDead &&
-                        other != host && !Physics.Linecast(point, other.Aim, MapMask)) others.Add(other);
-            }
+            shot.Life = sp.Duration;
+            shot.Range = ButterflyFlight.TravelBudget(shot.Speed, shot.Life);
+            var origin = point - dir * (shot.Radius + .05f);
+            var away = Vector3.ProjectOnPlane(-dir, Vector3.up).normalized;
+            if (away.sqrMagnitude < .01f) away = Vector3.forward;
             for (int i = 0; i < sp.MaxCount; i++)
             {
                 float yaw = sp.ExtraParam * (i / (float)Mathf.Max(1, sp.MaxCount - 1) - .5f);
-                var target = others.Count != 0 ? others[i % others.Count] : host;
-                Vector3 goal = target && !target.IsDead ? (target.Aim - point).normalized : dir;
-                var axis = Quaternion.AngleAxis(yaw, Vector3.up) * goal;
+                var axis = Quaternion.AngleAxis(yaw, Vector3.up) * away;
+                axis = ButterflyFlight.LaunchHeading(axis, i);
+                shot.ChildIndex = i;
                 if (shot.TrailKey != null) shot.TrailKey = new object();
-                var origin = point - dir * (shot.Radius + .05f);
-                BattleProjectile.Launch(this, origin, axis, shot, true, initialTarget: target);
+                BattleProjectile.Launch(this, origin, axis, shot, true, initialTarget: host, butterflyRange: sp.EffectRadius);
             }
         }
 
-        bool BattleFinished => Safe || Screen == ScreenState.Victory || Screen == ScreenState.Defeat;
+        internal bool BattleFinished => Safe || Screen == ScreenState.Victory || Screen == ScreenState.Defeat;
 
         IEnumerator FloatBubble(Shot shot, SpecialAmmoRow spec, Vector3 origin, Vector3 direction)
         {
             var flight = new PartFlight();
             var next = new Dictionary<BattleEnemy, float>();
-            var bubble = ObjectFactory.AcquirePooledModel(AmmoArt, ground.transform, "GravityProjectile",
-                "浮泡", origin, Quaternion.identity, shot.Radius * 2f);
+            var bubble = AmmoArt.Dew.Acquire(origin, shot.Radius);
+            direction = BubbleFlight.Heading(direction, transform.forward);
             var point = origin;
             float time = 0f;
-            bool stopped = false;
             while (time < shot.Life && !BattleFinished)
             {
                 yield return null;
                 if (!Playing) continue;
                 float dt = Mathf.Min(Time.deltaTime, shot.Life - time);
                 time += dt;
-                if (!stopped)
-                {
-                    var step = flight.Step(this, shot, point, direction, shot.Speed, dt);
-                    if (step.sqrMagnitude > 0) direction = step.normalized;
-                    stopped = Physics.SphereCast(point, shot.Radius, direction, out var wall, step.magnitude, MapMask);
-                    Vector3 last = point;
-                    point += stopped ? direction * wall.distance : step;
-                    Combat.LeaveTrail(shot, last, point);
-                }
-                if (bubble)
-                {
-                    bubble.transform.position = point;
-                    bubble.transform.localScale = Vector3.one * (2f * shot.Radius * (1f + .05f * Mathf.Sin(time * 7f)));
-                }
+                var step = flight.Step(this, shot, point, direction, shot.Speed, dt);
+                direction = BubbleFlight.Heading(step, direction);
+                Vector3 last = point;
+                if (BubbleFlight.Advance(ground, ref point, ref direction, step.magnitude,
+                    shot.Radius, time, dt, out var floorContact, out var impact))
+                    bubble.Press(time, impact);
+                Combat.LeaveTrail(shot, last, point);
                 using var nearby = PhysicsQueryService.OverlapSphere(point, shot.Radius, TargetMask);
                 for (int i = 0; i < nearby.Count; i++)
                 {
                     if (!nearby.Buffer[i].TryGetComponent<BattleEnemy>(out var e) || e.Hp <= 0 ||
                         next.TryGetValue(e, out float ready) && time < ready) continue;
                     next[e] = time + spec.TickInterval;
+                    bubble.Press(time, e.Aim - point);
+                    var surface = nearby.Buffer[i].ClosestPoint(point);
+                    var outward = point - surface;
+                    AmmoArt.Dew.Hit(surface, outward.sqrMagnitude > .00001f ? outward.normalized : -direction, shot.Radius);
                     Contact(shot, e, e.Aim, -direction, direction, shot.Damage);
                     if (!e.IsDead && !e.PracticeTarget) e.PushOutward(Vector3.ProjectOnPlane(direction, Vector3.up).normalized,
                         spec.SecondaryRatio * (1f + (shot.Effects?.Knockback ?? 0f)));
                 }
+                bubble.Pose(point, time, floorContact);
             }
-            ObjectFactory.ReleasePooledModel("GravityProjectile", bubble);
+            AmmoArt.Dew.Release(bubble);
             if (!Playing) yield break;
             float radius = spec.EffectRadius * shot.Area;
-            ModifierArt.Blast(point, Vector3.up, radius);
+            AmmoArt.Dew.Pop(point, radius);
             Combat.AreaImpact(shot, point, Vector3.up, direction, radius, shot.FromBase(spec.PrimaryRatio));
+        }
+
+        // The mouse controls the centre reticle. Its square is sized in screen-height units
+        // so horizontal and vertical distances use the same scale at any aspect ratio.
+        BattleEnemy MeteorTarget()
+        {
+            const float pointerRange = 55f;
+            const float nearbyRange = 35f;
+            const float halfSide = 1f / 8f;
+            Vector3 player = PlayerAimPosition;
+            var cameraTransform = eyes.transform;
+            BattleEnemy pointed = null, nearby = null;
+            float bestScreen = float.PositiveInfinity, bestRange = float.PositiveInfinity;
+            float nearest = nearbyRange * nearbyRange;
+            using var scope = PhysicsQueryService.OverlapSphere(player, pointerRange, TargetMask);
+            for (int i = 0; i < scope.Count; i++)
+            {
+                if (!scope.Buffer[i].TryGetComponent<BattleEnemy>(out var enemy) ||
+                    !enemy.isActiveAndEnabled || enemy.IsDead || enemy.Hp <= 0f) continue;
+                Vector3 aim = enemy.Aim;
+                var offset = aim - player;
+                float rangeSq = offset.sqrMagnitude;
+                if (rangeSq > pointerRange * pointerRange) continue;
+
+                // A falling meteor can also protect the player's sides and back.
+                if (rangeSq <= nearest)
+                {
+                    nearby = enemy;
+                    nearest = rangeSq;
+                }
+                if (Vector3.Dot(offset, cameraTransform.forward) <= 0f) continue;
+                Vector3 uv = eyes.WorldToViewportPoint(aim);
+                if (uv.z <= 0f || uv.x < 0f || uv.x > 1f || uv.y < 0f || uv.y > 1f) continue;
+                float x = (uv.x - .5f) * eyes.aspect;
+                float y = uv.y - .5f;
+                if (Mathf.Abs(x) > halfSide || Mathf.Abs(y) > halfSide) continue;
+                float screenSq = x*x + y*y;
+                if (screenSq > bestScreen || (screenSq == bestScreen && rangeSq >= bestRange)) continue;
+                if (Physics.Linecast(cameraTransform.position, aim, MapMask, QueryTriggerInteraction.Ignore)) continue;
+                pointed = enemy;
+                bestScreen = screenSq;
+                bestRange = rangeSq;
+            }
+            return pointed ? pointed : nearby;
         }
 
         IEnumerator DropMeteor(Shot shot, SpecialAmmoRow spec, Vector3 origin, Vector3 direction, bool muzzle)
         {
             Vector3 target = origin;
+            bool missed = false;
             if (muzzle)
             {
-                target = Physics.Raycast(origin, direction, out var hit, shot.Range, TargetMask | MapMask)
-                    ? hit.point : origin + direction * shot.Range;
-                if (shot.Trajectory == Part.Homing && Track(null, shot.Range) is BattleEnemy locked) target = locked.Aim;
+                var locked = MeteorTarget();
+                if (locked) target = locked.Aim;
+                else
+                {
+                    missed = !Physics.Raycast(origin, direction, out var hit, shot.Range, TargetMask | MapMask);
+                    target = missed ? origin + direction * shot.Range : hit.point;
+                }
             }
-            target = GroundBelow(target);
+            // A missed skyward ray can end more than 9 metres above the terrain.
+            target = missed ? PhysicsQueryService.ProjectToGround(ground, target, 3f, shot.Range + 12f) : GroundBelow(target);
             float radius = spec.EffectRadius * shot.Area;
-            var ring = ObjectFactory.AcquirePooledLine(ground.transform, "陨星预警", .08f, AmmoArt.EnergyStroke);
-            ring.positionCount = 33;
-            for (int i = 0; i < 33; i++)
-                ring.SetPosition(i, target + Vector3.up * .06f + Quaternion.Euler(0f, i * 11.25f, 0f) * Vector3.forward * radius);
-            var meteor = ObjectFactory.AcquirePooledModel(AmmoArt, ground.transform, "GravityProjectile",
-                "陨星", target + Vector3.up * (spec.Duration * spec.ExtraParam), Quaternion.identity, radius * .42f);
-            float left = spec.Duration;
-            while (left > 0f && !BattleFinished)
+            float duration = spec.Duration;
+            float height = spec.PrimaryRatio;
+            float initialSpeed = spec.SecondaryRatio;
+            // Solve h = v0*t + a*t*t/2 once. Evaluate from elapsed game time to avoid integration drift.
+            float acceleration = 2f * (height - initialSpeed * duration) / (duration * duration);
+            var cast = AmmoArt.Meteors.Begin(target, radius, height);
+            double elapsed = 0;
+            var last = target + Vector3.up * height;
+            while (elapsed < duration && !BattleFinished)
             {
                 yield return null;
+                if (BattleFinished) break;
                 if (!Playing) continue;
-                var last = target + Vector3.up * (left * spec.ExtraParam);
-                left = Mathf.Max(0f, left - Time.deltaTime);
-                var next = target + Vector3.up * (left * spec.ExtraParam);
-                if (meteor) meteor.transform.position = next;
+                elapsed += Time.deltaTime;
+                if (duration - elapsed < 1e-7) elapsed = duration;
+                float t = (float)elapsed;
+                float remaining = t >= duration ? 0f : height - (initialSpeed + .5f * acceleration * t) * t;
+                var next = target + Vector3.up * Mathf.Max(0f, remaining);
+                cast.Move(next);
                 Combat.LeaveTrail(shot, last, next);
+                last = next;
             }
-            ObjectFactory.ReleasePooledLine(ring);
-            ObjectFactory.ReleasePooledModel("GravityProjectile", meteor);
-            if (!Playing) yield break;
-            ModifierArt.Blast(target, Vector3.up, radius);
+            bool landed = elapsed >= duration && Playing && !BattleFinished;
+            cast.End(landed);
+            if (!landed) yield break;
             Combat.AreaImpact(shot, target, Vector3.up, direction, radius, shot.Damage);
-        }
-
-        IEnumerator SweepMoon(Shot shot, SpecialAmmoRow spec, Vector3 origin, Vector3 direction)
-        {
-            var struck = new HashSet<BattleEnemy>();
-            var line = ObjectFactory.AcquirePooledLine(ground.transform, "月斩", .24f * shot.Area, AmmoArt.EnergyStroke);
-            line.positionCount = 21;
-            float half = Mathf.Min(175f, spec.ExtraParam * .5f * shot.Area);
-            float edge = Mathf.Cos(half * Mathf.Deg2Rad);
-            float reach = spec.EffectRadius * shot.Area;
-            float age = 0f;
-            var previous = origin;
-            bool orbit = shot.Trajectory == Part.Orbit;
-            var clear = UnityEngine.Pool.ListPool<BattleProjectile>.Get();
-            while (age < shot.Life && !BattleFinished)
-            {
-                yield return null;
-                if (!Playing) continue;
-                age += Time.deltaTime;
-                if (orbit) origin = PlayerAimPosition;
-                if (shot.Trajectory == Part.Homing && Track(null, reach) is BattleEnemy lockOn)
-                    direction = (lockOn.Aim - origin).normalized;
-                Vector3 axis = orbit ? Quaternion.AngleAxis(age * shot.OrbitSpeed / reach * Mathf.Rad2Deg,
-                    Vector3.up) * direction : direction;
-                axis = Vector3.ProjectOnPlane(axis, Vector3.up).normalized;
-                if (axis.sqrMagnitude < .01f) axis = transform.forward;
-                float radius = reach * Mathf.Clamp01(age / Mathf.Max(.01f, spec.EffectRadius / shot.Speed));
-                for (int i = 0; i < 21; i++)
-                    line.SetPosition(i, origin + Quaternion.AngleAxis((i / 10f - 1f) * half, Vector3.up) * axis * radius);
-                var tip = origin + axis * radius;
-                Combat.LeaveTrail(shot, previous, tip);
-                previous = tip;
-                bool InSector(Vector3 point)
-                {
-                    var delta = point - origin;
-                    return Mathf.Abs(delta.y) < 2f * shot.Area && delta.sqrMagnitude <= radius * radius &&
-                        Vector3.Dot(axis, Vector3.ProjectOnPlane(delta, Vector3.up).normalized) >= edge &&
-                        !Physics.Linecast(origin, point, MapMask);
-                }
-                using var scope = PhysicsQueryService.OverlapSphere(origin, radius, TargetMask);
-                for (int i = 0; i < scope.Count; i++)
-                {
-                    var c = scope.Buffer[i];
-                    if (!c.TryGetComponent<BattleEnemy>(out var e) || struck.Contains(e) || !InSector(c.ClosestPoint(origin))) continue;
-                    struck.Add(e);
-                    Contact(shot, e, e.Aim, -axis, axis, shot.Damage);
-                    shot.AfterPierce();
-                }
-                clear.Clear();
-                foreach (var ink in InkShots)
-                    if (ink && InSector(ink.transform.position)) clear.Add(ink);
-                foreach (var ink in clear) ink.Retire();
-            }
-            UnityEngine.Pool.ListPool<BattleProjectile>.Release(clear);
-            ObjectFactory.ReleasePooledLine(line);
-            if (Playing) Combat.ReturnOnce(shot, previous, -direction);
         }
     }
 

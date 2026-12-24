@@ -35,7 +35,7 @@ namespace S.EditorTools.Balance
             var catalog = prebuiltAsset.BuildDatabase();
             GameDataCatalog.UseDatabase(catalog);
 
-            Require(Parts.Count == 60, $"Expected 60 available parts, got {Parts.Count}");
+            Require(Parts.Count == 62, $"Expected 62 available parts, got {Parts.Count}");
             Require(!catalog.HasPart(Part.LongRange), "Retired parts cannot return to the reward pool");
             var cards = AssetDatabase.LoadAssetAtPath<GameObject>(
                 "Assets/_Game/Res/UI/Prefabs/Battle_Prefab_ItemChoice.prefab").GetComponent<BattleItemChoiceView>();
@@ -70,7 +70,7 @@ namespace S.EditorTools.Balance
                         $"Brief mismatch on {part} L{level}");
                 }
             }
-            Require(cores == 14, "Expected 14 cores and 46 plugins");
+            Require(cores == 16, "Expected 16 cores and 46 plugins");
             Debug.Log($"PART ICONS PASS: {index - pending} sprites, {pending} awaiting artwork.");
 
             // Verify all configured frames without treating the frame itself as ammunition.
@@ -152,7 +152,7 @@ namespace S.EditorTools.Balance
             Require(Mathf.Approximately(trialDirector.SpawnHealth(false, false, false), 168f), "Trial HP 2x mismatch");
             Require(Mathf.Approximately(director.SpawnHealth(true, true, false), 1250f), "Boss HP baseline mismatch");
 
-            Debug.Log($"BALANCE TSV PARITY PASS: all 12 TSV tables, 60x3 dual part texts, {frames.Count}x60x3 weapon chains, 7 trials, and progression rules verified.");
+            Debug.Log($"BALANCE TSV PARITY PASS: all 12 TSV tables, {Parts.Count}x3 dual part texts, {frames.Count}x{Parts.Count}x3 weapon chains, 7 trials, and progression rules verified.");
         }
     }
 }

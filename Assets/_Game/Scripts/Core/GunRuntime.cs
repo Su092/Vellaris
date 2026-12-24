@@ -40,10 +40,43 @@ namespace S.Core
             TrailKey = Effects?.TrailRatio > 0f ? new object() : null;
         }
 
+        // Summon attacks use their own damage ratio, not the carrier's impact
+        // multiplier (or the Horn's multiplier for a mushroom wave).
+        float summonRatio;
+        internal float SummonRate;
         internal float FromBase(float ratio)
         {
-            float scale = GameDataCatalog.Current.GetAmmo(Kind, Level).DamageMultiplier;
+            float scale = summonRatio > 0f ? summonRatio : GameDataCatalog.Current.GetAmmo(Kind, Level).DamageMultiplier;
             return Damage * ratio / scale;
+        }
+
+        internal Shot SummonAttack(int id, in SpecialAmmoRow config, bool special = false)
+        {
+            // Share only immutable compiled effects. The carrier owns the summon
+            // slot, relay links, gun volley and mutable flight progress.
+            float ratio = special ? config.SecondaryRatio : config.PrimaryRatio;
+            var attack = new Shot
+            {
+                Kind = Kind, Level = Level, SourceFrame = SourceFrame, SummonerId = id,
+                Damage = FromBase(ratio), summonRatio = ratio, BaseDamage = BaseDamage,
+                Effects = Effects, Burn = Burn, Freeze = Freeze, Plague = Plague,
+                Lightning = Lightning, Blast = Blast, Area = Area, Duration = Duration,
+                Burst = 1, Pellets = 1, Spread = 1f, SidePelletScale = 1f
+            };
+            if (Kind != Part.MushroomCore) return attack;
+
+            var db = GameDataCatalog.Current;
+            ref readonly var horn = ref db.GetAmmo(Part.HornCore, Level);
+            attack.Kind = Part.HornCore;
+            attack.Speed = horn.Speed * (Speed / db.GetAmmo(Kind, Level).Speed);
+            attack.Life = horn.Lifetime * Duration;
+            attack.Range = attack.Speed * attack.Life;
+            attack.Radius = horn.BaseRadius * config.EffectRadius * Area;
+            attack.Pierce = Pierce;
+            attack.Trajectory = Trajectory;
+            attack.OrbitSpeed = OrbitSpeed;
+            attack.ReturnDamage = ReturnDamage;
+            return attack;
         }
 
         float pierceBonus;
@@ -56,6 +89,8 @@ namespace S.Core
             pierceBonus += bonus;
         }
         internal int ChildIndex, StoredIndex;
+        internal ChainItem SummonCore;
+        internal int SummonerId;
         internal float BaseDamage;
         internal bool IsBeam => Kind == Part.ChargeLaser || Kind == Part.FocusCore;
         public bool Positive;

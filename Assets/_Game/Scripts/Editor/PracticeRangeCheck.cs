@@ -216,12 +216,71 @@ public static class PracticeRangeCheck
             game.Emit(meteor, targets[0].Aim, Vector3.forward, false, false);
             Check(Object.FindObjectsByType<LineRenderer>(FindObjectsSortMode.None)
                 .Count(l => l.name == "陨星预警") == 1 && game.Range.Combined.Total == 0, "One telegraph");
-            end = Time.time + .5f;
-            while (Time.time < end) yield return null;
+            float issued = Time.time;
+            while (Time.time < issued + .55f) yield return null;
+            Check(game.Range.Combined.Total == 0 && Object.FindObjectsByType<LineRenderer>(FindObjectsSortMode.None)
+                .Count(l => l.name == "陨星预警") == 1, "Meteor landed early " + tier);
+            while (Time.time < issued + .95f) yield return null;
             Check(Near(targets[0].Meter.Total, meteor.Damage) && Near(center.Meter.Total, meteor.Damage) &&
                 Near(targets[2].Meter.Total, tier == 1 ? 0f : meteor.Damage), "Meteor radius or damage " + tier);
         }
         game.Range.Reset();
+        // Spawn without a carrier hit so every measured effect comes from the summon.
+        SummonAgent Spawn(Shot carrier, float distance)
+        {
+            game.Range.Reset();
+            carrier.SummonCore = game.Run.At(0); // use an owned slot for the lifetime check
+            var at = center.transform.position - game.transform.forward * distance;
+            game.Summons.OnImpact(carrier, at, Vector3.up);
+            return game.Summons.Active.Single();
+        }
+        void Advance(SummonAgent agent, int ticks)
+        {
+            for (int i = 0; i < ticks; i++) agent.Tick(.01f);
+        }
+
+        var ram = Spawn(Make(1, Part.Amplifier, Part.FireRate, Part.Caliber, Part.Blast,
+            Part.Burn, Part.Duration, Part.RamCore), 1.1f);
+        Advance(ram, 230);
+        Check(game.Range.Combined.Total == 0, "Early ram slam");
+        Advance(ram, 8);
+        Check(targets.All(t => Near(t.Meter.Total, 18f * .65f * 1.2f * 1.4f) &&
+            Near(t.Status.BurnEnd - Time.time, 3f * 1.35f) && t.AggroTarget == ram),
+            "Ram attack rate, size, burn, attribution or duplicate area blasts");
+        Advance(ram, 750);
+        game.Range.Reset();
+        Advance(ram, 75);
+        Check(Near(center.Meter.Total, 18f * 1.3f * 1.2f * 1.4f) && center.ForcedThreat == 100 &&
+            center.Status.BurnEnd > Time.time, "Ram dash should hit once, apply parts and taunt");
+        game.Summons.Clear();
+
+        var puffer = Spawn(Make(1, Part.FireRate, Part.Overload, Part.Plague, Part.PufferCore), .65f);
+        Advance(puffer, 68);
+        Check(puffer.Stacks == 1 && center.Status.PlagueLayers == 1 && Near(center.Meter.Total, 18f * .45f * 1.5f),
+            "Puffer pulse or stack count");
+        for (int i = 0; i < 49; i++) puffer.Hurt(.1f);
+        Check(!puffer.Alive && puffer.Stacks == 50 && center.Status.PlagueLayers == 2 &&
+            Near(center.Meter.Total, 18f * (.45f + 4.5f) * 1.5f), "Puffer burst modifiers or recursion");
+        game.Summons.Clear();
+
+        var chain = Spawn(Make(3, Part.Lucky, Part.Lucky, Part.Lucky, Part.Critical, Part.Lightning, Part.PufferCore), .65f);
+        Advance(chain, 81);
+        Check(Near(center.Meter.Total, 18f * .85f * 3.2f) && chain.Stacks == 1 &&
+            targets.Where(t => t != center).All(t => Near(t.Meter.Total, 18f * .85f * .9f) &&
+                t.AggroTarget == chain), "Summon critical, lightning or secondary attribution");
+        game.Summons.Clear();
+
+        var mushroom = Spawn(Make(1, Part.FireRate, Part.Amplifier, Part.Plague, Part.Burn,
+            Part.MushroomCore), 5f);
+        Advance(mushroom, 85);
+        end = Time.time + 1.5f;
+        while (center.Meter.Total == 0 && Time.time < end) yield return null;
+        Check(Near(center.Meter.Total, 18f * .55f * 1.2f) && center.Status.PlagueLayers == 1 &&
+            center.Status.BurnEnd > Time.time && center.AggroTarget == mushroom && game.Summons.Active.Count == 1,
+            "Mushroom wave inheritance");
+        game.Summons.Clear();
+        game.Range.Reset();
+        Debug.Log("SUMMON MODIFIERS PASS");
         Debug.Log("CORE COMBAT PASS");
     }
 
@@ -314,8 +373,19 @@ public static class PracticeRangeCheck
             end = Time.timeAsDouble + 3;
             while (Time.timeAsDouble < end && dummy.Meter.Total == 0) yield return null;
             Check(dummy.Meter.Total > 0, "No centre target damage from " + frame + " / " + kind);
+            if (frame == Part.CrescentStaffFrame)
+            {
+                Check(kind == Part.MushroomCore && game.Summons.Active.Count == 1 &&
+                    game.Summons.Active[0].Core == game.Run.At(0), "Crescent Staff did not summon its mushroom");
+                var firstHit = dummy.Meter.Total;
+                while (Time.timeAsDouble < end && dummy.Meter.Total == firstHit) yield return null;
+                Check(dummy.Meter.Total > firstHit, "Mushroom did not hit with Ripple");
+                Debug.Log($"CRESCENT SUMMON PASS {kind} initial={firstHit} withWave={dummy.Meter.Total}");
+                // Keep the persistent summon from scoring damage in the next weapon's test.
+                game.Summons.Clear();
+            }
             // Finish the current attack before resetting meters for the next weapon.
-            double settle = kind == Part.Bubble ? 3.6 : kind == Part.ChargeLaser ? .75 : kind == Part.MoonSlash ? .45 : .25;
+            double settle = kind == Part.Bubble ? 3.6 : kind == Part.ChargeLaser ? .75 : .25;
             while (Time.timeAsDouble < firedAt + settle) yield return null;
         }
         game.CyclePracticeWeapon();

@@ -33,7 +33,7 @@ namespace S.Core
         Bubble = 55, MoonSlash, Meteor, Lance, TwinLeaf, Butterfly,
         Encore = 61, Trail, Knockback, Pull, Rest, Promote, Volley, Wildfire, Icicle, Conductor, Bounce,
         Lucky, Critical, FarShot, Guard, Overflow, Fireworks, ShortMag, Refill, SwitchRate, Momentum, Steady,
-        Split = 83
+        Split = 83, RamCore = 84, PufferCore = 85, MushroomCore = 86
     }
 
     public enum PartRarity { Common, Fine, Rare, Epic, Ammo }
@@ -50,7 +50,7 @@ namespace S.Core
             Part.Accelerator => Part.Homing, Part.LongRange or Part.Lifetime => Part.Duration,
             Part.Charge => Part.Volley, Part.Alternation => Part.TwinCast, Part.Guidance => Part.Homing,
             Part.Area => Part.Caliber, Part.Concentration => Part.Pierce, Part.Economy => Part.Throttle,
-            Part.Palu => Part.Butterfly, _ => id
+            Part.Palu => Part.Butterfly, Part.MoonSlash => Part.MushroomCore, _ => id
         };
 
         public static bool IsFrameOnly(Part id) => (int)id >= (int)Part.JellyfishFrame &&

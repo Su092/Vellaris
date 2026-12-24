@@ -7,8 +7,8 @@ namespace S.Core.Balance
     {
         static readonly HashSet<string> ValidBehaviors = new HashSet<string>(StringComparer.Ordinal)
         {
-            "WaterDrop", "WaterGrenade", "FocusBeam", "HornWave", "ShardFan",
-            "GravityOrb", "MagnetShot", "ChargeLaser", "Bubble", "MoonSlash", "Meteor", "Lance", "TwinLeaf", "Butterfly"
+            "Summon", "WaterDrop", "WaterGrenade", "FocusBeam", "HornWave", "ShardFan",
+            "GravityOrb", "MagnetShot", "ChargeLaser", "Bubble", "Meteor", "Lance", "TwinLeaf", "Butterfly"
         };
 
         public static bool IsPartIconKey(string key) =>
@@ -143,12 +143,15 @@ namespace S.Core.Balance
                 Part.HornCore => sp.EffectRadius > 0f && sp.MaxCount >= 0,
                 Part.ChargeLaser => sp.TickInterval > 0f && sp.Duration > .1f && sp.MaxCount > 0 && sp.ExtraParam >= 0f,
                 Part.Bubble => sp.TickInterval > 0f && sp.EffectRadius > 0f && sp.SecondaryRatio >= 0f,
-                Part.MoonSlash => sp.EffectRadius > 0f && sp.ExtraParam > 0f,
-                Part.Meteor => sp.MaxCount == 1 && sp.Duration > 0f && sp.ExtraParam > 0f && sp.EffectRadius > 0f,
+                Part.Meteor => sp.MaxCount == 1 && sp.Duration > 0f && sp.ExtraParam > 0f && sp.EffectRadius > 0f &&
+                    sp.SecondaryRatio > 0f && sp.PrimaryRatio > sp.SecondaryRatio * sp.Duration,
                 Part.GrenadeCore => sp.EffectRadius > 0f && sp.SecondaryRatio > 0f,
                 Part.Lance => sp.PrimaryRatio > 0f,
                 Part.TwinLeaf => sp.MaxCount == 2 && sp.EffectRadius > 0f && sp.SecondaryRatio > 0f,
                 Part.Butterfly => sp.MaxCount > 0 && sp.Duration > 0f && sp.SecondaryRatio > 0f,
+                Part.RamCore or Part.PufferCore or Part.MushroomCore =>
+                    sp.MaxCount > 0 && sp.TickInterval > 0f && sp.PrimaryRatio > 0f && sp.EffectRadius > 0f &&
+                    sp.ExtraParam > 0f && (part == Part.MushroomCore || sp.SecondaryRatio > 0f && sp.Duration > 0f),
                 Part.Gravity => sp.Duration > 0f && sp.TickInterval > 0f && sp.EffectRadius > 0f,
                 Part.Magnet => sp.Duration > 0f && sp.TickInterval > 0f && sp.MaxCount >= 2 && sp.ExtraParam > 0f,
                 _ => false

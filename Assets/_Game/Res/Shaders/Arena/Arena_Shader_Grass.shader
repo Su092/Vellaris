@@ -5,6 +5,8 @@ Shader "S/Outdoor/Grass Cards"
         _Night ("Night blend",Range(0,1))=0
         _WindStrength ("Tip travel (metres)",Range(0,.1))=.08
         _BrushStrength ("Player bend (metres)",Range(0,.2))=.2
+        [NoScaleOffset] _Map08Sun ("Baked canopy transmission", 2D) = "white" {}
+        [HideInInspector] _Map08SunProjection ("Sun slope and inverse span", Vector) = (0,0,0,0)
         _WindSpeed ("Wind speed",Float)=1.65
     }
     SubShader
@@ -20,7 +22,12 @@ Shader "S/Outdoor/Grass Cards"
             #pragma fragment frag
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
+            #pragma shader_feature_local _CORAL_MEADOW
+            #ifdef _CORAL_MEADOW
+            #include "Arena_Shader_Map08Sun.cginc"
+            #else
             #include "Arena_Shader_Palette.cginc"
+            #endif
             float _WindStrength,_WindSpeed,_BrushStrength;
             float4 _BrushPoints[24], _BrushBounds;
             float _BrushCount;
@@ -73,7 +80,11 @@ Shader "S/Outdoor/Grass Cards"
             half4 frag(Varyings i):SV_Target
             {
                 float tipAccent=.85*smoothstep(.08,.72,i.height);
+                #ifdef _CORAL_MEADOW
+                return OutputColour(Map08Floor(i.groundPoint,i.groundNormal,tipAccent));
+                #else
                 return OutputColour(GroundSurfaceColour(i.groundPoint,i.groundNormal,tipAccent));
+                #endif
             }
             ENDCG
         }

@@ -37,10 +37,13 @@ namespace S.EditorTools.Balance
         public static void Run()
         {
             var db = GameDataCatalog.Current;
-            Check(Parts.Count == 60 && Parts.Available.Count(Parts.IsBullet) == 14 &&
-                Parts.Available.Select(p => db.GetPart(p).DesignId).Distinct().Count() == 60, "Catalogue IDs");
+            Check(Parts.Count == 62 && Parts.Available.Count(Parts.IsBullet) == 16 &&
+                Parts.Available.Select(p => db.GetPart(p).DesignId).Distinct().Count() == 62, "Catalogue IDs");
             Check(db.EnabledFrames.Count == 12 && db.EnabledFrames.Select(w => db.GetWeapon(w).DefaultAmmo)
                 .Distinct().Count() == 12, "Starting cores");
+            Check(db.GetWeapon(Part.CrescentStaffFrame).DefaultAmmo == Part.MushroomCore &&
+                !db.HasPart(Part.MoonSlash) && Parts.Migrate(Part.MoonSlash) == Part.MushroomCore,
+                "Crescent Staff starting core and retired save ID");
             foreach (Part part in Enum.GetValues(typeof(Part)))
             {
                 if (Parts.IsFrameOnly(part)) continue;
@@ -63,7 +66,9 @@ namespace S.EditorTools.Balance
                 var shot = Fire(Build(Item(Part.Meteor, level)));
                 Check(shot.Pellets == 1 && shot.Burst == 1 && Close(shot.Damage, 18f * damage[level - 1]) &&
                     db.TryGetSpecialAmmo(shot.Kind, level, out var sp) && sp.MaxCount == 1 &&
-                    Close(sp.EffectRadius, radius[level - 1]), "Meteor " + level);
+                    Close(sp.EffectRadius, radius[level - 1]) && Close(sp.Duration, .8f) &&
+                    Close(sp.PrimaryRatio, 28.35f) && Close(sp.SecondaryRatio, 18f) &&
+                    Close(sp.ExtraParam, 45f), "Meteor " + level);
                 var leaf = Fire(Build(Item(Part.TwinLeaf, level)));
                 Check(Close(leaf.Speed, 18f) && Close(leaf.Life, 51f / 18f) && Close(leaf.Range, 51f),
                     "Twin leaf flight " + level);
@@ -106,6 +111,38 @@ namespace S.EditorTools.Balance
                     Check(Fire(reload).Damage > 18 * 1.1f && reload.Ammo == reload.Capacity, "Free opening rounds");
                 Fire(reload);
                 Check(reload.Ammo == reload.Capacity - 1, "Free round limit");
+            }
+
+            for (int level = 1; level <= 3; level++)
+            foreach (var kind in new[] { Part.RamCore, Part.PufferCore, Part.MushroomCore })
+            {
+                var gun = Build(Item(Part.FireRate), Item(Part.Caliber), Item(Part.Duration),
+                    Item(Part.Amplifier), Item(Part.Burn), Item(Part.Plague), Item(Part.Freeze),
+                    Item(Part.Lightning), Item(Part.Overload), Item(kind, level), Item(Part.ImpactRelay), Item(Part.RamCore));
+                var carrier = Fire(gun);
+                carrier.StartFlight();
+                Check(db.TryGetSpecialAmmo(kind, level, out var cfg) && carrier.Links.Length == 1 &&
+                    carrier.SummonCore != null && Close(carrier.SummonRate, 1.2f), "Summon carrier " + kind);
+                var attack = carrier.SummonAttack(7, cfg);
+                const float summonPower = 18f * 1.2f * 1.5f;
+                Check(attack.SummonerId == 7 && attack.SummonCore == null && attack.Links == null &&
+                    attack.Progress == null && attack.Effects == carrier.Effects && attack.BaseDamage == 18f &&
+                    attack.Burn > 0 && attack.Plague > 0 && attack.Freeze > 0 && attack.Lightning > 0 &&
+                    Close(attack.Damage, summonPower * cfg.PrimaryRatio) && Close(attack.FromBase(1f), summonPower),
+                    "Summon snapshot " + kind + level);
+                if (kind == Part.MushroomCore)
+                {
+                    ref readonly var horn = ref db.GetAmmo(Part.HornCore, level);
+                    Check(attack.Kind == Part.HornCore && Close(attack.Radius, horn.BaseRadius * .3f * 1.3f) &&
+                        Close(attack.Life, horn.Lifetime * 1.35f) && Close(attack.Range, horn.DefaultRange * 1.35f),
+                        "Mushroom wave scaling " + level);
+                }
+                else
+                {
+                    var skill = carrier.SummonAttack(7, cfg, special: true);
+                    Check(Close(skill.Damage, summonPower * cfg.SecondaryRatio) && Close(skill.FromBase(1f), summonPower),
+                        "Summon skill damage " + kind + level);
+                }
             }
 
             var stackedSplit = Fire(Build(Item(Part.Split, 3), Item(Part.Split), Item(Part.DewCore)));

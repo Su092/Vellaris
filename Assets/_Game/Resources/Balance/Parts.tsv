@@ -6,7 +6,6 @@ SeedCore	14	梨花雨	Ammo	true	true	true	Self	Self	Body	com_icon_B14	SeedCore	B
 HornCore	13	涟音	Ammo	true	true	true	Self	Self	Sound	com_icon_B03	HornCore	B03
 ChargeLaser	44	蓄光炮	Ammo	true	true	true	Self	Self	Laser	com_icon_B05	ChargeLaser	B05
 Bubble	55	浮泡	Ammo	true	true	true	Self	Self	Projectile	com_icon_B09	Bubble	B09
-MoonSlash	56	月斩	Ammo	true	true	true	Self	Self	Body	com_icon_B10	MoonSlash	B10
 Meteor	57	陨星	Ammo	true	true	true	Self	Self	Projectile	com_icon_B13	Meteor	B13
 GrenadeCore	11	水花弹	Ammo	true	true	true	Self	Self	Projectile	com_icon_B02	GrenadeCore	B02
 Lance	58	穿锋	Ammo	true	true	true	Self	Self	Body	com_icon_B12	Lance	B12
@@ -60,3 +59,6 @@ SwitchRate	80	接力	Common	false	false	true	WholeGunWeapon	WholeGun	None	com_ic
 Momentum	81	马拉松	Common	false	false	true	WholeGunBullets	WholeGun	None	com_icon_P44	Momentum	P44
 Steady	82	坚持不懈	Common	false	false	true	WholeGunWeapon	WholeGun	None	com_icon_P45	Steady	P45
 Split	83	分裂	Rare	false	false	true	RightBullet	RightOne	None	com_icon_P46	Split	P46
+RamCore	84	小羊	Epic	true	false	true	Self	Self	Summon	com_icon_B15	RamCore	B15
+PufferCore	85	河豚	Epic	true	false	true	Self	Self	Summon	com_icon_B16	PufferCore	B16
+MushroomCore	86	蘑菇	Epic	true	true	true	Self	Self	Summon	com_icon_B17	MushroomCore	B17

@@ -24,6 +24,10 @@ namespace S.Battle
         WaterDropRound payload;
         LineRenderer dewTail;
         bool dew;
+        Renderer wings;
+        LanceEffects.Wake lanceWake;
+        ButterflyFlight butterfly;
+        bool searching;
         GravityFieldParticles gravityTrail;
         Vector3 tailEnd;
         Vector3 arcVelocity;
@@ -92,7 +96,7 @@ namespace S.Battle
         }
 
         public static void Launch(BattleSession session, Vector3 start, Vector3 direction, Shot shot, bool friendly, WaterDropRound payload = null, TwinContacts twins = null, BattleEnemy initialTarget = null,
-            Collider ignore = null)
+            Collider ignore = null, float butterflyRange = 0f)
         {
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new BattleFrameTrace.Span(FrameTask.Shot);
@@ -112,12 +116,26 @@ namespace S.Battle
             p.age = 0f;
             p.offset = Vector3.zero;
             p.forward = direction.normalized;
-            if (!friendly) session.InkShots.Add(p);
             if (twins != null || shot.Kind == Part.Lance)
                 session.Catalog.TryGetSpecialAmmo(shot.Kind, shot.Level, out p.spec);
             var filter = p.GetComponent<MeshFilter>();
             var surface = p.GetComponent<Renderer>();
-            if (friendly && session.AmmoArt.TryFlight(shot, out var model, out var pigment))
+            p.searching = butterflyRange > 0f;
+            if (friendly && shot.Kind == Part.Lance)
+                p.lanceWake = session.AmmoArt.Lances.Begin(filter, surface, start, shot.Radius);
+            else if (friendly && shot.Kind == Part.Butterfly)
+            {
+                p.wings = surface;
+                var art = session.AmmoArt.Butterflies;
+                art.Bind(filter, surface, p.searching);
+                art.Fly(surface, p.searching, shot.ChildIndex, 0f, shot.Life);
+                if (p.searching)
+                {
+                    p.butterfly ??= new ButterflyFlight();
+                    p.butterfly.Begin(start, initialTarget, shot.ChildIndex, butterflyRange);
+                }
+            }
+            else if (friendly && session.AmmoArt.TryFlight(shot, out var model, out var pigment))
             {
                 filter.sharedMesh = model;
                 surface.sharedMaterial = pigment;
@@ -135,11 +153,15 @@ namespace S.Battle
                 p.leafWake = session.AmmoArt.Leaves.Begin(start, shot.ChildIndex);
                 p.leafWake.Bind(surface);
             }
+            if (friendly && shot.Kind == Part.SeedCore)
+                PearPetalEffects.Pose(p.transform, shot.ChildIndex, shot.Radius, 0f, shot.Life);
             p.dew = friendly && shot.Kind == Part.DewCore && !shot.Fragment;
             p.twinBall = friendly && shot.Kind == Part.Magnet;
             if (p.twinBall) p.transform.localScale *= .5f;
-            if (p.dew || p.twinBall) p.StartDewTail(start);
-            if (p.twinBall && shot.Trajectory != Part.Orbit && shot.Trajectory != Part.Homing && shot.Trajectory != Part.Split)
+            if (p.dew || p.twinBall || p.searching) p.StartDewTail(start);
+            if (p.searching) p.dewTail.startWidth = .026f;
+            if (friendly && shot.SummonCore != null ||
+                p.twinBall && shot.Trajectory != Part.Orbit && shot.Trajectory != Part.Homing && shot.Trajectory != Part.Split)
                 p.StartArc(start);
             else p.arcGravity = 0f;
             if (friendly && shot.Kind == Part.Gravity)
@@ -150,7 +172,7 @@ namespace S.Battle
                     session.AmmoArt.ParticleBrush, session.AmmoArt.BrushQuad, flight: true);
                 p.gravityTrail.Fly(0f);
             }
-            p.flight.Reset(initialTarget);
+            p.flight.Reset(p.searching ? null : initialTarget);
             p.remaining = shot.Range;
             p.lifetime = shot.Life > 0f ? shot.Life : shot.Range / Mathf.Max(.01f, shot.Speed);
         }
@@ -191,19 +213,30 @@ namespace S.Battle
         {
             if (!active) return;
             active = false;
+            if (lanceWake != null)
+            {
+                lanceWake.Finish();
+                lanceWake = null;
+            }
             if (leafWake != null)
             {
                 leafWake.Finish();
                 leafWake = null;
             }
-            if (dewTail && (dew || twinBall))
+            if (wings)
+            {
+                wings.SetPropertyBlock(null);
+                wings = null;
+            }
+            if (searching) butterfly.Clear();
+            if (dewTail && (dew || twinBall || searching))
             {
                 dewTail.enabled = false;
                 dewTail.positionCount = 0;
             }
             if (friendly && shot.Kind == Part.Gravity) gravityTrail?.Deactivate();
+            searching = false;
             dew = false;
-            if (!friendly) session.InkShots.Remove(this);
             twins = null;
             shot = default;
             contacts.Clear();
@@ -218,10 +251,11 @@ namespace S.Battle
 #endif
             float dt = Mathf.Min(lifetime, Time.deltaTime);
             // Absorb sub-microsecond drift in the last step instead of holding a stationary tail.
-            if (dew && dt > 0f && lifetime - dt < .000002f) dt = lifetime;
+            if ((dew || wings || lanceWake != null || shot.Kind == Part.SeedCore) && dt > 0f && lifetime - dt < .000002f) dt = lifetime;
             age += dt;
             Vector3 start = transform.position;
-            Vector3 step = arcGravity > 0f ? ArcStep(dt) : flight.Step(session, shot, start - offset, forward, shot.Speed, dt);
+            Vector3 step = searching ? butterfly.Step(start, forward, shot.Speed, age, dt)
+                : arcGravity > 0f ? ArcStep(dt) : flight.Step(session, shot, start - offset, forward, shot.Speed, dt);
             float travel = step.magnitude;
             if (travel > .00001f)
             {
@@ -242,11 +276,23 @@ namespace S.Battle
                     transform.rotation = Quaternion.LookRotation(dir);
                     if (Sweep(start, dir, step.magnitude)) { Retire(); return; }
                     transform.position = start + step;
+                    lanceWake?.Follow(transform.position, dir, shot.Radius, age);
                     if (leafWake != null)
                     {
                         // The orbit frame points +X outward, even if the other leaf has retired.
                         leafWake.Pose(age, orbit);
                         leafWake.SampleRoot(transform);
+                    }
+                    if (friendly && shot.Kind == Part.SeedCore)
+                        PearPetalEffects.Pose(transform, shot.ChildIndex, shot.Radius, age, lifetime - dt);
+                    if (wings) session.AmmoArt.Butterflies.Fly(wings, searching, shot.ChildIndex, age, lifetime - dt);
+                    if (searching)
+                    {
+                        tailEnd = Vector3.MoveTowards(transform.position, tailEnd, .21f);
+                        dewTail.SetPosition(0, transform.position);
+                        dewTail.SetPosition(1, tailEnd);
+                        dewTail.startWidth = .026f * Mathf.Clamp01((lifetime - dt) / .15f);
+                        dewTail.enabled = true;
                     }
                     if (dew || twinBall) UpdateDewTail(transform.position, dir);
                     if (friendly && shot.Kind == Part.Gravity) gravityTrail?.Fly(age);
@@ -258,6 +304,8 @@ namespace S.Battle
             if (remaining > 0f && lifetime > 0f) return;
             if (friendly)
             {
+                if (lanceWake != null)
+                    session.AmmoArt.Lances.Drop(transform.position, forward, shot.Radius, lanceWake.Defeats);
                 if (shot.Kind == Part.Gravity && contacts.Count == 0)
                     session.Contact(shot, null, transform.position, Vector3.up, forward, shot.Damage);
                 else session.Combat.ReturnOnce(shot, transform.position, -forward);
@@ -270,7 +318,10 @@ namespace S.Battle
             int mask = BattleSession.MapMask | (1 << (friendly ? BattleSession.EnemyLayer : BattleSession.PlayerLayer));
             if (!friendly || shot.Pierce == 0 && shot.Kind != Part.Lance && contacts.Count == 0)
             {
-                if (!Physics.SphereCast(start, shot.Radius, dir, out var first, travel, mask, QueryTriggerInteraction.Ignore))
+                bool blocked = Physics.SphereCast(start, shot.Radius, dir, out var first, travel, mask, QueryTriggerInteraction.Ignore);
+                if (!friendly && session.Summons.Intercept(start, dir, blocked ? first.distance : travel, shot.Radius, shot.Damage))
+                    return true;
+                if (!blocked)
                     return false;
                 Contact(first, dir);
                 if (friendly) session.Combat.LeaveTrail(shot, start, first.point);
@@ -282,6 +333,17 @@ namespace S.Battle
                 var hit = scope.Buffer[i];
                 if (!contacts.Add(hit.collider)) continue;
                 bool killed = Contact(hit, dir);
+                if (lanceWake != null)
+                {
+                    bool targetHit = hit.collider.gameObject.layer == BattleSession.EnemyLayer;
+                    if (!targetHit || (!killed && shot.Pierce == 0)) lanceWake.Sample(hit.point);
+                    if (targetHit)
+                    {
+                        if (killed) lanceWake.Empower();
+                        session.AmmoArt.Lances.Impact(hit.point, hit.normal, shot.Radius, killed, false);
+                    }
+                    else session.AmmoArt.Lances.Stick(hit, dir, shot.Radius, lanceWake.Defeats);
+                }
                 if (hit.collider.gameObject.layer == BattleSession.EnemyLayer)
                 {
                     bool lance = killed && shot.Kind == Part.Lance;
@@ -301,15 +363,20 @@ namespace S.Battle
 
         bool Contact(RaycastHit hit, Vector3 dir)
         {
-            if (!friendly || shot.Kind != Part.Gravity && !twinBall && leafWake == null)
+            if (friendly && shot.Kind == Part.SeedCore)
+                session.AmmoArt.PetalHit(hit.point, hit.normal, shot.ChildIndex, shot.Radius);
+            else if (!friendly || shot.Kind != Part.Gravity && !twinBall && leafWake == null && !wings && lanceWake == null)
                 payload.Splash(session, hit, dir, shot.Radius, friendly && !(shot.Kind == Part.Magnet && !shot.Positive)
                     ? session.white : session.black, dew: dew);
             if (!friendly)
             {
+                if (session.Snow && hit.collider == session.ground) session.Snow.Impact(hit.point, shot.Radius * 2.2f);
                 if (hit.collider.gameObject.layer == BattleSession.PlayerLayer) session.DamagePlayer(shot.Damage);
                 return false;
             }
             hit.collider.TryGetComponent<BattleEnemy>(out var enemy);
+            if (wings && !shot.Fragment && enemy)
+                session.AmmoArt.Butterflies.BloomAt(hit.point + hit.normal * .06f, dir, shot.Radius);
             int initial = enemy ? enemy.PracticeBreaks : 0;
             float amount = shot.Damage;
             bool combined = enemy && twins != null && twins.Pair(enemy, shot.ChildIndex);
@@ -319,6 +386,7 @@ namespace S.Battle
                 leafWake.Sample(hit.point);
                 session.AmmoArt.Leaves.Impact(hit.point + hit.normal * .025f, shot.ChildIndex, combined);
             }
+            if (shot.SummonCore != null) session.Summons.OnImpact(shot, hit.point, hit.normal);
             session.Contact(shot, enemy, hit.point, hit.normal, dir, amount);
             return enemy && (enemy.IsDead || initial != enemy.PracticeBreaks);
         }

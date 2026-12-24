@@ -138,6 +138,7 @@ namespace S.Battle
         {
             armed = false;
             session.Combat.LeaveTrail(fired, previous, point);
+            if (session.Snow) session.Snow.Impact(point, blastRadius, true);
             session.GrenadeSplashes.Get().Play(session, round, point, normal, blastRadius);
             session.Combat.AreaImpact(fired, point, normal, dir, blastRadius, fired.Damage);
             session.Grenades.Release(this);

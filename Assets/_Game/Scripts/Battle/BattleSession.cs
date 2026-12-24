@@ -62,6 +62,7 @@ namespace S.Battle
         [Min(.1f)] public float pickupRadius = 3f;
         public EnemySpec[] roster;
         public MeshCollider ground;
+        internal S.World.LandscapeSnow Snow { get; private set; }
         public Camera eyes;
         public BattleHudView hudPrefab;
         public Material white, black, crystal, inkSplashMaterial;
@@ -117,6 +118,14 @@ namespace S.Battle
         internal BattleObjectFactory ObjectFactory { get; private set; }
         internal BattleScheduler Scheduler { get; private set; }
         internal CombatResolver Combat { get; private set; }
+        internal BattleSummons Summons { get; private set; }
+
+        internal bool HasSummonCore(ChainItem item)
+        {
+            foreach (var weapon in weaponConfigs.Values)
+                if (Array.IndexOf(weapon.rack, item) >= 0) return true;
+            return false;
+        }
         internal SpecialAmmo SpecialAmmoService => specialAmmo;
 
         internal ObjectPool<BattleProjectile> FriendlyShots => ObjectFactory.FriendlyShots;
@@ -132,6 +141,7 @@ namespace S.Battle
         internal InstrumentRound FocusImpactRound => RoundFor(Part.FocusCore);
         internal ModifierEffects ModifierArt { get; private set; }
         internal SpecialAmmoPresentation AmmoArt { get; private set; }
+        internal bool IsRolling => playerView.IsRolling;
         internal Vector3 MuzzlePosition => playerView.MuzzlePosition;
         // First-person effects sit just beyond the hand model. World-space effects use the port itself.
         internal Vector3 MuzzleEffectPoint(Vector3 origin, Vector3 direction, float firstPersonLead) =>
@@ -187,6 +197,7 @@ namespace S.Battle
                 (s, orig, d, muz) => Volley(s, muz && !s.Prepaid ? MuzzlePosition : orig, d, muz, false),
                 (s, orig, d) => specialAmmo.TraceLaserPulse(s, orig, d));
             Combat = new CombatResolver(this, ObjectFactory);
+            Summons = new BattleSummons(this);
 
             if ((practiceRange || testBattle) && RunContext.Unclaimed != null)
                 throw new InvalidOperationException("测试战斗或练习场不能接收正式关卡");
@@ -250,6 +261,7 @@ namespace S.Battle
             specialAmmo.Bind(this);
 
             area = ground.GetComponent<LandscapePlayArea>();
+            Snow = ground.GetComponent<S.World.LandscapeSnow>();
             if (ground.TryGetComponent(out palette)) palette.WarmInk(transform.position, inkSplashMaterial);
             else EnemyInkSplash.Prewarm(ground, transform.position, inkSplashMaterial);
             enemyRegistry = new EnemyRegistry(this, roster, area, palette);
@@ -288,6 +300,7 @@ namespace S.Battle
 
         void Update()
         {
+            if (BattleFinished) Summons?.Clear();
             var input = BattleInputSnapshot.Sample();
 
             if (practiceRange && input.BagToggleDown)
@@ -342,6 +355,7 @@ namespace S.Battle
             foreach (var config in weaponConfigs.Values)
                 if (config.gun != Gun) config.gun.TickReserve(dt);
             Combat.Tick(dt);
+            if (!Safe) Summons.Tick(dt);
             Gun.Tick(dt);
             if (input.ReloadDown) Gun.StartReload();
             UpdateWeaponEffects();
@@ -371,7 +385,7 @@ namespace S.Battle
         void LateUpdate()
         {
             if (saving && (saveRequested || Playing && Time.unscaledTime >= nextSave)) SaveProgress();
-            if (!Playing || UIPointer || Clearing)
+            if (!Playing || UIPointer || Clearing || IsRolling)
             {
                 Gun.CancelCharge();
                 DrawStoredShots(0);
@@ -408,7 +422,7 @@ namespace S.Battle
 
         internal void TryFireWeapon(Vector3? aimPoint = null)
         {
-            if (Playing && Gun.TryFire(out var shot)) FireGroup(shot, aimPoint);
+            if (Playing && !IsRolling && Gun.TryFire(out var shot)) FireGroup(shot, aimPoint);
         }
 
         void FireGroup(Shot shot, Vector3? target)
@@ -481,11 +495,16 @@ namespace S.Battle
             if (muzzle && !(round is WaterGrenadeRound) &&
                 Physics.Linecast(PlayerAimPosition, origin, out var cover, MapMask, QueryTriggerInteraction.Ignore))
             {
-                if (round is WaterDropRound dew && shot.Kind == Part.DewCore && !shot.Fragment)
+                if (shot.Kind == Part.Lance)
+                    AmmoArt.Lances.Stick(cover, direction, shot.Radius, 0);
+                else if (shot.Kind == Part.SeedCore)
+                    AmmoArt.PetalHit(cover.point, cover.normal, shot.ChildIndex, shot.Radius);
+                else if (round is WaterDropRound dew && shot.Kind == Part.DewCore && !shot.Fragment)
                     dew.Splash(this, cover, direction, shot.Radius, white, dew: true);
                 else if (round) round.ImpactAt(this, shot, cover, direction);
                 else if (shot.Kind != Part.Gravity)
                     SplashAt(cover, direction, shot.Radius, true);
+                if (shot.SummonCore != null) Summons.OnImpact(shot, cover.point, cover.normal);
                 Contact(shot, null, cover.point, cover.normal, direction, shot.Damage);
                 return;
             }
@@ -583,8 +602,11 @@ namespace S.Battle
         }
 
         internal void Contact(Shot shot, BattleEnemy actor, Vector3 point, Vector3 normal, Vector3 dir, float damage,
-            bool directDamage = true, Vector3? impactDirection = null) =>
+            bool directDamage = true, Vector3? impactDirection = null)
+        {
+            if (Snow && !actor && normal.y > .45f) Snow.Impact(point, shot.Radius * 2.2f);
             Combat.ApplyContact(shot, actor, point, normal, dir, damage, directDamage, impactDirection);
+        }
 
         internal bool TrySpawn(EnemySpec spec) => enemyRegistry.TrySpawn(spec);
         internal BattleEnemy SpawnAt(EnemySpec spec, bool asBoss, Vector3 point) => enemyRegistry.SpawnAt(spec, asBoss, point);
@@ -621,6 +643,7 @@ namespace S.Battle
         public void EnemyDied(BattleEnemy actor, EnemySpec spec, bool killedByPlayer)
         {
             if (!enemyRegistry.NotifyDied(actor, spec)) return;
+            if (Snow && spec.hoverHeight <= 0f) Snow.Impact(GroundBelow(actor.transform.position), actor.BodyRadius * 1.65f, true);
             if (actor.IsBoss && (!Playing || Safe || actor != Boss)) return;
             if (spec.elite && !actor.IsBoss && killedByPlayer) Director.RecordElite();
             if (killedByPlayer)
@@ -956,6 +979,7 @@ namespace S.Battle
         void OnDestroy()
         {
             if (Hud) Hud.PauseRequested -= Pause;
+            Summons?.Clear();
             Scheduler?.Clear();
             ObjectFactory?.Dispose();
             enemyRegistry?.Dispose();

@@ -130,6 +130,7 @@ namespace S.World
         bool RenderCasters(Vector2 slope)
         {
             var renderers = grove.GetComponentsInChildren<MeshRenderer>();
+            var wind = grove.GetComponent<LandscapeTumbleweeds>();
             Vector2 low = Vector2.one * float.PositiveInfinity;
             Vector2 high = Vector2.one * float.NegativeInfinity;
             float bottom = float.PositiveInfinity, top = float.NegativeInfinity;
@@ -139,6 +140,7 @@ namespace S.World
             {
                 if (interiorFloors.Length > 0 && System.Array.IndexOf(interiorFloors, caster) >= 0) continue;
                 if (!caster.enabled || !caster.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh) continue;
+                if (wind && wind.IsRolling(filter)) continue;
                 paletteSource = caster;
                 Bounds b = caster.bounds;
                 Vector2 center = new Vector2(b.center.x,b.center.z) + b.center.y * slope;

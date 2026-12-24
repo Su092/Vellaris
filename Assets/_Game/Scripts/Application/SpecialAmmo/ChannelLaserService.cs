@@ -91,6 +91,7 @@ namespace S.AppServices.SpecialAmmoServices
             while (ticks > 0 && !Finished && active && (version < 0 || version == channelVersion))
             {
                 yield return null;
+                if (muzzle && game.IsRolling) break;
                 if (!game.Playing || (version >= 0 && version != channelVersion)) continue;
 
                 Vector3 origin = muzzle && !shot.Prepaid ? game.MuzzlePosition : start;
@@ -172,7 +173,7 @@ namespace S.AppServices.SpecialAmmoServices
                         Vector3 dir = Direction(i);
                         var pellet = pellets[i];
                         TracePulse(pellet, origin, dir);
-                        if (pellet.Burst > 1) game.Scheduler.ScheduleLaserBurst(in pellet, origin, dir);
+                        if (pellet.Burst > 1) game.Scheduler.ScheduleLaserBurst(in pellet, origin, dir, muzzle: muzzle);
                     }
                     dry = payer != null && ticks > 0 && payer.Ammo < lastCost;
                 }
@@ -202,7 +203,7 @@ namespace S.AppServices.SpecialAmmoServices
             for (int i = 0; i < endings.Length; i++)
                 if (endings[i]) factory.ReleasePooledModel("LaserSurfaceEnd", endings[i]);
 
-            if (ignited && game.Playing && !dry)
+            if (ignited && game.Playing && !dry && !(muzzle && game.IsRolling))
             {
                 LaserFlash(lastOrigin, lastAxis, shot.Radius * 1.85f, muzzle);
                 coroutineHost.StartCoroutine(CloseLines(lines));

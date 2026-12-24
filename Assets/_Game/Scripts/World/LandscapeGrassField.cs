@@ -9,6 +9,8 @@ namespace S.World
     {
         [SerializeField] Mesh tuft;
         [SerializeField] Material grassMaterial;
+        [SerializeField] TextAsset plantedLayout;
+        [SerializeField] Mesh[] plantedMeshes;
         [SerializeField] int seed = 307;
         [SerializeField, Min(0f), Tooltip("Grass beyond the movement boundary, in metres.")]
         float outerExtension = 16f;
@@ -24,6 +26,7 @@ namespace S.World
 
         struct Batch
         {
+            public Mesh mesh;
             public Bounds bounds;
             public Matrix4x4[] matrices;
         }
@@ -41,12 +44,14 @@ namespace S.World
         float lastRadius;
         bool dirty;
 
-        // Approximate clipped slope area at the rim. The full playable area is planted.
+        // Baked fields measure the union of tuft footprints on open terrain.
         public float RegionArea { get; private set; }
-        public float PlantedArea => RegionArea;
+        public float PlantedArea { get; private set; }
 
         public void Configure(Mesh mesh, Material grass)
         {
+            plantedLayout = null;
+            plantedMeshes = null;
             tuft = mesh;
             grassMaterial = grass;
             dirty = true;
@@ -121,7 +126,12 @@ namespace S.World
             lastRadius = area.Radius;
             lastTransform = transform.localToWorldMatrix;
             batches.Clear();
-            RegionArea = 0f;
+            RegionArea = PlantedArea = 0f;
+            if (plantedLayout)
+            {
+                LoadPlanting();
+                return;
+            }
             Mesh terrain = GetComponent<MeshFilter>().sharedMesh;
             if (!terrain) return;
 
@@ -199,6 +209,7 @@ namespace S.World
                 }
             }
 
+            PlantedArea = RegionArea;
             foreach (var tile in tiles.Values)
             {
                 for (int offset = 0; offset < tile.Count; offset += BatchSize)
@@ -209,14 +220,48 @@ namespace S.World
                     var bounds = new Bounds(matrices[0].GetColumn(3), Vector3.zero);
                     foreach (var matrix in matrices) bounds.Encapsulate((Vector3)matrix.GetColumn(3));
                     bounds.Expand(2f);
-                    batches.Add(new Batch { matrices = matrices, bounds = bounds });
+                    batches.Add(new Batch { mesh = tuft, matrices = matrices, bounds = bounds });
                 }
+            }
+        }
+
+        // GRP1 stores tile batches in ground-local space. Each point uses 9 bytes:
+        // centimetre X/Z, millimetre Y, normal X/Z and uniform scale in hundredths.
+        void LoadPlanting()
+        {
+            using var reader = new System.IO.BinaryReader(new System.IO.MemoryStream(plantedLayout.bytes, false));
+            if (reader.ReadInt32() != 0x31505247) throw new System.IO.InvalidDataException("Unknown grass layout");
+            RegionArea = reader.ReadSingle();
+            PlantedArea = reader.ReadSingle();
+            int count = reader.ReadInt32();
+            for (int b = 0; b < count; b++)
+            {
+                int kind = reader.ReadByte();
+                int length = reader.ReadUInt16();
+                if (length < 1 || length > BatchSize || plantedMeshes == null ||
+                    kind >= plantedMeshes.Length || !plantedMeshes[kind])
+                    throw new System.IO.InvalidDataException("Invalid grass batch or unassigned mesh");
+                var matrices = new Matrix4x4[length];
+                var bounds = new Bounds();
+                for (int i = 0; i < length; i++)
+                {
+                    var p = new Vector3(reader.ReadInt16() * .01f, reader.ReadInt16() * .001f, reader.ReadInt16() * .01f);
+                    float x = reader.ReadSByte() / 127f, z = reader.ReadSByte() / 127f;
+                    var n = new Vector3(x, Mathf.Sqrt(Mathf.Max(0f, 1f - x*x - z*z)), z);
+                    float scale = reader.ReadByte() * .01f;
+                    matrices[i] = lastTransform * Matrix4x4.TRS(p, Quaternion.FromToRotation(Vector3.up, n), Vector3.one * scale);
+                    Vector3 world = matrices[i].GetColumn(3);
+                    if (i == 0) bounds.center = world;
+                    else bounds.Encapsulate(world);
+                }
+                bounds.Expand(2.4f * transform.lossyScale.magnitude / 1.73205f);
+                batches.Add(new Batch { mesh = plantedMeshes[kind], matrices = matrices, bounds = bounds });
             }
         }
 
         void Draw(Camera camera)
         {
-            if (!tuft || !grassMaterial || !ground || !area || !ground.enabled ||
+            if ((!tuft && !plantedLayout) || !grassMaterial || !ground || !area || !ground.enabled ||
                 (camera.cullingMask & (1<<gameObject.layer))==0 || camera.cameraType==CameraType.Preview) return;
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new S.Battle.BattleFrameTrace.Span(S.Battle.FrameTask.GrassSubmit);
@@ -234,8 +279,11 @@ namespace S.World
             foreach (var batch in batches)
             {
                 if (!GeometryUtility.TestPlanesAABB(planes, batch.bounds)) continue;
+                // Map-specific material blends the tips into the ground by 56 m.
+                if (plantedLayout && !camera.orthographic &&
+                    batch.bounds.SqrDistance(camera.transform.position) > 57f * 57f) continue;
                 settings.worldBounds = batch.bounds;
-                Graphics.RenderMeshInstanced(settings, tuft, 0, batch.matrices);
+                Graphics.RenderMeshInstanced(settings, batch.mesh, 0, batch.matrices);
             }
         }
     }

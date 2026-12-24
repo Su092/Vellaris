@@ -85,9 +85,11 @@ namespace S.World
 
         public static void PrepareScenery(Transform grove)
         {
+            var wind = grove.GetComponent<LandscapeTumbleweeds>();
             foreach (var filter in grove.GetComponentsInChildren<MeshFilter>())
             {
                 if (!filter.sharedMesh || !filter.TryGetComponent<MeshRenderer>(out _)) continue;
+                if (wind && wind.IsRolling(filter)) continue;
                 if (filter.TryGetComponent<MeshCollider>(out var existing) && existing.sharedMesh == filter.sharedMesh) continue;
                 if (filter.transform.Find("Ink Surface")) continue;
                 var proxy = new GameObject("Ink Surface") { layer = SurfaceLayer };

@@ -23,10 +23,6 @@ part.Bubble.name	浮泡	Bubble
 part.Bubble.tag	核心 · 水泡	Core · Bubble
 part.Bubble.simple	會持續飛行的水泡，對接觸的敵人造成傷害並擊退，持續時間結束後造成一次範圍傷害。	A drifting bubble damages and pushes enemies on contact, then bursts in an area.
 part.Bubble.detail	會持續飛行的水泡，對接觸的敵人造成傷害並擊退，持續時間結束後造成一次範圍傷害。	A drifting bubble deals damage and pushes enemies on contact. It bursts for area damage when it expires.
-part.MoonSlash.name	月斬	Moon Slash
-part.MoonSlash.tag	核心 · 橫掃	Core · Sweep
-part.MoonSlash.simple	對身前大範圍造成傷害的魔法，可消弭敵方的彈體。	Sweeps a wide arc ahead, clearing enemy projectiles.
-part.MoonSlash.detail	對身前大範圍造成 {0}% 傷害的魔法，可消弭敵方的彈體。	Sweeps a wide arc ahead for {0}% damage and clears enemy projectiles.
 part.Meteor.name	隕星	Meteor
 part.Meteor.tag	核心 · 落星	Core · Impact
 part.Meteor.simple	標記目標後召喚隕星墜落，以目標為中心造成範圍傷害。	Marks a target and calls down a meteor that hits nearby enemies.
@@ -239,3 +235,15 @@ part.Split.name	分裂	Split
 part.Split.tag	右側 · 分裂	Right · Split
 part.Split.simple	右側一枚核心，攻擊命中後分裂為 {0} 枚子彈造成傷害。	On impact, the core to the right splits into {0} damaging shots.
 part.Split.detail	右側一枚核心，攻擊命中後分裂為 {0} 枚子彈造成 {1}% 傷害。	On impact, the core to the right splits into {0} shots that each deal {1}% damage.
+part.RamCore.name	小羊	Ram
+part.RamCore.tag	核心 · 召喚	Core · Summon
+part.RamCore.simple	命中召喚小羊，衝撞並擊退敵人，吸引敵人攻擊。	Summons a ram on hit. Its charge knocks enemies back and draws their attacks.
+part.RamCore.detail	命中造成 {0}% 傷害，召喚小羊。每核心最多 {1} 隻。每 {2} 秒砸地一次，半徑 {3} 米，傷害 {4}%。衝鋒冷卻 {5} 秒。蓄力 {6} 秒膨脹至 {7}%，隨後用 {8} 秒衝撞 {9} 米，造成 {10}% 傷害並強制吸引被撞敵人 {11} 秒。衝撞後力竭 {12} 秒，期間無法攻擊。	Deals {0}% damage on hit and summons a ram. Up to {1} per core. Slams every {2} s in a {3} m radius for {4}% damage. Charge cooldown is {5} s. Winds up for {6} s, growing to {7}% size, then charges for {8} s over {9} m, dealing {10}% damage and taunting enemies hit for {11} s. Cannot attack for {12} s after charging.
+part.PufferCore.name	河豚	Pufferfish
+part.PufferCore.tag	核心 · 召喚	Core · Summon
+part.PufferCore.simple	命中召喚河豚靠近敵人，受擊或造成傷害時膨脹。	Summons a pufferfish on hit. It approaches enemies and swells when dealing or taking damage.
+part.PufferCore.detail	命中造成 {0}% 傷害，召喚河豚。每核心最多 {1} 隻。每 {2} 秒對 {3} 米內敵人造成 {4}% 傷害。造成或受到傷害各積 {5} 層，{6} 層時在 {7} 米內爆炸，造成 {8}% 傷害。	Deals {0}% damage on hit and summons a pufferfish. Up to {1} per core. Every {2} s, enemies within {3} m take {4}% damage. Gains {5} stack when dealing or taking damage. At {6} stacks, explodes in a {7} m radius for {8}% damage.
+part.MushroomCore.name	蘑菇	Mushroom
+part.MushroomCore.tag	核心 · 召喚	Core · Summon
+part.MushroomCore.simple	命中召喚會移動和發射漣音的蘑菇。	Summons a mobile mushroom on hit. It fires Ripple waves.
+part.MushroomCore.detail	命中造成 {0}% 傷害，召喚蘑菇。每核心最多 {1} 隻。每秒發射一枚起始半徑為漣音 {2}% 的聲波，造成 {3}% 傷害。	Deals {0}% damage on hit and summons a mushroom. Up to {1} per core. Every second it fires a wave with {2}% of Ripple's initial radius for {3}% damage.

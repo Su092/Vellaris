@@ -24,6 +24,16 @@ namespace S.Infrastructure.Content
         static Material specialPalette;
         internal static Material LeafGlaze { get; private set; }
         internal static Shader LeafFlex { get; private set; }
+        internal static Material PearGlaze { get; private set; }
+        internal static GameObject MeteorPrefab { get; private set; }
+        internal static Shader MeteorAccents { get; private set; }
+        internal static Mesh LanceMesh { get; private set; }
+        internal static Material LanceGlaze { get; private set; }
+        internal static Material LanceContact { get; private set; }
+        internal static Mesh ButterflyFold { get; private set; }
+        internal static Mesh ButterflyOpen { get; private set; }
+        internal static Material ButterflyGlaze { get; private set; }
+        internal static Shader DewFilm { get; private set; }
         internal static Shader LeafStroke { get; private set; }
         internal static Material TwinGlaze { get; private set; }
         internal static Shader TwinLink { get; private set; }
@@ -64,6 +74,20 @@ namespace S.Infrastructure.Content
                 specialMeshes["Leaf" + item.name] = item.sharedMesh;
             LeafGlaze = leaves.GetComponentInChildren<MeshRenderer>(true).sharedMaterial;
             LeafFlex = Resources.Load<Shader>(SpecialAmmoPrefix + "Battle_Shader_LeafFlex");
+            var petals = Resources.Load<GameObject>(SpecialAmmoPrefix + "Battle_Prefab_PearPetals");
+            PearGlaze = petals.GetComponentInChildren<MeshRenderer>().sharedMaterial;
+            foreach (var petal in petals.GetComponentsInChildren<MeshFilter>())
+                specialMeshes[petal.sharedMesh.name] = petal.sharedMesh;
+            MeteorPrefab = Resources.Load<GameObject>(SpecialAmmoPrefix + "Battle_Prefab_Meteor");
+            MeteorAccents = Resources.Load<Shader>(SpecialAmmoPrefix + "Battle_Shader_Meteor");
+            var lance = Resources.Load<GameObject>(SpecialAmmoPrefix + "Battle_Prefab_Lance");
+            LanceMesh = lance.GetComponent<MeshFilter>().sharedMesh;
+            LanceGlaze = lance.GetComponent<MeshRenderer>().sharedMaterial;
+            LanceContact = Resources.Load<Material>(SpecialAmmoPrefix + "Battle_Material_Lance");
+            ButterflyFold = Resources.Load<Mesh>(SpecialAmmoPrefix + "Battle_Model_ButterflyFold");
+            ButterflyOpen = Resources.Load<Mesh>(SpecialAmmoPrefix + "Battle_Model_ButterflyOpen");
+            ButterflyGlaze = Resources.Load<Material>(SpecialAmmoPrefix + "Battle_Material_Butterfly");
+            DewFilm = Resources.Load<Shader>(SpecialAmmoPrefix + "Battle_Shader_DewBubble");
             LeafStroke = Resources.Load<Shader>(SpecialAmmoPrefix + "Battle_Shader_LeafStroke");
             var fish = Resources.Load<GameObject>(SpecialAmmoPrefix + "Battle_Model_TwinFish");
             foreach (var item in fish.GetComponentsInChildren<MeshFilter>(true))

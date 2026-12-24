@@ -121,9 +121,13 @@ public static class MapProgressionCheck
         var portal = Object.FindAnyObjectByType<StartRoomPortal>();
         var controller = Camera.main.GetComponentInParent<CharacterController>();
         controller.enabled = false;
-        var portalCenter = GameObject.Find("SM_Portal_EnergyCore").transform.position;
+        var portalCenter = portal.InteractionPoint;
         controller.transform.position = new Vector3(portalCenter.x, controller.transform.position.y, portalCenter.z - .9f);
         controller.enabled = true;
+        Physics.SyncTransforms();
+        var flags = controller.Move(Vector3.forward * 1.5f);
+        Check((flags & CollisionFlags.Sides) != 0 && controller.transform.position.z < portalCenter.z,
+            "player walked through the start portal");
         S.AppServices.RunContext.TestSeed = Enumerable.Range(0, 10000).First(seed =>
             ExchangeContract.Roll(seed, 2)?.Any(c => c.Kind == ContractKind.Pursuit) == true &&
             ExchangeContract.Roll(seed, 3) != null);
@@ -278,8 +282,22 @@ public static class MapProgressionCheck
             elapsed = game.TotalElapsed; damage = game.DamageFor(active);
             controller = game.GetComponent<CharacterController>();
             controller.enabled = false;
-            game.transform.position = game.ExitPortal.position;
+            // Approach from outside the solid door so the visibility ray hits the exit.
+            game.transform.position = game.ExitPortal.position - game.ExitPortal.forward * 1.1f;
             controller.enabled = true;
+            Physics.SyncTransforms();
+            Check(Physics.Linecast(game.PlayerAimPosition, game.ExitPortal.position + Vector3.up, out var doorHit,
+                BattleSession.MapMask, QueryTriggerInteraction.Ignore) && doorHit.transform == game.ExitPortal,
+                "exit collision missing");
+            var wall = new GameObject("Test wall").AddComponent<BoxCollider>();
+            wall.size = new Vector3(2f, 3f, .08f);
+            wall.transform.position = (game.PlayerAimPosition + game.ExitPortal.position + Vector3.up) * .5f;
+            Physics.SyncTransforms();
+            game.InteractNearby();
+            Check(game.Playing, "portal used through a wall");
+            wall.enabled = false;
+            Object.Destroy(wall.gameObject);
+            Debug.Log("EXIT WALL PASS");
             if (stage == 2) S.AppServices.RunContext.SimulateFailedArrival = true;
             game.InteractNearby();
             Check(game.Screen == ScreenState.Loading && !game.Travel(),"portal interaction");

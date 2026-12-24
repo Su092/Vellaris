@@ -8,6 +8,7 @@ namespace S.Player
     // A render-only shell. The controller, eye and gameplay transforms never roll.
     internal sealed class QingciRoll
     {
+        const float WobbleFrequency = .30f;
         readonly float radius, capsuleRadius;
         readonly MeshCollider groundMesh;
         readonly Collider[] nearby = new Collider[8];
@@ -16,10 +17,11 @@ namespace S.Player
         readonly SkinnedMeshRenderer skin;
         readonly MeshRenderer ball;
         readonly Mesh mesh;
+        readonly Vector3[] profile;
         readonly Vector3 feet, baseScale;
         Renderer[] accessories;
         Quaternion spin;
-        float previousTime, travel, phase;
+        float previousTime, wobbleTravel, phase;
         bool altered, concealed;
         public float AccessoryScale { get; private set; } = 1f;
         public bool Concealed => concealed;
@@ -31,7 +33,7 @@ namespace S.Player
             capsuleRadius = controller.radius;
             radius = .43f * capsuleRadius / .34f;
             groundMesh = terrain;
-            clearance = radius * 1.1f;
+            clearance = radius * 1.22f;
             this.model = model;
             this.skin = skin;
             this.feet = feet;
@@ -41,7 +43,7 @@ namespace S.Player
             shell = new GameObject("Qingci curled up").transform;
             shell.SetParent(squash, false);
             shell.gameObject.layer = skin.gameObject.layer;
-            mesh = CreateShell();
+            mesh = CreateShell(out profile);
             shell.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
             ball = shell.gameObject.AddComponent<MeshRenderer>();
             ball.sharedMaterial = skin.sharedMaterial;
@@ -77,8 +79,9 @@ namespace S.Player
             bool rolling = remaining > 0f;
             if (rolling && previousTime < remaining)
             {
-                spin = squash.parent.rotation;
-                travel = 0f;
+                var face = Vector3.ProjectOnPlane(velocity, Vector3.up);
+                spin = face.sqrMagnitude > .001f ? Quaternion.LookRotation(face) : squash.parent.rotation;
+                wobbleTravel = 0f;
                 phase = Mathf.Repeat(phase + 2.39996f, 2f * Mathf.PI);
             }
             previousTime = remaining;
@@ -91,9 +94,10 @@ namespace S.Player
                 if (axis.sqrMagnitude > .0001f)
                 {
                     float distance = axis.magnitude * dt;
-                    travel += distance;
-                    float rhythm = 1f + .072f * Mathf.Sin(travel * 4.7f + phase)
-                        + .035f * Mathf.Sin(travel * 8.9f - phase);
+                    // Slow only the oscillations. Base spin still uses the full distance.
+                    wobbleTravel += distance * WobbleFrequency;
+                    float rhythm = 1f + .072f * Mathf.Sin(wobbleTravel * 4.7f + phase)
+                        + .035f * Mathf.Sin(wobbleTravel * 8.9f - phase);
                     float degrees = distance * Mathf.Rad2Deg * spinMultiplier * rhythm / radius;
                     spin = Quaternion.AngleAxis(degrees, axis) * spin;
                 }
@@ -123,19 +127,32 @@ namespace S.Player
             altered = true;
 
             if (!ball.enabled) return;
-            // Vary the profile with distance, keeping the bottom tangent to the
-            // controller's ground plane throughout both transitions.
-            float flex = .022f * Mathf.Sin(travel * 5.3f + phase)
-                + .013f * Mathf.Sin(travel * 9.7f - phase * .6f);
-            float shape = 1f - softness * (.055f + flex);
+            // Deformation follows the same slower phase as the spin variation,
+            // so pausing or pressing against a wall holds the current pose.
+            float angle = wobbleTravel * spinMultiplier / radius;
+            float flex = .024f * Mathf.Sin(angle * 2f + phase)
+                + .009f * Mathf.Sin(angle * 3f - phase * .6f);
+            float shape = 1f + fold * (.052f + softness * flex);
             float size = radius * Mathf.Sqrt(fold);
             float height = size * shape;
-            float wide = size / Mathf.Sqrt(shape);
-            // Keep the shell inside the capsule near a wall. Expand gradually on leaving it.
-            var center = squash.parent.TransformPoint(feet + Vector3.up * height);
-            int count = Physics.OverlapSphereNonAlloc(center, wide + .025f, nearby,
+            float expansion = size / Mathf.Sqrt(shape);
+            float breadth = expansion * (.993f + .007f * Mathf.Sin(angle + phase));
+            float depth = expansion * .993f;
+            var planar = Vector3.ProjectOnPlane(velocity, Vector3.up);
+            if (planar.sqrMagnitude > .001f) squash.rotation = Quaternion.LookRotation(planar);
+            shell.rotation = spin;
+
+            // Align the actual lowest point of the turning shell, not the
+            // nominal radius. The collision capsule and camera are untouched.
+            var down = Quaternion.Inverse(spin) * Vector3.down;
+            float support = 0f;
+            for (int i = 0; i < profile.Length; i++)
+                support = Mathf.Max(support, Vector3.Dot(down, profile[i]));
+            var center = squash.parent.TransformPoint(feet + Vector3.up * (height * support));
+            float reach = Mathf.Max(breadth, depth) * 1.1f;
+            int count = Physics.OverlapSphereNonAlloc(center, reach + .025f, nearby,
                 BattleSession.MapMask, QueryTriggerInteraction.Ignore);
-            float limit = radius * 1.1f;
+            float limit = radius * 1.36f;
             for (int i = 0; i < count; ++i)
                 if (nearby[i] != groundMesh)
                 {
@@ -143,10 +160,10 @@ namespace S.Player
                     break;
                 }
             clearance = Mathf.Min(limit, Mathf.MoveTowards(clearance, limit, dt * 1.4f));
-            wide = Mathf.Min(wide, clearance);
-            squash.localScale = new Vector3(wide, height, wide);
+            float fit = Mathf.Min(1f, clearance / reach);
+            squash.localScale = new Vector3(breadth * fit, height, depth * fit);
             squash.localPosition = feet + Vector3.up * height;
-            shell.rotation = spin;
+            shell.localPosition = Vector3.up * (support - 1f);
         }
 
         public void Dispose()
@@ -155,45 +172,54 @@ namespace S.Player
             if (squash) Object.Destroy(squash.gameObject);
         }
 
-        // One shared-material draw. Sample solid porcelain and eye colours from
-        // the same atlas as Qingci. Only the two eyes rotate with the plain shell.
-        static Mesh CreateShell()
+        // The rolling shell uses only the porcelain swatch of the character atlas.
+        static Mesh CreateShell(out Vector3[] profile)
         {
             var vertices = new List<Vector3>();
             var normals = new List<Vector3>();
             var uv = new List<Vector2>();
             var triangles = new List<int>();
-            Vector2 ivory = new Vector2(.01953f,.9414f), jade = new Vector2(.04297f,.26953f);
-            void Ellipsoid(Vector3 center, Vector3 radii, Vector2 colour, int rings)
+            Vector2 ivory = new Vector2(.01953f,.9414f);
+            // The axle runs across the shoulders. Round the ends of the broad
+            // back and tuck the two sides in along curved, shallow seams.
+            Vector3 Surface(float latitude, float a)
             {
-                int start = vertices.Count, slices = rings * 2;
-                for (int row = 0; row <= rings; row++)
-                {
-                    float latitude = Mathf.PI * (row / (float)rings - .5f);
-                    for (int j = 0; j < slices; ++j)
-                    {
-                        float a = 2f * Mathf.PI * j / slices;
-                        var n = new Vector3(Mathf.Cos(latitude)*Mathf.Sin(a), Mathf.Sin(latitude), Mathf.Cos(latitude)*Mathf.Cos(a));
-                        vertices.Add(center + Vector3.Scale(n,radii));
-                        normals.Add(new Vector3(n.x/radii.x,n.y/radii.y,n.z/radii.z).normalized);
-                        uv.Add(colour);
-                        if (row == rings) continue;
-                        int p = start + row*slices + j, q = start + row*slices + (j+1)%slices;
-                        triangles.Add(p); triangles.Add(q); triangles.Add(p+slices);
-                        triangles.Add(q); triangles.Add(q+slices); triangles.Add(p+slices);
-                    }
-                }
+                float x = Mathf.Sin(latitude);
+                float r = Mathf.Max(0f, Mathf.Cos(latitude));
+                float seam = (Mathf.Abs(x) - .62f - .078f * Mathf.Cos(a + .46f)) / .105f;
+                float fold = .029f * Mathf.Exp(-seam * seam);
+                // Keep the tread round so the contact point does not introduce
+                // a second bounce at full rotation speed.
+                r *= 1f + .075f * x * x - fold;
+                return new Vector3(x, r * Mathf.Cos(a), r * Mathf.Sin(a));
             }
-            Ellipsoid(Vector3.zero, Vector3.one, ivory, 28);
-            for (int side = -1; side <= 1; side += 2)
+            const int rings = 48, segments = 56;
+            for (int row = 0; row <= rings; ++row)
             {
-                Ellipsoid(new Vector3(.154f*side,.055f,.981f),new Vector3(.066f,.155f,.035f),jade,10);
+                float latitude = Mathf.PI * (row / (float)rings - .5f);
+                for (int j = 0; j < segments; ++j)
+                {
+                    float a = j * (2f * Mathf.PI / segments);
+                    int p = vertices.Count;
+                    vertices.Add(Surface(latitude, a));
+                    const float h = .001f;
+                    var across = Surface(latitude + h, a) - Surface(latitude - h, a);
+                    var around = Surface(latitude, a + h) - Surface(latitude, a - h);
+                    var normal = Vector3.Cross(around, across) * 1000000f;
+                    normals.Add(row == 0 ? Vector3.left : row == rings ? Vector3.right : normal.normalized);
+                    uv.Add(ivory);
+                    if (row == rings) continue;
+                    int q = j + 1 < segments ? p + 1 : p + 1 - segments;
+                    if (row != 0) { triangles.Add(p); triangles.Add(q); triangles.Add(p + segments); }
+                    if (row != rings - 1) { triangles.Add(q); triangles.Add(q + segments); triangles.Add(p + segments); }
+                }
             }
             var result = new Mesh { name = "Qingci | Curled" };
             result.SetVertices(vertices);
             result.SetNormals(normals);
             result.SetUVs(0,uv);
             result.SetTriangles(triangles,0);
+            profile = vertices.ToArray();
             result.UploadMeshData(true);
             return result;
         }

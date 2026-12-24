@@ -38,6 +38,12 @@ namespace S.Battle
                         if (locked) return Vector3.RotateTowards(forward, (locked.Aim - point).normalized,
                             12f * dt, 0f) * speed * dt;
                     }
+                    else if (shot.SummonerId != 0)
+                    {
+                        // A mushroom can be firing behind the player, outside the camera cone.
+                        if (!locked || !locked.isActiveAndEnabled || locked.IsDead)
+                            locked = game.Combat.Nearest(point, shot.Range);
+                    }
                     else locked = game.Track(locked, shot.Range);
                     if (locked) forward = TurnTowards(forward, locked.Aim - point, dt);
                     break;
