@@ -91,13 +91,16 @@ public static class BattleArenaHudCheck
             var face = AssetDatabase.LoadAssetAtPath<Font>(FontDir+"VellarisDigits.fontsettings");
             var labels = hud.GetComponentsInChildren<Text>();
             var pause = hud.PauseButton.image;
-            var liquid = pause.transform.Find("Liquid").GetComponent<Image>();
-            var glyph = bindings.FindProperty("pauseGlyph").objectReferenceValue as Image;
+            var liquid = hud.PauseButton.transform.Find("Liquid").GetComponent<Image>();
+            var glyph = hud.PauseButton.transform.Find("Glyph").GetComponent<Image>();
             Require(face && pause.sprite.name == "com_panel_start_4_0" &&
                     liquid.sprite.name == "com_panel_start_3_0" && !liquid.raycastTarget &&
-                    glyph && glyph.sprite.name == "com_panel_start_2_0" && !glyph.raycastTarget &&
-                    bindings.FindProperty("resumeArt").objectReferenceValue.name == "com_panel_start_1_0",
-                    "Missing HUD pause layers or resume glyph");
+                    glyph && glyph.sprite.name == "com_panel_start_2_0" && !glyph.raycastTarget,
+                    "Missing HUD pause layers");
+            Require(pause.transform.parent == hud.PauseButton.transform &&
+                    liquid.transform.GetSiblingIndex() < pause.transform.GetSiblingIndex() &&
+                    pause.transform.GetSiblingIndex() < glyph.transform.GetSiblingIndex(),
+                    "Pause glass must draw between the liquid and glyph");
             foreach (string field in new[]{"timerText","healthText","bossText","levelText","ammoText","waterLabel"})
             {
                 var label = bindings.FindProperty(field).objectReferenceValue as Text;

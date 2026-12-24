@@ -16,6 +16,9 @@ namespace S.UI
         StartMenuButtonSurface frame;
         ButtonFocusWave motion;
 
+        // A layered face draws Liquid, optional Droplet, Rim, then its foreground content.
+        internal RectTransform FaceRect => liquid ? (RectTransform)transform.parent : rectTransform;
+
         protected override void OnEnable()
         {
             base.OnEnable();
@@ -31,7 +34,7 @@ namespace S.UI
         {
             if (!liquid) return;
             liquid.material = value;
-            if (fixedFrame && transform.Find("Droplet") is { } drop)
+            if (fixedFrame && FaceRect.Find("Droplet") is { } drop)
                 drop.GetComponent<Image>().material = value;
         }
 

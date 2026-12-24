@@ -16,6 +16,7 @@ namespace S.Battle.UI
             public GameObject root;
             public Button button;
             public Image cardBase;
+            public Image selectionGlow;
             public RectTransform droplet;
             public Image[] rarityMarks;
             public Image iconFrame;
@@ -55,7 +56,6 @@ namespace S.Battle.UI
         [SerializeField, Min(0f)] float floatHeight = 7f;
         [SerializeField, Min(0.1f)] float floatPeriod = 3.6f;
         [SerializeField, Min(0.1f)] float selectDuration = 0.68f;
-        [SerializeField, Min(0.1f)] float exitDuration = 0.55f;
 
         enum MotionPhase { Hidden, Entering, Floating, Choosing, Complete }
 
@@ -67,9 +67,7 @@ namespace S.Battle.UI
             public Quaternion Rotation;
             public float Alpha;
             public bool BlocksRaycasts;
-            public Vector3 FromPosition, FromScale;
-            public Quaternion FromRotation;
-            public float FromAlpha;
+            public Vector3 FromPosition;
         }
 
         readonly Dictionary<string, Sprite> iconMap = new Dictionary<string, Sprite>(StringComparer.Ordinal);
@@ -89,9 +87,6 @@ namespace S.Battle.UI
         const float SuctionDuration = .6f;
         const float DropDuration = .3f;
         const float FlightDuration = .36f;
-
-        const float ExitDelay = 0.12f;
-        const float ExitStagger = 0.045f;
 
         public bool Showing => gameObject.activeSelf;
 
@@ -275,7 +270,8 @@ namespace S.Battle.UI
             {
                 bool selected = chestSession.ChestSelected[i];
                 cards[i].cardBase.color = selected ? new Color32(212, 255, 216, 255) : Color.white;
-                cards[i].cardBase.GetComponent<Outline>().enabled = selected;
+                // Keep the outline's tinted copies behind the liquid, under the transparent glass.
+                cards[i].selectionGlow.enabled = selected;
                 cards[i].button.interactable = chestSession.CanSelectChest(i);
             }
             confirmCaption.text = Loc.Format("reward.confirm", chestSession.ChestPicks, chestSession.ChestQuota);
@@ -415,8 +411,7 @@ namespace S.Battle.UI
 
         void RestorePickup()
         {
-            if (pickup == null) return;
-            pickup.Restore();
+            pickup?.Restore();
             if (skipGroup) skipGroup.alpha = 1f;
             pickup = null;
         }
@@ -463,7 +458,7 @@ namespace S.Battle.UI
                 DrawChoice();
                 float end = selectedIndex >= 0
                     ? SuctionDuration + Mathf.Max(DropDuration, FlightDuration)
-                    : Mathf.Max(selectDuration, ExitDelay + Mathf.Max(0, visibleCount - 1) * ExitStagger + exitDuration);
+                    : DropDuration;
                 if (motionTime < end) return;
                 phase = MotionPhase.Complete;
                 var callback = onChoose;
@@ -494,7 +489,7 @@ namespace S.Battle.UI
                 {
                     float eased = EaseOutBack(t);
                     motion.Rect.anchoredPosition3D = Vector3.LerpUnclamped(
-                        OffscreenPosition(motion, 0f), motion.Position, eased);
+                        OffscreenPosition(motion), motion.Position, eased);
                     motion.Rect.localScale = motion.Scale * Mathf.LerpUnclamped(0.24f, 1f, eased);
                     float tilt = (i - (visibleCount - 1) * 0.5f) * -9f;
                     motion.Rect.localRotation = motion.Rotation * Quaternion.Euler(0f, 0f, tilt * (1f - eased));
@@ -528,11 +523,9 @@ namespace S.Battle.UI
             if ((!ready && !skipDuringEntrance) || onChoose == null) return;
             if (index < -1 || index >= visibleCount || (index >= 0 && !shownRoom)) return;
             if (index >= 0)
-            {
                 pickup = new CardPickupMotion(cards[index]);
-                if (skipButton && !skipButton.TryGetComponent(out skipGroup))
-                    skipGroup = skipButton.gameObject.AddComponent<CanvasGroup>();
-            }
+            if (skipButton && !skipButton.TryGetComponent(out skipGroup))
+                skipGroup = skipButton.gameObject.AddComponent<CanvasGroup>();
             selectedIndex = index;
             phase = MotionPhase.Choosing;
             motionTime = 0f;
@@ -543,9 +536,6 @@ namespace S.Battle.UI
                     var motion = motions[i];
                     if (motion == null) continue;
                     motion.FromPosition = motion.Rect.anchoredPosition3D;
-                    motion.FromScale = motion.Rect.localScale;
-                    motion.FromRotation = motion.Rect.localRotation;
-                    motion.FromAlpha = motion.Group.alpha;
                 }
             }
             RefreshInput();
@@ -558,12 +548,7 @@ namespace S.Battle.UI
         void DrawChoice()
         {
             if (motions == null) return;
-            if (selectedIndex < 0)
-            {
-                DrawSkip();
-                return;
-            }
-
+            // On skip no card is selected, so all cards start falling on the same frame.
             // Clear the path of the middle card as soon as the choice is locked.
             if (skipGroup) skipGroup.alpha = 1f - Mathf.SmoothStep(0f, 1f, motionTime / .14f);
             float afterSuction = Mathf.Max(0f, motionTime - SuctionDuration);
@@ -575,40 +560,20 @@ namespace S.Battle.UI
                 bool chosen = i == selectedIndex;
                 float t = Mathf.Clamp01((chosen ? afterSuction : motionTime) / DropDuration);
                 var bottom = motion.FromPosition;
-                bottom.y = OffscreenPosition(motion, 0f).y;
+                bottom.y = OffscreenPosition(motion).y;
                 motion.Rect.anchoredPosition3D = Vector3.Lerp(motion.FromPosition, bottom, t * (.28f + .72f * t));
                 // The flying badge still inherits the selected card's opacity.
                 if ((chosen ? flight : t) >= 1f) motion.Group.alpha = 0f;
             }
-            pickup.Draw(Mathf.Clamp01(motionTime / SuctionDuration), flight);
+            pickup?.Draw(Mathf.Clamp01(motionTime / SuctionDuration), flight);
         }
 
-        void DrawSkip()
-        {
-            for (int i = 0; i < visibleCount; i++)
-            {
-                var motion = motions[i];
-                if (motion == null) continue;
-                float exitT = Mathf.Clamp01((motionTime - ExitDelay - i * ExitStagger) / Mathf.Max(0.1f, exitDuration));
-                float move = exitT * exitT * exitT;
-                float turn = Mathf.SmoothStep(0f, 1f, exitT);
-                float direction = i < (visibleCount - 1) * 0.5f ? -1f : 1f;
-                motion.Rect.anchoredPosition3D = Vector3.Lerp(motion.FromPosition,
-                    OffscreenPosition(motion, direction), move) + Vector3.up * (Mathf.Sin(exitT * Mathf.PI) * 34f);
-                motion.Rect.localScale = motion.FromScale * Mathf.Lerp(1f, 0.08f, turn);
-                motion.Rect.localRotation = motion.FromRotation * Quaternion.Euler(
-                    0f, direction * 180f * turn, direction * 24f * turn);
-                motion.Group.alpha = motion.FromAlpha * (1f - Mathf.SmoothStep(0f, 1f,
-                    Mathf.Clamp01((exitT - 0.55f) / 0.45f)));
-            }
-        }
-
-        static Vector3 OffscreenPosition(CardMotion motion, float direction)
+        static Vector3 OffscreenPosition(CardMotion motion)
         {
             var parent = (RectTransform)motion.Rect.parent;
             Vector3 anchorOffset = motion.Rect.localPosition - motion.Rect.anchoredPosition3D;
             return new Vector3(
-                parent.rect.center.x + direction * (parent.rect.width * 0.55f + motion.Rect.rect.width) - anchorOffset.x,
+                parent.rect.center.x - anchorOffset.x,
                 parent.rect.yMin - motion.Rect.rect.height * 0.6f - 64f - anchorOffset.y,
                 motion.Position.z);
         }

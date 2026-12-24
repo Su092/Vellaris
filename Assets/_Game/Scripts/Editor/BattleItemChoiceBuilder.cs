@@ -541,7 +541,7 @@ public static class BattleItemChoiceBuilder
         var iconImg = card0.Find("Icon").GetComponent<Image>();
         Require(ShowsIcon(iconImg, game.Offers[0]), "Card_0 part art does not match its offer");
         while (!card2.GetComponent<CanvasGroup>().blocksRaycasts) yield return null;
-        var glass = card0.GetComponent<Image>();
+        var glass = card0.GetComponent<Button>().image;
         var floatStart = card0.anchoredPosition3D;
         var liquid = card0.Find("Liquid").GetComponent<Image>();
         Require(glass.sprite.name.StartsWith("com_panel_xuanzhe_1") &&
@@ -576,6 +576,8 @@ public static class BattleItemChoiceBuilder
 
         var icon = iconImg.rectTransform;
         var droplet = (RectTransform)card0.Find("Droplet");
+        Require(liquid.depth < glass.depth && droplet.GetComponent<Image>().depth < glass.depth &&
+            glass.depth < iconImg.depth, "Card glass must draw above the liquid and droplet, below the icon");
         int notchBase = 2 * (liquidNow.Length / 8); // Bottom/top pair nearest the first quarter.
         Require(droplet.localPosition.x < -liquid.rectTransform.rect.width * .28f &&
             liquidNow[notchBase + 1].x < liquidNow[notchBase].x - 20f,
@@ -650,8 +652,9 @@ public static class BattleItemChoiceBuilder
         while (ReferenceEquals(previousOffers, game.Offers)) yield return null;
         yield return null;
         Require(!EventSystem.current.currentSelectedGameObject, "New reward cards must start without focus");
-        Require(game.Run.Pending == 1 && choice.Showing && !game.Playing,
-            "The next pending reward must reopen without resuming gameplay");
+        Require(game.Run.Pending == 1 && choice.Showing && !game.Playing &&
+                skipBtn.GetComponent<CanvasGroup>().alpha == 1f,
+            "The next pending reward must restore Skip without resuming gameplay");
         Require(card2.anchoredPosition.y < home2.y && !card2.GetComponent<CanvasGroup>().blocksRaycasts,
             "The next reward must replay entrance from a clean pose");
         while (!card2.GetComponent<CanvasGroup>().blocksRaycasts) yield return null;
@@ -693,11 +696,25 @@ public static class BattleItemChoiceBuilder
         Require(Vertices(liquid).Length == liquidStart.Length && icon.localPosition == iconHome &&
             card0.Find("Name").GetComponent<CanvasRenderer>().GetAlpha() == 1f,
             "Reopening after interrupted flight must refill the card and show its contents");
+        var row = new[] { card0, card1, card2 };
+        var starts = row.Select(card => card.anchoredPosition).ToArray();
+        float skippedAt = Time.unscaledTime;
         skipBtn.onClick.Invoke();
-        while (callbacks == 0) yield return null;
-        Require(callbacks == 1 && card0.GetComponent<CanvasGroup>().alpha == 0f
-            && card2.GetComponent<CanvasGroup>().alpha == 0f,
-            "Skip should dismiss all cards and invoke the callback once");
+        skipBtn.onClick.Invoke();
+        while (Time.unscaledTime < skippedAt + .15f) yield return null;
+        float drop = starts[0].y - card0.anchoredPosition.y;
+        Require(callbacks == 0 && !skipBtn.interactable && drop > 100f,
+            "Skip must start falling immediately and lock input until dismissal");
+        for (int i = 0; i < row.Length; i++)
+        {
+            var delta = starts[i] - row[i].anchoredPosition;
+            Require(delta.x == 0f && Mathf.Abs(delta.y - drop) < 16f &&
+                    row[i].localScale == Vector3.one && row[i].localRotation == Quaternion.identity,
+                    "Skip must drop all three cards together without drift, shrinking or flipping");
+        }
+        while (Time.unscaledTime < skippedAt + .36f) yield return null;
+        Require(callbacks == 1 && row.All(card => card.GetComponent<CanvasGroup>().alpha == 0f),
+            "Skip should dismiss all cards in 0.3s and invoke the callback once");
         choice.Hide();
         Time.timeScale = 1f;
     }

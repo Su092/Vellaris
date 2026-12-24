@@ -34,11 +34,11 @@ namespace S.Battle.UI
             motion.incoming = CopyPart(rect, source);
             if (merge)
             {
-                motion.radius = target.root.rect.width * .46f;
+                motion.resident = CopyPart(rect, target);
+                motion.radius = motion.resident.rect.width * motion.resident.localScale.x * .46f;
                 var direction = releasePoint - motion.end;
                 if (direction.sqrMagnitude < 36f) direction = motion.start - motion.end;
                 motion.approach = direction.normalized;
-                motion.resident = CopyPart(rect, target);
                 motion.incomingInk = motion.incoming.gameObject.AddComponent<CanvasGroup>();
                 motion.duration = .42f;
             }
@@ -56,6 +56,8 @@ namespace S.Battle.UI
             var copy = new GameObject("Part", typeof(RectTransform)).GetComponent<RectTransform>();
             copy.SetParent(parent, false);
             copy.sizeDelta = slot.root.rect.size;
+            // The rack and the bag can have different scales relative to the motion layer.
+            copy.localScale = Vector3.one * parent.InverseTransformVector(slot.root.TransformVector(Vector3.right)).magnitude;
             Instantiate(slot.frame, copy, false).raycastTarget = false;
             Instantiate(slot.icon, copy, false).raycastTarget = false;
             Instantiate(slot.levelText, copy, false).raycastTarget = false;

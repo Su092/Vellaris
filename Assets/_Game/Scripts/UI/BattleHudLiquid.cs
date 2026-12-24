@@ -7,6 +7,7 @@ namespace S.Battle.UI
     public sealed class BattleHudLiquid : Image
     {
         [SerializeField] bool experience;
+        [SerializeField, Min(0f)] float roundedEndInset;
         readonly UIVertex[] slices = new UIVertex[12];
         double stirredAt;
         float impulse;
@@ -35,7 +36,9 @@ namespace S.Battle.UI
             // At low values the left part of the minimum-width sprite is behind the mask.
             float room = ((RectTransform)rectTransform.parent).rect.width - width;
             bool open = room > 0f;
-            if (!Application.isPlaying && !open) return;
+            // Keep both caps only when the visible span fits the sliced sprite.
+            bool keepCaps = roundedEndInset > 0f && rectTransform.rect.width <= width && rect.width > 2f * roundedEndInset;
+            if (!Application.isPlaying && !open && !keepCaps) return;
             float strength = Application.isPlaying ? Mathf.Clamp01(width / 40f) : 0f;
             float freeEnd = Mathf.Clamp01(room / 16f);
             double now = Time.unscaledTimeAsDouble;
@@ -45,7 +48,7 @@ namespace S.Battle.UI
 
             int count = mesh.currentVertCount;
             for (int i = 0; i < count; i++) mesh.PopulateUIVertex(ref slices[i], i);
-            if (open)
+            if (open && !keepCaps)
             {
                 // Reveal the sprite from the left at native scale. Stop before the
                 // painted right cap so only the top and bottom lines reach the liquid edge.
@@ -58,6 +61,7 @@ namespace S.Battle.UI
                 count = 4;
             }
 
+            float spanScale = keepCaps ? (rect.width - 2f * roundedEndInset) / rect.width : 1f;
             mesh.Clear();
             const int rows = 8;
             for (int i = 0; i < count; i += 4)
@@ -76,6 +80,12 @@ namespace S.Battle.UI
                     float wave = Mathf.Sin(phase + 1.7f * side);
                     float start = weight * (1.7f + 1.7f * wave);
                     float end = weight * Mathf.Lerp(1.7f * (wave - 1f), 4f * wave + 10f * rebound, freeEnd);
+                    if (keepCaps)
+                    {
+                        // Inset the fill and its cloned damage trail without moving the HP anchor.
+                        start = roundedEndInset + start * spanScale;
+                        end = Mathf.Min(room, end * spanScale) - roundedEndInset;
+                    }
                     left.position.x = x0 + Mathf.Lerp(start, end, (x0 - rect.xMin) / rect.width);
                     right.position.x = x1 + Mathf.Lerp(start, end, (x1 - rect.xMin) / rect.width);
                     left.position.y = right.position.y = y;

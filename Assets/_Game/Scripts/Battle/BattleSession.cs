@@ -259,7 +259,7 @@ namespace S.Battle
             menus.Bind(this);
             Hud.Bind(this);
             worldRewards.Bind(this, area, context?.UnopenedChests ?? 0);
-            Hud.PauseRequested += ToggleHudPause;
+            Hud.PauseRequested += Pause;
             if (!EventSystem.current)
                 new GameObject("Battle EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
             GetComponent<LandscapeWalkTest>().BindBattle(this);
@@ -926,12 +926,6 @@ namespace S.Battle
             Show(ScreenState.Defeat);
         }
 
-        void ToggleHudPause()
-        {
-            if (Screen == ScreenState.Bag) Resume();
-            else Pause();
-        }
-
         public void Pause() { if (Playing) Show(ScreenState.Pause); }
 
         public void Resume()
@@ -959,7 +953,7 @@ namespace S.Battle
 
         void OnDestroy()
         {
-            if (Hud) Hud.PauseRequested -= ToggleHudPause;
+            if (Hud) Hud.PauseRequested -= Pause;
             Scheduler?.Clear();
             ObjectFactory?.Dispose();
             enemyRegistry?.Dispose();

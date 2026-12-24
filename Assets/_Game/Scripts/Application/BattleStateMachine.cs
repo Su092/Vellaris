@@ -26,7 +26,6 @@ namespace S.AppServices
             Time.timeScale = playing ? 1f : 0f;
             menus.enabled = !playing;
             hud.SetPlaying(playing, keepHealthFeedback: next == ScreenState.Defeat);
-            if (next == ScreenState.Bag) hud.PauseButton.interactable = true;
             SetPointer(!playing || uiPointerHeld);
 
             if (next == ScreenState.Pause) menus.OpenPause();

@@ -153,6 +153,44 @@ public static class BattleHudPlayCheck
         Require(!ne.enabled && !se.enabled && !reticle.enabled, "Pause left aiming graphics on screen");
         game.Resume();
         Require(reticle.enabled && reticle.sprite == idle && !ne.enabled, "Resume left stale hit feedback");
+        var glyph = hud.PauseButton.transform.Find("Glyph").GetComponent<Image>();
+        var pauseArt = glyph.sprite;
+        var rect = glyph.rectTransform;
+        var anchorMin = rect.anchorMin;
+        var anchorMax = rect.anchorMax;
+        var home = rect.localPosition;
+        var size = rect.rect.size;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            game.OpenStationLoadout();
+            yield return null;
+            var station = Object.FindAnyObjectByType<UpgradeStationView>();
+            Require(game.Screen == ScreenState.Bag && station && !hud.PauseButton.gameObject.activeInHierarchy,
+                    "The loadout must hide the underlying HUD pause button");
+            var reference = station.bag[0].icon.rectTransform;
+            var iconSize = reference.TransformVector(reference.rect.size);
+            for (int i = 0; i < game.Run.ActiveSlots; i++)
+            {
+                var icon = station.equipment[i].icon.rectTransform;
+                Require(Vector3.Distance(icon.TransformVector(icon.rect.size), iconSize) < .01f,
+                        "Equipment and bag icons must have the same displayed size");
+            }
+            var resume = station.layout.Find("Resume").GetComponent<Button>();
+            var resumeGlyph = resume.transform.Find("Face/Glyph").GetComponent<Image>();
+            Require(resume.isActiveAndEnabled && resume.IsInteractable() && resumeGlyph.isActiveAndEnabled &&
+                    resumeGlyph.sprite.name == "com_panel_start_1_0" && resumeGlyph.rectTransform.rect.width > 0,
+                    "The loadout needs a visible, clickable resume button");
+            if (Screen.safeArea == new Rect(0, 0, Screen.width, Screen.height))
+                Require(Vector3.Distance(resume.transform.position, hud.PauseButton.transform.position) < 1f,
+                        "Resume must occupy the HUD pause position across aspect ratios");
+            if (pass == 0) game.Resume();
+            else ExecuteEvents.Execute(resume.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+            yield return null;
+            Require(game.Playing && !resume.isActiveAndEnabled && hud.PauseButton.isActiveAndEnabled &&
+                    hud.PauseButton.IsInteractable() && glyph.sprite == pauseArt && rect.localPosition == home &&
+                    rect.rect.size == size && rect.anchorMin == anchorMin && rect.anchorMax == anchorMax,
+                    "Leaving the loadout must restore the original pause glyph layout");
+        }
         game.Collect(game.Run.Need);
         Require(game.Screen==ScreenState.Upgrade && menus.enabled,"Upgrade menu");
         game.Choose(-1);

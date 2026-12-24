@@ -390,8 +390,10 @@ public static class StartMenuFlowCheck
                     "Pointer exit preserves keyboard focus");
                 Canvas.ForceUpdateCanvases();
                 var surface = settings.targetGraphic;
-                var liquid = surface.transform.Find("Liquid").GetComponent<StartMenuButtonSurface>();
+                var liquid = settings.transform.Find("Liquid").GetComponent<StartMenuButtonSurface>();
                 Check(liquid && liquid.sprite && !liquid.raycastTarget, "Button liquid must allow pointer events through");
+                Check(liquid.depth >= 0 && surface.depth > liquid.depth && settingsMark.depth > surface.depth,
+                    "Button rim must draw above the liquid and below the focus marker");
                 var before = surface.canvasRenderer.GetMesh().vertices;
                 var fillBefore = liquid.canvasRenderer.GetMesh().vertices;
                 yield return null;
@@ -451,9 +453,10 @@ public static class StartMenuFlowCheck
                 };
                 var hits = new List<RaycastResult>();
                 events.RaycastAll(pointer, hits);
-                Check(hits.Count > 0 && hits[0].gameObject == control.gameObject, "Button does not receive pointer hits");
+                var handler = hits.Count > 0 ? ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject) : null;
+                Check(handler == control.gameObject, "Button does not receive pointer hits");
                 SetDepartureTime();
-                ExecuteEvents.Execute(hits[0].gameObject, pointer, ExecuteEvents.pointerClickHandler);
+                ExecuteEvents.Execute(handler, pointer, ExecuteEvents.pointerClickHandler);
             }
             else
             {

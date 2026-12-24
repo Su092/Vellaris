@@ -23,7 +23,8 @@ namespace S.Battle.UI
         public bool TryBegin(Button button, Action action)
         {
             if (pressedFace || !button || !button.IsInteractable()) return false;
-            pressedFace = button.targetGraphic.rectTransform;
+            pressedFace = button.targetGraphic is S.UI.StartMenuButtonSurface surface
+                ? surface.FaceRect : button.targetGraphic.rectTransform;
             pressedTime = Time.unscaledTime;
             commit = action;
             return true;

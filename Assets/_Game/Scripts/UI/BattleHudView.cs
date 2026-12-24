@@ -28,8 +28,6 @@ namespace S.Battle.UI
 
         [SerializeField] Text attackModeLabel;
         [SerializeField] CanvasGroup[] cornerGroups;
-        [SerializeField] Image pauseGlyph;
-        [SerializeField] Sprite pauseArt, resumeArt;
         (AttackMode mode, int count, KeyCode key) shownMode;
         float modeUntil;
 
@@ -258,14 +256,8 @@ namespace S.Battle.UI
                 if (balance.overrideSorting) balance.sortingOrder = 80;
                 balance.gameObject.SetActive(!clearCorners);
             }
-            bool resume = game.Screen == ScreenState.Bag;
-            var glyph = resume ? resumeArt : pauseArt;
-            if (pauseGlyph.sprite != glyph)
-            {
-                pauseGlyph.sprite = glyph;
-                pauseGlyph.SetNativeSize();
-                pauseGlyph.rectTransform.anchoredPosition = new Vector2(resume ? 3 : -1, 0);
-            }
+            // The loadout has its own resume button inside the safe area.
+            pauseButton.gameObject.SetActive(game.Screen != ScreenState.Bag);
             if (!value)
             {
                 damage?.Clear();

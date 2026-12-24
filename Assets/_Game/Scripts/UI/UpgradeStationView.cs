@@ -83,7 +83,7 @@ namespace S.Battle.UI
 
         void BuildPracticeControls()
         {
-            tiers = S.UI.MenuSettingsPanel.Place(layout, "靶场装配", 0, 426, 1360, 82);
+            tiers = S.UI.MenuSettingsPanel.Place(layout, "靶场装配", 0, 474, 1360, 82);
             var background = tiers.gameObject.AddComponent<Image>();
             background.color = new Color32(65, 33, 54, 225);
             background.raycastTarget = false;
@@ -155,7 +155,6 @@ namespace S.Battle.UI
             discardBorder = StationProgressBorder.Create(dragIcon.rectTransform, "Discard hold progress");
             previousWeapon.onClick.AddListener(() => CycleWeapon(-1));
             nextWeapon.onClick.AddListener(() => CycleWeapon(1));
-            // The top-right button mirrors the HUD control above the modal blocker.
             layout.Find("Resume").GetComponent<Button>().onClick.AddListener(() => session.Resume());
         }
 
@@ -210,21 +209,56 @@ namespace S.Battle.UI
             var units = new Vector2(bounds.x / Screen.width, bounds.y / Screen.height);
             var safe = Screen.safeArea;
             var availableArea = Vector2.Scale(safe.size, units);
-            layout.localScale = Vector3.one * Mathf.Min(availableArea.x / 1920f, availableArea.y / 1080f);
+            float scale = Mathf.Min(availableArea.x / 1920f, availableArea.y / 1080f);
+            if (scale <= 0f) return;
+            // Keep the rack centered while corner controls follow the full safe area.
+            layout.localScale = Vector3.one * scale;
+            layout.sizeDelta = availableArea / scale;
             layout.anchoredPosition = Vector2.Scale(safe.center, units) - bounds * .5f;
+
+            // Leave the minimap and counters clear, and use the extra width on wide screens.
+            float rackWidth = Mathf.Min(layout.rect.width - 504f, 2040f) / weaponSurface.localScale.x;
+            if (!Mathf.Approximately(weaponSurface.rect.width, rackWidth))
+            {
+                weaponSurface.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, rackWidth);
+                LayoutEquipment();
+            }
+        }
+
+        void LayoutEquipment()
+        {
+            // The catalogue scales its slots to fit, so use the displayed bag icon as the reference.
+            var sample = bag[0];
+            var iconSize = sample.icon.rectTransform.rect.size * (sample.root.localScale.x / weaponSurface.localScale.x);
+            var frameSize = sample.frame.rectTransform.rect.size / weaponSurface.localScale.x;
+            float pitch = Mathf.Min(frameSize.x + 4f, (weaponSurface.rect.width - 32f) / equipment.Length);
+            var cell = new Vector2(pitch - 4f, 80f);
+            int count = session.Run.ActiveSlots;
+            for (int i = 0; i < count; i++)
+            {
+                var slot = equipment[i];
+                slot.root.anchoredPosition = Vector2.right * ((i - (count - 1) * .5f) * pitch);
+                slot.root.sizeDelta = cell;
+                slot.frame.preserveAspect = false;
+                slot.frame.rectTransform.sizeDelta = new Vector2(cell.x, frameSize.y);
+                slot.target.ring.preserveAspect = false;
+                slot.target.ring.rectTransform.sizeDelta = cell + Vector2.one * 6f;
+                slot.icon.rectTransform.sizeDelta = iconSize;
+                slot.levelText.rectTransform.anchoredPosition = Vector2.down * (cell.y * .5f);
+            }
         }
 
         void Refresh()
         {
             var run = session.Run;
             int count = run.ActiveSlots;
+            LayoutEquipment();
             detail.BindEquipment(session.Gun, equipment);
             for (int i = 0; i < equipment.Length; i++)
             {
                 var slot = equipment[i];
                 slot.root.gameObject.SetActive(i < count);
                 if (i >= count) continue;
-                slot.root.anchoredPosition = new Vector2((i - (count - 1) * .5f) * Mathf.Min(72f, 792f / Mathf.Max(1, count - 1)), 0f);
                 Bind(slot, run.At(i), i);
             }
             int bagBase = run.Equipment.Length;
