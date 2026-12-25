@@ -6,6 +6,11 @@ float _ArenaTonePreview, _ArenaDaylight;
 float3 _ToneNearShade, _ToneNearLight, _ToneFarShade, _ToneFarLight;
 float3 _ToneGroundShade, _ToneGroundLight, _ToneForegroundShade;
 
+// LandscapeDaylight binds the paired colours for authored maps only.
+float3 _MoonZenith, _MoonHorizon, _MoonCloud, _MoonFarHills, _MoonCliffLight, _MoonCliffShade;
+float3 _MoonNearShade, _MoonNearLight, _MoonFarShade, _MoonFarLight;
+float3 _MoonGroundShade, _MoonGroundLight, _MoonForegroundShade;
+
 float RadialTint(float2 pivot, float2 radii)
 {
     return smoothstep(radii.x, max(radii.x + .01, radii.y), distance(pivot, _WorldSpaceCameraPos.xz));
@@ -24,6 +29,11 @@ float3 ObstacleColour(float distanceTint, float lit)
     }
     float3 nearNight = lerp(float3(38,1,61),float3(43,1,75),lit);
     float3 farNight = lerp(float3(73,18,112),float3(81,33,116),lit);
+    if (_ArenaDaylight > .5)
+    {
+        nearNight = lerp(_MoonNearShade, _MoonNearLight, lit) * 255.;
+        farNight = lerp(_MoonFarShade, _MoonFarLight, lit) * 255.;
+    }
     float3 base = lerp(lerp(nearDay,farDay,distanceTint),lerp(nearNight,farNight,distanceTint),_Night);
     float3 nearGreen = lerp(float3(54,112,78),float3(68,132,86),lit);
     float3 farGreen = lerp(float3(124,158,98),float3(143,173,110),lit);
@@ -32,16 +42,22 @@ float3 ObstacleColour(float distanceTint, float lit)
 
 float3 GroundColour(float lit, float2 position)
 {
+    float3 night = lerp(float3(121,36,121),float3(130,43,134),lit);
     float3 day = lerp(float3(211,155,149),float3(211,167,159),lit);
     UNITY_BRANCH
     if (_ArenaTonePreview > .5 || _ArenaDaylight > .5)
     {
         float2 offset = position - _WorldSpaceCameraPos.xz;
-        float3 shade = lerp(_ToneForegroundShade, _ToneGroundShade, smoothstep(36., 400., dot(offset, offset)));
+        float fade = smoothstep(36., 400., dot(offset, offset));
+        float3 shade = lerp(_ToneForegroundShade, _ToneGroundShade, fade);
+        night = lerp(lerp(_MoonForegroundShade, _MoonGroundShade, fade), _MoonGroundLight, lit) * 255.;
         day = lerp(shade, _ToneGroundLight, lit) * 255.;
         if (_ArenaTonePreview > .5) return day / 255.;
     }
-    float3 base = lerp(day,lerp(float3(121,36,121),float3(130,43,134),lit),_Night);
+    #ifdef ARENA_GROUND_DAY_SCALE
+        day *= ARENA_GROUND_DAY_SCALE;
+    #endif
+    float3 base = lerp(day,night,_Night);
     float3 wheat = lerp(float3(213,188,109),float3(232,211,137),lit);
     float3 meadow = lerp(float3(166,180,105),float3(189,198,123),lit);
     float2 delta = position - _WorldSpaceCameraPos.xz;

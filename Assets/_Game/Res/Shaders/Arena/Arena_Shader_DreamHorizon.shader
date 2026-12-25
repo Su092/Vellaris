@@ -16,11 +16,8 @@ Shader "S/Outdoor/Dream Horizon"
             #pragma fragment frag
             #pragma target 3.0
             #pragma multi_compile_local _SKYLINE_MOON _SKYLINE_OCEAN _SKYLINE_SPROUT
-            #include "UnityCG.cginc"
-
-            float _Night, _ArenaGreenBlend, _ArenaDaylight;
+            #include "Arena_Shader_Palette.cginc"
             float3 _ToneZenith, _ToneHorizon, _ToneCloud, _ToneFarHills, _ToneCliffLight, _ToneCliffShade;
-            float3 _ToneNearShade, _ToneNearLight, _ToneGroundLight;
             struct Varyings { float4 pos : SV_POSITION; float3 ray : TEXCOORD0; };
             Varyings vert(float4 vertex : POSITION)
             {
@@ -179,14 +176,14 @@ Shader "S/Outdoor/Dream Horizon"
                     const float3 top = float3(.675,.894,.875), ridge = float3(.647,.863,.824);
                     const float3 baseTone = float3(.796,.906,.906), model = float3(.208,.663,.706);
                 #endif
-                float3 horizon = tone(_ToneHorizon,baseTone,float3(.415,.145,.46),float3(.796,.847,.608));
-                float3 zenith = tone(_ToneZenith,top,float3(.22,.047,.33),float3(.396,.686,.565));
-                float3 cloud = tone(_ToneCloud,lerp(baseTone,1,.35),float3(.51,.22,.55),float3(.722,.827,.631));
-                float3 distant = tone(_ToneFarHills,lerp(baseTone,ridge,.75),float3(.33,.112,.398),float3(.639,.757,.553));
-                float3 light = tone(_ToneCliffLight,ridge,float3(.292,.092,.366),float3(.569,.702,.482));
-                float3 shade = tone(_ToneCliffShade,lerp(ridge,model,.20),float3(.248,.065,.329),float3(.486,.635,.435));
-                float3 ink = tone(_ToneNearShade,model,float3(.191,.042,.30),float3(.30,.55,.42));
-                float3 meadow = tone(_ToneGroundLight,float3(.91,.74,.89),float3(.54,.207,.56),float3(.88,.832,.54));
+                float3 horizon = tone(_ToneHorizon,baseTone,lerp(float3(.415,.145,.46),_MoonHorizon,_ArenaDaylight),float3(.796,.847,.608));
+                float3 zenith = tone(_ToneZenith,top,lerp(float3(.22,.047,.33),_MoonZenith,_ArenaDaylight),float3(.396,.686,.565));
+                float3 cloud = tone(_ToneCloud,lerp(baseTone,1,.35),lerp(float3(.51,.22,.55),_MoonCloud,_ArenaDaylight),float3(.722,.827,.631));
+                float3 distant = tone(_ToneFarHills,lerp(baseTone,ridge,.75),lerp(float3(.33,.112,.398),_MoonFarHills,_ArenaDaylight),float3(.639,.757,.553));
+                float3 light = tone(_ToneCliffLight,ridge,lerp(float3(.292,.092,.366),_MoonCliffLight,_ArenaDaylight),float3(.569,.702,.482));
+                float3 shade = tone(_ToneCliffShade,lerp(ridge,model,.20),lerp(float3(.248,.065,.329),_MoonCliffShade,_ArenaDaylight),float3(.486,.635,.435));
+                float3 ink = tone(_ToneNearShade,model,lerp(float3(.191,.042,.30),_MoonNearShade,_ArenaDaylight),float3(.30,.55,.42));
+                float3 meadow = tone(_ToneGroundLight,float3(.91,.74,.89),lerp(float3(.54,.207,.56),_MoonGroundLight,_ArenaDaylight),float3(.88,.832,.54));
                 float3 col = lerp(horizon,zenith,smoothstep(-.018,.50,y));
                 float windY, width;
 
@@ -212,7 +209,7 @@ Shader "S/Outdoor/Dream Horizon"
                     float front = .043+.018*cos(13*a+.5)+.012*sin(23*a);
                     col = lerp(col,distant,mask(back-y,aa));
                     col = lerp(col,lerp(light,shade,.56),mask(front-y,aa));
-                    float3 highlight = tone(_ToneNearLight,float3(.52,.72,.88),float3(.36,.137,.46),float3(.57,.728,.47));
+                    float3 highlight = tone(_ToneNearLight,float3(.52,.72,.88),lerp(float3(.36,.137,.46),_MoonNearLight,_ArenaDaylight),float3(.57,.728,.47));
                     col = whale(col,ray,aa,highlight,ink,meadow);
                 #else
                     windY = .292+.056*sin(3*a-.65)+.014*sin(6*a+1.2);

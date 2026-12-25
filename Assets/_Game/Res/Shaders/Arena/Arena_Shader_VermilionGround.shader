@@ -2,6 +2,7 @@ Shader "S/Outdoor/Vermilion Ground"
 {
     Properties
     {
+        _DayBrightness ("Day ground brightness", Range(0.75,1)) = 0.935
         _Night ("Night blend", Range(0,1)) = 0
         [HideInInspector] _PlayCircle ("Play area centre XZ and radius", Vector) = (0,0,0,0)
     }
@@ -15,6 +16,8 @@ Shader "S/Outdoor/Vermilion Ground"
             #pragma vertex vert
             #pragma target 3.0
             #pragma fragment frag
+            float _DayBrightness;
+            #define ARENA_GROUND_DAY_SCALE _DayBrightness
             #include "Arena_Shader_Palette.cginc"
             float4 _PlayCircle;
             struct Vertex { float4 pos : POSITION; float3 normal : NORMAL; };
