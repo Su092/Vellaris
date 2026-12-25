@@ -4,6 +4,8 @@ namespace S.UI
 {
     public class WaveButton : Button
     {
+        internal bool HasFocus { get; private set; }
+
         protected override void DoStateTransition(SelectionState state, bool instant)
         {
             base.DoStateTransition(state, instant);
@@ -18,11 +20,11 @@ namespace S.UI
 
         void UpdateWave(SelectionState state)
         {
-            bool focused = state != SelectionState.Disabled && state != SelectionState.Normal;
+            HasFocus = state != SelectionState.Disabled && state != SelectionState.Normal;
             if (targetGraphic is StartMenuButtonSurface surface)
-                surface.SetFocus(focused);
+                surface.SetFocus(HasFocus);
             else if (targetGraphic is WaveButtonText label)
-                label.SetFocus(focused);
+                label.SetFocus(HasFocus);
         }
     }
 }

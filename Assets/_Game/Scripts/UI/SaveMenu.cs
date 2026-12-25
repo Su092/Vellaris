@@ -30,10 +30,12 @@ namespace S.UI
             LocalizedText.Button(range, "menu.range");
             LocalizedText.Bind(transform.Find("Slots/存档界面").GetComponent<Text>(), "save.title", buttonFont: true);
             LocalizedText.Button(back, "menu.main");
+            transform.Find("Slots/Glass").gameObject.AddComponent<SaveBubbleMotion>();
             for (int i = 0; i < slots.Length; i++)
             {
                 int index = i;
                 var slot = slots[i];
+                slot.data.AddComponent<SaveBubbleMotion>().Bind(slot, index);
                 LocalizedText.Bind(slot.data.transform, "Time label", "save.time");
                 LocalizedText.Bind(slot.data.transform, "Count label", "save.runs");
                 void Choose()

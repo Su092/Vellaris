@@ -167,7 +167,7 @@ namespace S.Battle.UI
             BindWeapon(card, weapon, "");
             card.descText.rectTransform.anchoredPosition = new Vector2(0f, -49f);
             card.weaponEffect.rectTransform.anchoredPosition = new Vector2(0f, -121f);
-            card.weaponEffect.rectTransform.sizeDelta = new Vector2(324f, 68f);
+            card.weaponEffect.rectTransform.sizeDelta = new Vector2(324f, 68f) * PartCardBinder.TextSampling;
             card.button.enabled = false;
             if (incoming)
             {
@@ -201,12 +201,13 @@ namespace S.Battle.UI
             card.descText.text = PartDetailView.GunDescription(weapon.Frame);
             card.descText.alignment = TextAnchor.MiddleCenter;
             card.descText.rectTransform.anchoredPosition = new Vector2(0f, -104f);
-            card.descText.rectTransform.sizeDelta = new Vector2(324f, 74f);
+            card.descText.rectTransform.sizeDelta = new Vector2(324f, 74f) * PartCardBinder.TextSampling;
             card.weaponEffect.gameObject.SetActive(true);
             LanguageFonts.Apply(card.weaponEffect);
             card.weaponEffect.text = GameText.WeaponEffect(weapon.Frame, BattleItemChoiceView.Detailed);
+            if (card.descriptionSize > 0) card.descText.fontSize = card.descriptionSize;
             card.descText.resizeTextForBestFit = true;
-            card.descText.resizeTextMinSize = 16;
+            card.descText.resizeTextMinSize = 16 * PartCardBinder.TextSampling;
             card.descText.resizeTextMaxSize = card.descText.fontSize;
             card.iconFrame.enabled = false;
             PartVisualLibrary.BindIcon(card.iconImage, null, null);

@@ -7,6 +7,9 @@ namespace S.Battle.UI
 {
     internal static class PartCardBinder
     {
+        // Render card text at twice its display size. Positions stay in card units.
+        internal const int TextSampling = 2;
+
         internal static void Bind(BattleItemChoiceView.CardSlot slot, Part part, bool interactable,
             IPartVisualProvider visuals, Sprite[] rarityFrames, Sprite ammoMark, Sprite starMark, bool detailed)
         {
@@ -14,7 +17,7 @@ namespace S.Battle.UI
             {
                 slot.weaponEffect.gameObject.SetActive(false);
                 slot.descText.rectTransform.anchoredPosition = new Vector2(0f, -149f);
-                slot.descText.rectTransform.sizeDelta = new Vector2(324f, 145f);
+                slot.descText.rectTransform.sizeDelta = new Vector2(324f, 145f) * TextSampling;
             }
             var info = PartVisualLibrary.GetInfo(part);
             Color rarityColor = PartVisualLibrary.RarityColor(info.Rarity);
@@ -83,7 +86,7 @@ namespace S.Battle.UI
             settings.verticalOverflow = VerticalWrapMode.Overflow;
             string plain = GameText.PartText(part)?.Description(1, detailed);
             int size = slot.descriptionSize;
-            int min = Mathf.RoundToInt(size * .67f);
+            const int min = 13 * TextSampling;
             while (size > min)
             {
                 settings.fontSize = size;
@@ -102,7 +105,8 @@ namespace S.Battle.UI
                     }
                     if (!orphan) break;
                 }
-                size -= 2;
+                // Below 22 display units, fit long details in half-unit steps for readability.
+                size -= size > 22 * TextSampling ? 2 * TextSampling : 1;
             }
             text.fontSize = size;
         }

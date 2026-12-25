@@ -194,13 +194,19 @@ public static class BattleItemChoiceBuilder
 
         // Legacy dynamic Text rasterizes at fontSize * canvas.scaleFactor. Sample twice
         // as many glyph pixels while keeping the same layout and screen-space size.
+        const int sampling = PartCardBinder.TextSampling;
         foreach (var label in root.GetComponentsInChildren<Text>(true))
         {
-            label.fontSize *= 2;
-            label.rectTransform.sizeDelta *= 2f;
-            label.rectTransform.localScale *= 0.5f;
+            label.fontSize *= sampling;
+            if (label.resizeTextForBestFit)
+            {
+                label.resizeTextMaxSize *= sampling;
+                label.resizeTextMinSize *= sampling;
+            }
+            label.rectTransform.sizeDelta *= sampling;
+            label.rectTransform.localScale /= sampling;
             foreach (var shadow in label.GetComponents<Shadow>())
-                shadow.effectDistance *= 2f;
+                shadow.effectDistance *= sampling;
         }
         // Bind serialized fields on BattleItemChoiceView
         var view = root.GetComponent<BattleItemChoiceView>();
