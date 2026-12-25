@@ -38,6 +38,8 @@ room.testTitle	地图测试	地圖測試	Map Test
 room.testLine	按 1–8 选择地图，单关测试不写入存档。	按 1–8 選擇地圖，單關測試不寫入存檔。	Press 1–8 to test a map. Progress won't be saved.
 room.testRandom	0  随机地图	0  隨機地圖	0  Random Map
 room.testClose	关闭   Esc	關閉   Esc	Close   Esc
+room.iconsSticker	图标 · 粉蓝贴纸风	圖示 · 粉藍貼紙風	Sticker Icons
+room.iconsCrayon	图标 · 田园蜡笔风	圖示 · 田園蠟筆風	Crayon Icons
 room.testRange	战斗靶场	戰鬥靶場	Practice Range
 room.testReturn	返回大厅	返回大廳	Back to Lobby
 room.testBattle	测试战斗	測試戰鬥	Test Battle

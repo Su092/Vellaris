@@ -34,7 +34,10 @@ namespace S.Battle.UI
         public struct PartIconBinding
         {
             public Part part;
-            public Sprite icon;
+            public Sprite icon, crayonIcon;
+
+            internal Sprite Current => PartVisualLibrary.CrayonIcons && crayonIcon ? crayonIcon :
+                icon ? icon : crayonIcon;
         }
 
         public static readonly Color32 CardBaseColor = PartVisualLibrary.CardBaseColor;
@@ -71,7 +74,7 @@ namespace S.Battle.UI
             public Vector3 FromPosition;
         }
 
-        readonly Dictionary<string, Sprite> iconMap = new Dictionary<string, Sprite>(StringComparer.Ordinal);
+        readonly Dictionary<string, PartIconBinding> iconMap = new(StringComparer.Ordinal);
         bool mapBuilt;
         bool awakeCompleted;
         Action<int> onChoose;
@@ -156,10 +159,24 @@ namespace S.Battle.UI
             mapBuilt = true;
             iconMap.Clear();
             if (iconBindings == null) return;
-            for (int i = 0; i < iconBindings.Length; i++)
+            foreach (var binding in iconBindings)
             {
-                if (iconBindings[i].icon)
-                    iconMap[iconBindings[i].icon.name] = iconBindings[i].icon;
+                var sprite = binding.Current;
+                if (sprite) iconMap[sprite.name] = binding;
+            }
+        }
+
+        // Only run on a style switch. Include cached menus and drag copies without
+        // reopening the screen or replaying card animations.
+        internal void RefreshIcons(Transform hud)
+        {
+            EnsureIconMap();
+            foreach (var image in hud.GetComponentsInChildren<Image>(true))
+            {
+                var sprite = image.sprite;
+                if (sprite && iconMap.TryGetValue(sprite.name, out var binding) &&
+                    (sprite == binding.icon || sprite == binding.crayonIcon))
+                    image.sprite = binding.Current;
             }
         }
 
@@ -289,7 +306,7 @@ namespace S.Battle.UI
         {
             EnsureIconMap();
             string key = S.Core.Balance.GameDataCatalog.Current.GetPart(part).IconKey;
-            return iconMap.TryGetValue(key, out var icon) ? icon : null;
+            return iconMap.TryGetValue(key, out var binding) ? binding.Current : null;
         }
 
         // Keep the catalog lookup exact so missing art stays visible to import checks.

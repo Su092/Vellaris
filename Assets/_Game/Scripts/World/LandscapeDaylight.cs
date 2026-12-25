@@ -16,6 +16,8 @@ namespace S.World
             public Color nearLight, nearShade, farLight, farShade;
             public Color groundLight, groundShade, foregroundShade;
 
+            internal Color LiquidAccent => Color.Lerp(nearShade, nearLight, .5f);
+
             // The outdoor shaders work in sRGB until their final output conversion.
             public void Bind(CommandBuffer commands)
             {
@@ -36,6 +38,16 @@ namespace S.World
         }
 
         [SerializeField] Colours colours = new Colours();
+
+        // Match ObstacleColour's default nearDay in Arena_Shader_Palette.cginc (Map01).
+        static readonly Color DefaultAccent = Color.Lerp(
+            new Color32(210, 62, 101, 255), new Color32(212, 74, 116, 255), .5f);
+
+        // BattleSession binds the HUD in Awake, possibly before this component's OnEnable.
+        internal static Color LiquidAccentFor(LandscapeDaylight daylight) =>
+            daylight && daylight.enabled && daylight.gameObject.activeInHierarchy
+                ? daylight.colours.LiquidAccent : DefaultAccent;
+
         static readonly int Daylight = Shader.PropertyToID("_ArenaDaylight");
         CommandBuffer apply;
         bool dirty;

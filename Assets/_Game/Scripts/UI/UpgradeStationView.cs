@@ -57,6 +57,7 @@ namespace S.Battle.UI
             if (game.IsPractice && !tiers) BuildPracticeControls();
             if (returnHint)
             {
+                ShowIconStyle();
                 LanguageFonts.Apply(returnHint);
                 returnHint.text = Loc.Format("station.back", GameSettings.Caption(GameAction.Bag));
                 for (int i = 0; i < tierLabels.Length; i++)
@@ -78,7 +79,13 @@ namespace S.Battle.UI
         }
 
         RectTransform tiers;
-        Text returnHint;
+        Text returnHint, iconCaption;
+
+        internal void ShowIconStyle()
+        {
+            if (iconCaption) PartVisualLibrary.ShowIconStyle(iconCaption);
+        }
+
         readonly Text[] tierLabels = new Text[ItemFusion.MaxLevel];
 
         void BuildPracticeControls()
@@ -104,6 +111,14 @@ namespace S.Battle.UI
 
             LocalizedText.Bind(Caption(tiers, "", -312, 720), "station.free");
             returnHint = Caption(tiers, "", 564, 220);
+            var style = S.UI.MenuSettingsPanel.Place(layout, "IconStyle", 0, -405, 360, 64);
+            var surface = style.gameObject.AddComponent<Image>();
+            surface.color = PartVisualLibrary.RoseInk;
+            var toggle = style.gameObject.AddComponent<Button>();
+            toggle.targetGraphic = surface;
+            toggle.onClick.AddListener(session.Menus.ToggleIconStyle);
+            iconCaption = Caption(style, "", 0, 336);
+
             var buttons = new Button[ItemFusion.MaxLevel];
             void Select(int tier)
             {

@@ -61,16 +61,8 @@ namespace S.World
             _ => rose
         };
 
-        // The daylight UI echoes the rose foreground, not the paler floor or sky.
-        internal Color LiquidAccent
-        {
-            get
-            {
-                if (!isActiveAndEnabled || tone == Tone.Original) return Color.clear;
-                var palette = SelectedPalette;
-                return Color.Lerp(palette.nearShade, palette.nearLight, .5f);
-            }
-        }
+        internal Color LiquidAccent => isActiveAndEnabled && tone != Tone.Original
+            ? SelectedPalette.LiquidAccent : Color.clear;
 
         void Awake()
         {

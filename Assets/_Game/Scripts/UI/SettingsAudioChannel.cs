@@ -8,6 +8,7 @@ namespace S
         [SerializeField] bool music;
         AudioSource source;
         float baseVolume;
+        float fade = 1f;
 
         void Awake()
         {
@@ -33,10 +34,16 @@ namespace S
             if (isActiveAndEnabled) Apply();
         }
 
+        internal void SetFade(float value)
+        {
+            fade = Mathf.Clamp01(value);
+            if (isActiveAndEnabled) Apply();
+        }
+
         void Apply()
         {
             var s = GameSettings.Current;
-            source.volume = baseVolume * (music ? s.music : s.sound) * .01f;
+            source.volume = baseVolume * fade * (music ? s.music : s.sound) * .01f;
         }
     }
 }

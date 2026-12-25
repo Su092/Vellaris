@@ -117,6 +117,31 @@ public static class MapProgressionCheck
         Debug.Log("MAP ROUTE AND REWARD RULES PASS");
     }
 
+    static void CheckLiquid(BattleSession game)
+    {
+        var daylight = game.ground.GetComponent<S.World.LandscapeDaylight>();
+        Color accent;
+        if (daylight)
+        {
+            using var data = new SerializedObject(daylight);
+            accent = Color.Lerp(data.FindProperty("colours.nearShade").colorValue,
+                data.FindProperty("colours.nearLight").colorValue, .5f);
+        }
+        else
+        {
+            Check(game.MapId == "Map01", "missing daylight on " + game.MapId);
+            accent = new Color(211f, 68f, 108.5f) / 255f;
+        }
+        Color.RGBToHSV(accent, out float hue, out _, out _);
+        var material = game.Hud.GetComponentsInChildren<Image>(true).First(x => x.name == "Liquid").material;
+        Check(material.shader == Resources.Load<Shader>("BattleLiquidPreview"),
+            $"incorrect liquid shader on {game.MapId}: {material.shader.name}");
+        Color actual = material.GetVector("_LiquidHue");
+        var expected = Color.HSVToRGB(hue, 1f, 1f);
+        Check(actual == expected, $"incorrect liquid hue on {game.MapId}: {actual} vs {expected}");
+        Debug.Log($"UI hue {game.MapId} {hue * 360f:F1} degrees, test={game.IsTestBattle}");
+    }
+
     static IEnumerator Play()
     {
         step = "room map tests";
@@ -137,10 +162,12 @@ public static class MapProgressionCheck
         while (SceneLoadingView.IsLoading) yield return null;
         var single = Object.FindAnyObjectByType<BattleSession>();
         Check(single.IsTestBattle && single.FinalStage && single.MapId == "Map08", "single map mode");
+        CheckLiquid(single);
         single.Restart();
         while (SceneLoadingView.IsLoading) yield return null;
         single = Object.FindAnyObjectByType<BattleSession>();
         Check(single.IsTestBattle && single.MapId == "Map08", "test restart");
+        CheckLiquid(single);
         RoomTestVisit.ReturnToLobby();
         while (SceneLoadingView.IsLoading) yield return null;
 
@@ -195,6 +222,7 @@ public static class MapProgressionCheck
                 Check(game.ContractOffers == null && (game.Contract != null) == (index >= 0), "contract selection");
             }
             Check(game.Playing && !game.IsTestBattle && game.Stage == stage && seen.Add(game.MapId), "route or HUD");
+            CheckLiquid(game);
             Debug.Log($"Map test {stage} {game.MapId}");
             Check(Mathf.Approximately(game.pickupRadius, game.Catalog.Player.PickupRadius + 1.25f), "pickup bonus lost or stacked");
             int expected = stage == 1 ? 0 : 2;

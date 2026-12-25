@@ -5,19 +5,23 @@ using UnityEngine.UI;
 
 namespace S.UI
 {
-    // Lives on the test HUD only. Menus instantiated later pick up the current material on enable.
+    // One material per battle HUD. Menus instantiated later pick it up on enable.
     internal sealed class BattleLiquidPreview : MonoBehaviour
     {
         LandscapeTonePreview preview;
+        LandscapeDaylight daylight;
         readonly List<(Image image, Color original)> fills = new();
         readonly List<(Graphic label, Color original)> inks = new();
         Color accent;
         float hue;
         internal Material LiquidMaterial { get; private set; }
 
-        internal void Bind(LandscapeTonePreview source) => preview = source;
-
-        void Start() => Refresh();
+        internal void Bind(LandscapeDaylight map, LandscapeTonePreview tonePreview)
+        {
+            daylight = map;
+            preview = tonePreview;
+            Refresh();
+        }
 
         internal static void BeforeOpen(Component owner)
         {
@@ -63,7 +67,7 @@ namespace S.UI
 
         void Refresh()
         {
-            var next = preview ? preview.LiquidAccent : Color.clear;
+            var next = preview ? preview.LiquidAccent : LandscapeDaylight.LiquidAccentFor(daylight);
             if (accent == next) return;
             accent = next;
 

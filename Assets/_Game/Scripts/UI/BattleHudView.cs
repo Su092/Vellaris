@@ -192,12 +192,14 @@ namespace S.Battle.UI
             if (game.IsTestBattle)
             {
                 tonePreview = game.eyes.GetComponent<LandscapeTonePreview>();
-                if (tonePreview) gameObject.AddComponent<S.UI.BattleLiquidPreview>().Bind(tonePreview);
                 // Keep the white counters readable against the pale test skies.
                 OutlineCounter(timerText);
                 OutlineCounter(waterLabel);
                 OutlineCounter(ammoText);
             }
+            if (!game.IsPractice)
+                gameObject.AddComponent<S.UI.BattleLiquidPreview>().Bind(
+                    game.ground.GetComponent<LandscapeDaylight>(), tonePreview);
             if (!TryGetComponent(out visibility)) visibility = gameObject.AddComponent<CanvasGroup>();
             if (!reloadTrack)
             {
@@ -669,10 +671,36 @@ namespace S.Battle.UI
             return new Vector2(delta.x, delta.z) / mapRange;
         }
 
+        Text iconStyleHint;
+        float iconStyleUntil;
+
+        void PreviewIconStyle()
+        {
+            game.Menus.ToggleIconStyle();
+            if (!game.Playing) return;
+            if (!iconStyleHint)
+            {
+                iconStyleHint = Instantiate(interactionPromptLabel, transform, false);
+                iconStyleHint.name = "Icon style";
+                iconStyleHint.rectTransform.anchoredPosition = Vector2.up * 160f;
+                iconStyleHint.fontSize = 30;
+            }
+            LanguageFonts.Apply(iconStyleHint);
+            iconStyleHint.text = Loc.T(PartVisualLibrary.IconStyleKey);
+            iconStyleHint.gameObject.SetActive(true);
+            iconStyleUntil = Time.unscaledTime + 1.5f;
+        }
+
         void LateUpdate()
         {
             if (game)
             {
+                // BattleMenus is disabled during live combat, while the HUD stays active.
+                if (PartVisualLibrary.IconShortcutPressed && game.Screen != ScreenState.Loading &&
+                    !GetComponentInChildren<S.UI.MenuSettingsPanel>())
+                    PreviewIconStyle();
+                if (iconStyleHint && iconStyleHint.gameObject.activeSelf && (!game.Playing || Time.unscaledTime >= iconStyleUntil))
+                    iconStyleHint.gameObject.SetActive(false);
                 SyncValues();
                 UpdateExitLabel();
             }

@@ -25,6 +25,49 @@ namespace S.EditorTools.Balance
             finally { GameDataCatalog.UseDatabase(previous); }
         }
 
+        [MenuItem("Tools/Validation/Part Icon Styles")]
+        public static void CheckPartIcons()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new System.InvalidOperationException("请先退出播放模式。");
+            var cards = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/_Game/Res/UI/Prefabs/Battle_Prefab_ItemChoice.prefab").GetComponent<BattleItemChoiceView>();
+            using var serialized = new SerializedObject(cards);
+            var icons = serialized.FindProperty("iconBindings");
+            Require(icons.arraySize == Parts.Count, "Expected one icon binding per part");
+            int index = 0, pairs = 0, pending = 0;
+            foreach (var part in Parts.Available)
+            {
+                string key = GameDataCatalog.Current.GetPart(part).IconKey;
+                var binding = icons.GetArrayElementAtIndex(index++);
+                Require(binding.FindPropertyRelative("part").intValue == (int)part, $"Wrong icon slot {part}");
+
+                Sprite CheckSprite(string field, bool crayon)
+                {
+                    var reference = binding.FindPropertyRelative(field);
+                    var path = BattleItemChoiceBuilder.PartIconPath(key, crayon);
+                    if (!File.Exists(path))
+                    {
+                        Require(reference.objectReferenceEntityIdValue == default(EntityId), $"Stale {field} for {part}");
+                        return null;
+                    }
+                    var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+                    Require(sprite && sprite.name == key && reference.objectReferenceValue == sprite, $"Invalid {path}");
+                    return sprite;
+                }
+
+                var sticker = CheckSprite("icon", false);
+                var crayon = CheckSprite("crayonIcon", true);
+                if (!Parts.IsBullet(part) && part != Part.Scatter)
+                    Require(sticker && crayon && sticker != crayon, $"Missing style pair for {key}");
+                if (sticker && crayon) pairs++;
+                if (!sticker && !crayon) pending++;
+                var expected = PartVisualLibrary.CrayonIcons ? crayon ?? sticker : sticker ?? crayon;
+                Require(cards.IconFor(part) == expected, $"Icon lookup mismatch {part}");
+            }
+            Debug.Log($"PART ICONS PASS: {pairs} style pairs, {pending} awaiting artwork.");
+        }
+
         static void CheckBaseline()
         {
             BalanceCatalogBuilder.CheckCurrent();
@@ -37,29 +80,14 @@ namespace S.EditorTools.Balance
 
             Require(Parts.Count == 62, $"Expected 62 available parts, got {Parts.Count}");
             Require(!catalog.HasPart(Part.LongRange), "Retired parts cannot return to the reward pool");
-            var cards = AssetDatabase.LoadAssetAtPath<GameObject>(
-                "Assets/_Game/Res/UI/Prefabs/Battle_Prefab_ItemChoice.prefab").GetComponent<BattleItemChoiceView>();
-            var icons = new SerializedObject(cards).FindProperty("iconBindings");
-            Require(icons.arraySize == Parts.Count, "Expected one icon binding per part");
-            int cores = 0, pending = 0, index = 0;
+            CheckPartIcons();
+            int cores = 0;
             var source = GameDataCatalog.LoadFromDirectory(GameDataCatalog.DefaultBalanceDirectory);
             foreach (var part in Parts.Available)
             {
                 if (Parts.IsBullet(part)) cores++;
                 var data = catalog.GetPart(part);
-                var binding = icons.GetArrayElementAtIndex(index++);
-                var reference = binding.FindPropertyRelative("icon");
-                var path = BattleItemChoiceBuilder.PartIconPath(data.IconKey);
-                var expected = File.Exists(path) ? AssetDatabase.LoadAssetAtPath<Sprite>(path) : null;
-                Require(data.IconKey == source.GetPart(part).IconKey && binding.FindPropertyRelative("part").intValue == (int)part &&
-                    reference.objectReferenceValue == expected && cards.IconFor(part) == expected, $"Icon mismatch {part}");
-                if (expected) Require(expected.name == data.IconKey, $"Wrong sprite name {part}");
-                else
-                {
-                    Require(!File.Exists(path) && reference.objectReferenceEntityIdValue == default(EntityId),
-                        $"Stale or invalid sprite {part}");
-                    pending++;
-                }
+                Require(data.IconKey == source.GetPart(part).IconKey, $"Icon key mismatch {part}");
                 for (int level = 1; level <= 3; level++)
                 {
                     var info = BattleItemChoiceView.GetInfo(part, level);
@@ -71,7 +99,6 @@ namespace S.EditorTools.Balance
                 }
             }
             Require(cores == 16, "Expected 16 cores and 46 plugins");
-            Debug.Log($"PART ICONS PASS: {index - pending} sprites, {pending} awaiting artwork.");
 
             // Verify all configured frames without treating the frame itself as ammunition.
             var frames = catalog.EnabledFrames;

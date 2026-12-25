@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using S.Battle;
 using S.Core;
 using S.Core.Balance;
+using S.Infrastructure.Flow;
 using UnityEditor;
 using UnityEngine;
 
@@ -24,8 +25,32 @@ namespace S.EditorTools.Balance
             BalanceParityCheck.Run();
             BattleArenaHudCheck.Run();
             BattleHudFontCheck.Run();
+            CheckSceneMusic();
             BattleSpecialAmmoImportCheck.Run();
             Debug.Log("PROJECT EDIT SUITE PASS");
+        }
+
+        static void CheckSceneMusic()
+        {
+            void CheckClip(string cue)
+            {
+                var importer = AssetImporter.GetAtPath($"Assets/_Game/Resources/Music/{cue}.ogg") as AudioImporter;
+                Check(importer && importer.defaultSampleSettings.loadType == AudioClipLoadType.Streaming,
+                    "Missing or non-streaming music clip: " + cue);
+            }
+
+            void CheckScene(string name)
+            {
+                string cue = SceneMusicPlayer.CueFor(name);
+                Check(!string.IsNullOrEmpty(cue), "Missing music assignment: " + name);
+                CheckClip(cue);
+            }
+
+            CheckScene(SceneFlowService.StartMenuName);
+            CheckScene(SceneFlowService.StartRoomName);
+            CheckScene(SceneFlowService.PracticeRangeName);
+            foreach (var id in GameDataCatalog.Current.MapPool) CheckScene(SceneFlowService.ArenaName(id));
+            CheckClip(SceneMusicPlayer.BossCue);
         }
 
         // Guard direct bypasses in UI scripts. Compiler boundaries cover Domain and Flow.

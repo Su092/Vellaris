@@ -1,4 +1,5 @@
 using S.AppServices;
+using S.Battle.UI;
 using S.Player;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -10,7 +11,8 @@ namespace S.UI
     {
         readonly LandscapeWalkTest walker;
         readonly GameObject panel;
-        readonly Text line;
+        readonly Text line, iconCaption;
+        readonly GameObject sticker, crayon;
         // Slot 0 is random. Keep number keys independent of the prefab sibling order.
         readonly Button[] shortcuts = new Button[9];
         CursorLockMode previousLock;
@@ -46,10 +48,28 @@ namespace S.UI
             var practice = content.Find("Practice").GetComponent<Button>();
             LocalizedText.Button(practice, "room.testRange");
             practice.onClick.AddListener(() => Enter(null));
+            var style = content.Find("IconStyle").GetComponent<Button>();
+            iconCaption = style.GetComponentInChildren<Text>(true);
+            sticker = style.transform.Find("Face/Sticker").gameObject;
+            crayon = style.transform.Find("Face/Crayon").gameObject;
+            style.onClick.AddListener(ToggleIcons);
             var cancel = content.Find("Cancel").GetComponent<Button>();
             LocalizedText.Button(cancel, "room.testClose");
             cancel.onClick.AddListener(Close);
             content.Find("CloseButton").GetComponent<Button>().onClick.AddListener(Close);
+        }
+
+        void ToggleIcons()
+        {
+            PartVisualLibrary.ToggleIconStyle();
+            ShowIconStyle();
+        }
+
+        void ShowIconStyle()
+        {
+            PartVisualLibrary.ShowIconStyle(iconCaption);
+            sticker.SetActive(!PartVisualLibrary.CrayonIcons);
+            crayon.SetActive(PartVisualLibrary.CrayonIcons);
         }
 
         internal void Open()
@@ -59,6 +79,7 @@ namespace S.UI
             walker.enabled = false;
             LanguageFonts.Apply(line);
             line.text = Loc.T("room.testLine");
+            ShowIconStyle();
             panel.SetActive(true);
             MenuNavigation.Open(shortcuts[1]);
         }
@@ -68,6 +89,11 @@ namespace S.UI
             if (Input.GetKeyDown(KeyCode.F12) || Input.GetKeyDown(KeyCode.Escape))
             {
                 Close();
+                return;
+            }
+            if (PartVisualLibrary.IconShortcutPressed)
+            {
+                ToggleIcons();
                 return;
             }
             for (int i = 0; i < shortcuts.Length; i++)

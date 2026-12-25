@@ -31,6 +31,23 @@ namespace S.Battle.UI
 
     internal static class PartVisualLibrary
     {
+        // The test selection follows scene changes, independent of the player's save slot.
+        internal static bool CrayonIcons { get; private set; }
+        static bool ShortcutAvailable => System.Array.IndexOf(GameSettings.Current.keys, KeyCode.F8) < 0;
+        internal static bool IconShortcutPressed => Input.GetKeyDown(KeyCode.F8) && ShortcutAvailable;
+        internal static string IconStyleKey => CrayonIcons ? "room.iconsCrayon" : "room.iconsSticker";
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetIconStyle() => CrayonIcons = false;
+
+        internal static void ToggleIconStyle() => CrayonIcons = !CrayonIcons;
+
+        internal static void ShowIconStyle(Text label)
+        {
+            LanguageFonts.ApplyButton(label);
+            label.text = (ShortcutAvailable ? "F8  " : "") + Loc.T(IconStyleKey);
+        }
+
         // Reused slots must also clear the previous sprite when the requested art is missing.
         public static void BindIcon(Image target, IPartVisualProvider library, Part? part)
         {

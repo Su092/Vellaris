@@ -96,6 +96,13 @@ namespace S.Battle
 
         void LateUpdate() => SyncItemChoice();
 
+        internal void ToggleIconStyle()
+        {
+            PartVisualLibrary.ToggleIconStyle();
+            itemChoice.RefreshIcons(transform);
+            if (station) station.ShowIconStyle();
+        }
+
         void SyncItemChoice()
         {
             if (!itemChoice) return;

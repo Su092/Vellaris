@@ -329,6 +329,14 @@ public static class PracticeRangeCheck
         Check(station.bag.Length == Parts.Count, "Catalogue size");
         for (int i = 0; i < Parts.Count; i++)
             Check(BattleItemChoiceBuilder.ShowsIcon(station.bag[i].icon, Parts.Available[i]), "Catalogue icon " + i);
+        var toggle = station.layout.Find("IconStyle").GetComponent<Button>();
+        var original = station.bag.Select(slot => slot.icon.sprite).ToArray();
+        toggle.onClick.Invoke();
+        Check(PartVisualLibrary.CrayonIcons, "Activate crayon style");
+        for (int i = 0; i < Parts.Count; i++)
+            Check(BattleItemChoiceBuilder.ShowsIcon(station.bag[i].icon, Parts.Available[i]), "Switched icon " + i);
+        toggle.onClick.Invoke();
+        Check(original.SequenceEqual(station.bag.Select(slot => slot.icon.sprite)), "Icon style round trip");
         var run = game.Run;
         int start = run.Equipment.Length;
         for (int level = 1; level <= ItemFusion.MaxLevel; level++)

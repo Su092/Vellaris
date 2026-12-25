@@ -26,7 +26,8 @@ public static class BattleItemChoiceBuilder
     const string HudPrefabPath = "Assets/_Game/Res/UI/Prefabs/Battle_Prefab_ArenaHud.prefab";
     internal const string IconDir = "Assets/_Game/Res/UI/Common/Icon/";
 
-    internal static string PartIconPath(string key) => IconDir + key + ".png";
+    internal static string PartIconPath(string key, bool crayon = false) =>
+        IconDir + (crayon ? "Crayon/" : "") + key + ".png";
 
     // Rebuild only the icon references, leaving layout and animation overrides intact.
     [MenuItem("Tools/UI/Sync Item Choice Icons")]
@@ -58,22 +59,24 @@ public static class BattleItemChoiceBuilder
         {
             var part = db.AvailableParts[i];
             string key = db.GetPart(part).IconKey;
-            string path = PartIconPath(key);
-            Sprite sprite = null;
-            if (File.Exists(path))
-            {
-                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
-                if (!importer) throw new InvalidOperationException($"Cannot import {path}");
-                if (importer.textureType != TextureImporterType.Sprite || importer.spriteImportMode != SpriteImportMode.Single)
-                    ConfigureSprite(path, Vector4.zero);
-                sprite = LoadSprite(path);
-                if (!sprite || sprite.name != key) throw new InvalidOperationException($"Expected a single sprite named {key} at {path}");
-            }
-            // Missing art deliberately clears a previous binding.
             var entry = icons.GetArrayElementAtIndex(i);
             entry.FindPropertyRelative("part").intValue = (int)part;
-            entry.FindPropertyRelative("icon").objectReferenceValue = sprite;
+            entry.FindPropertyRelative("icon").objectReferenceValue = LoadPartIcon(key, false);
+            entry.FindPropertyRelative("crayonIcon").objectReferenceValue = LoadPartIcon(key, true);
         }
+    }
+
+    static Sprite LoadPartIcon(string key, bool crayon)
+    {
+        string path = PartIconPath(key, crayon);
+        if (!File.Exists(path)) return null;
+        var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+        if (!importer) throw new InvalidOperationException($"Cannot import {path}");
+        if (importer.textureType != TextureImporterType.Sprite || importer.spriteImportMode != SpriteImportMode.Single)
+            ConfigureSprite(path, Vector4.zero);
+        var sprite = LoadSprite(path);
+        if (!sprite || sprite.name != key) throw new InvalidOperationException($"Expected a single sprite named {key} at {path}");
+        return sprite;
     }
 
     static BattleItemChoiceBuilder()
@@ -461,7 +464,8 @@ public static class BattleItemChoiceBuilder
     {
         if (!image || image.transform.Find("Part ID")) return false;
         string key = S.Core.Balance.GameDataCatalog.Current.GetPart(part).IconKey;
-        string path = PartIconPath(key);
+        string path = PartIconPath(key, PartVisualLibrary.CrayonIcons);
+        if (!File.Exists(path)) path = PartIconPath(key, !PartVisualLibrary.CrayonIcons);
         if (!File.Exists(path)) return image.enabled && image.sprite &&
             image.sprite == LoadSprite("Assets/_Game/Res/UI/Lettering/Bloom.png");
         return image.enabled && image.sprite && image.sprite.name == key && image.sprite == LoadSprite(path);
@@ -760,7 +764,10 @@ internal sealed class PartIconPostprocessor : AssetPostprocessor
         importer.textureType = TextureImporterType.Sprite;
         importer.spriteImportMode = SpriteImportMode.Single;
         importer.alphaIsTransparency = true;
-        importer.mipmapEnabled = false;
+        // The same 200px art is also shown in ~30px inventory and HUD slots.
+        importer.mipmapEnabled = true;
+        importer.filterMode = FilterMode.Trilinear;
+        importer.textureCompression = TextureImporterCompression.Uncompressed;
     }
 
     static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)

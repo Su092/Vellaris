@@ -15,6 +15,7 @@ namespace S
             var host = new GameObject("Player settings");
             DontDestroyOnLoad(host);
             host.AddComponent<SettingsRuntime>();
+            host.AddComponent<SceneMusicPlayer>();
         }
 
         void OnEnable()
