@@ -1,5 +1,4 @@
 using S.Infrastructure.Flow;
-using S.World;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -8,20 +7,17 @@ namespace S.UI
     // Only the range needs a marker to distinguish a lobby visit from a main menu launch.
     internal sealed class RoomTestVisit : MonoBehaviour
     {
-        internal static void Enter(SceneId destination, LandscapeTonePreview.Tone tone = default)
+        internal static void EnterRange()
         {
             if (SceneLoadingView.IsLoading) return;
-            SceneFlowService.Load(destination);
+            SceneFlowService.Load(SceneId.PracticeRange);
             SceneManager.sceneLoaded += Bind;
 
             void Bind(Scene scene, LoadSceneMode mode)
             {
                 if (mode != LoadSceneMode.Single) return;
                 SceneManager.sceneLoaded -= Bind;
-                if (scene.name != SceneFlowService.NameOf(destination)) return;
-                if (destination == SceneId.ToneTest)
-                    Camera.main.GetComponent<LandscapeTonePreview>().Selection = tone;
-                else if (destination == SceneId.PracticeRange)
+                if (scene.name == SceneFlowService.PracticeRangeName)
                     Camera.main.gameObject.AddComponent<RoomTestVisit>();
             }
         }

@@ -27,7 +27,7 @@
 
 添加文案时先在源表补充稳定键。普通文本使用 `Loc.T`，带参数使用 `Loc.Format`，有原始简中文本的内容走 `GameText`。配件格式化先放回数值组，再按等级渲染，沿用原有高亮。存在简中来源时，缺失的译文回退简中。缺少整条 UI 键会在控制台告警并显示占位符。
 
-固定 UGUI 标签可用 `LocalizedText.Bind`，图片字用 `LocalizedText.Art` 或 `LocalizedText.Button`。简中保留原字图，繁中和英文在同一位置显示文字。动态组件在打开时更新，常驻界面在语言变化时清除显示缓存。两套字体在 [Fonts.asset](Assets/_Game/Resources/Localization/Fonts.asset) 指定。
+固定 UGUI 标签用 `LocalizedText.Bind`，按钮用 `LocalizedText.Button`。按钮以及存档、暂停标题统一用猫啃什锦黑动态显示三语文本，关闭模拟加粗。单独的按钮文案可以用 `LocalizedText.Bind(label, key, buttonFont: true)`。动态组件在打开时更新，常驻界面在语言变化时清除显示缓存。正文与按钮字体在 [Fonts.asset](Assets/_Game/Resources/Localization/Fonts.asset) 指定。
 
 ## 验证
 

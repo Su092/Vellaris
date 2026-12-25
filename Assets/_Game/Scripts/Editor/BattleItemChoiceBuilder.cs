@@ -570,7 +570,13 @@ public static class BattleItemChoiceBuilder
                 "Only the liquid should ripple inside the moving card");
         }
         float until = Time.unscaledTime + 0.25f;
-        while (Time.unscaledTime < until) yield return null;
+        var heights = new HashSet<float>();
+        while (Time.unscaledTime < until)
+        {
+            heights.Add(card0.anchoredPosition.y);
+            yield return null;
+        }
+        Require(heights.Count >= 10, $"Expected smooth subpixel float, got {heights.Count} distinct heights in 0.25s");
         CheckGlass();
         Require(Mathf.Abs(floatStart.y - card0.anchoredPosition.y) > 0.1f &&
                 Mathf.Approximately(card0.anchoredPosition.x, home0.x) &&

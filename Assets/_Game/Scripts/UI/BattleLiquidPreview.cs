@@ -10,16 +10,22 @@ namespace S.UI
     {
         LandscapeTonePreview preview;
         readonly List<(Image image, Color original)> fills = new();
+        readonly List<(Graphic label, Color original)> inks = new();
         Color accent;
+        float hue;
         internal Material LiquidMaterial { get; private set; }
 
-        internal void Bind(LandscapeTonePreview source)
+        internal void Bind(LandscapeTonePreview source) => preview = source;
+
+        void Start() => Refresh();
+
+        internal static void BeforeOpen(Component owner)
         {
-            preview = source;
-            Refresh();
+            if (owner.GetComponentInParent<BattleLiquidPreview>(true) is { } palette)
+                palette.Refresh();
         }
 
-        // Settings artwork has a painted fill without a separate animated surface.
+        // Settings and settlement panels have painted fills without a separate animated surface.
         internal void RegisterFill(Image image)
         {
             fills.Add((image, image.color));
@@ -34,7 +40,26 @@ namespace S.UI
             image.color = LiquidMaterial ? new Color(light, light, light, original.a) : original;
         }
 
-        void LateUpdate() => Refresh();
+        internal void RegisterInk(Graphic label)
+        {
+            inks.Add((label, label.color));
+            ApplyInk(label, label.color);
+        }
+
+        void ApplyInk(Graphic label, Color original)
+        {
+            var ink = original;
+            if (LiquidMaterial)
+            {
+                // Match the scene hue without making gold or mint too pale on a light button.
+                Color.RGBToHSV(original, out _, out float saturation, out float value);
+                ink = Color.HSVToRGB(hue, saturation, value);
+                if (ink.grayscale > original.grayscale) ink *= original.grayscale / ink.grayscale;
+            }
+            // Preserve opacity independently of the scene hue.
+            ink.a = label.color.a;
+            label.color = ink;
+        }
 
         void Refresh()
         {
@@ -46,7 +71,7 @@ namespace S.UI
             LiquidMaterial = null;
             if (accent != Color.clear)
             {
-                Color.RGBToHSV(accent, out float hue, out _, out _);
+                Color.RGBToHSV(accent, out hue, out _, out _);
                 LiquidMaterial = new Material(Resources.Load<Shader>("BattleLiquidPreview"));
                 LiquidMaterial.SetVector("_LiquidHue", Color.HSVToRGB(hue, 1f, 1f));
             }
@@ -54,6 +79,8 @@ namespace S.UI
                 surface.ApplyLiquidMaterial(LiquidMaterial);
             foreach (var fill in fills)
                 if (fill.image) ApplyFill(fill.image, fill.original);
+            foreach (var ink in inks)
+                if (ink.label) ApplyInk(ink.label, ink.original);
             if (previous) Destroy(previous);
         }
 

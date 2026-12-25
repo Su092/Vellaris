@@ -202,7 +202,11 @@ namespace S.Battle
 
             if ((practiceRange || testBattle) && RunContext.Unclaimed != null)
                 throw new InvalidOperationException("测试战斗或练习场不能接收正式关卡");
-            if (!practiceRange) context = RunContext.Receive(mapId);
+            if (!practiceRange)
+            {
+                context = RunContext.Receive(mapId);
+                testBattle |= context.IsMapTest;
+            }
             if (context != null) pickupRadius += context.Setup.PickupRadiusBonus;
             var preset = context?.Trial;
             Director = new RunDirector(waves, trial: preset != null);
@@ -980,7 +984,8 @@ namespace S.Battle
         public void Restart()
         {
             Time.timeScale = 1f;
-            if (practiceRange || testBattle) SceneFlowService.Reload(gameObject.scene);
+            if (context?.IsMapTest == true) RunContext.BeginMapTest(mapId);
+            else if (practiceRange || testBattle) SceneFlowService.Reload(gameObject.scene);
             else RunContext.Begin(restart: true);
         }
 

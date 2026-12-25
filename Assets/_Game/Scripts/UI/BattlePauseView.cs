@@ -65,7 +65,7 @@ namespace S.Battle.UI
             heading.resizeTextForBestFit = true;
             heading.resizeTextMinSize = 40;
             heading.resizeTextMaxSize = heading.fontSize;
-            LocalizedText.Bind(heading, "pause.title", actions.transform.Find("Title").GetComponent<Image>());
+            LocalizedText.Bind(heading, "pause.title", buttonFont: true);
             LocalizedText.Bind(right, "Character/生命", "pause.health");
             LocalizedText.Bind(right, "Character/经验", "pause.xp");
             LocalizedText.Bind(right, "Weapon 1/武器 1", "common.weapon");
@@ -98,18 +98,14 @@ namespace S.Battle.UI
             if (returnToLobby) return;
             returnToLobby = game.IsTestBattle || game.IsPractice && game.eyes.TryGetComponent<RoomTestVisit>(out _);
             if (!returnToLobby) return;
-            var lettering = buttons[3].transform.Find("Lettering");
-            if (lettering) lettering.gameObject.SetActive(false);
-            var label = buttons[3].GetComponentInChildren<Text>(true);
-            label.enabled = true;
-            LocalizedText.Bind(label, "room.testReturn");
+            LocalizedText.Button(buttons[3], "room.testReturn");
         }
 
         internal void OpenRoom(Action continueExploring)
         {
             if (right.gameObject.activeSelf)
             {
-                LocalizedText.Bind(heading, "pause.short", actions.transform.Find("Title").GetComponent<Image>());
+                LocalizedText.Bind(heading, "pause.short", buttonFont: true);
                 right.gameObject.SetActive(false);
                 buttons[1].gameObject.SetActive(false);
                 var settingsRect = (RectTransform)buttons[2].transform;

@@ -24,6 +24,8 @@ namespace S.AppServices
             Current = next;
             bool playing = change.Playing;
             Time.timeScale = playing ? 1f : 0f;
+            // Enabling menus can show rewards immediately, including consecutive Upgrade screens.
+            if (!playing && next != ScreenState.Loading) BattleLiquidPreview.BeforeOpen(hud);
             menus.enabled = !playing;
             hud.SetPlaying(playing, keepHealthFeedback: next == ScreenState.Defeat);
             SetPointer(!playing || uiPointerHeld);

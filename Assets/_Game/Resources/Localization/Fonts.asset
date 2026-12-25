@@ -13,4 +13,5 @@ MonoBehaviour:
   m_Name: Fonts
   m_EditorClassIdentifier:
   chinese: {fileID: 12800000, guid: 054b97d26a64499cb8405bf96621207c, type: 3}
+  button: {fileID: 12800000, guid: 328ce8d54ab82fd4bb89c572fa4d22c5, type: 3}
   latin: {fileID: 12800000, guid: 32db545266700f044a76c6d0113d9dec, type: 3}

@@ -20,13 +20,24 @@ namespace S.Battle.UI
             Fit();
 
             var summary = (RectTransform)layout.Find("Summary");
+            if (GetComponentInParent<S.UI.BattleLiquidPreview>() is { } preview)
+            {
+                // The settlement artwork has its rose fill painted into each panel.
+                preview.RegisterFill(summary.GetComponent<Image>());
+                preview.RegisterFill(summary.Find("Time").GetComponent<Image>());
+                preview.RegisterFill(summary.Find("Kills").GetComponent<Image>());
+                preview.RegisterInk(summary.Find("Level badge").GetComponent<Image>());
+                preview.RegisterInk(layout.Find("Weapon 1/Name").GetComponent<Text>());
+                preview.RegisterInk(layout.Find("Weapon 2/Name").GetComponent<Text>());
+            }
+
             bool won = game.Screen == ScreenState.Victory;
             var heading = summary.Find("Heading").GetComponent<Text>();
             LanguageFonts.Apply(heading);
             heading.text = Loc.T(won ? "stats.win" : "stats.loss");
             LocalizedText.Bind(summary, "Time/Label", "stats.time");
             LocalizedText.Bind(summary, "Kills/Label", "stats.kills");
-            LocalizedText.Art(statistics.transform.Find("Face").GetComponent<Image>(), "stats.damage", 36);
+            LocalizedText.Button(statistics, "stats.damage");
             SetText(summary, "Level badge/Level", $"Lv.{game.Run.Level}");
             int seconds = Mathf.FloorToInt(game.TotalElapsed);
             SetText(summary, "Time/Value", $"{seconds / 60:00}:{seconds % 60:00}");
@@ -39,6 +50,7 @@ namespace S.Battle.UI
             statistics.onClick.AddListener(() =>
             {
                 bool show = !breakdown.gameObject.activeSelf;
+                if (show) S.UI.BattleLiquidPreview.BeforeOpen(this);
                 breakdown.gameObject.SetActive(show);
                 summary.Find("Time").gameObject.SetActive(!show);
                 summary.Find("Kills").gameObject.SetActive(!show);

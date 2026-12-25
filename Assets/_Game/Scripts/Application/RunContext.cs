@@ -28,15 +28,17 @@ namespace S.AppServices
         public readonly double TimeUntilRegen;
         public readonly DamageLedger Ledger;
         public readonly TrialLoadout Trial;
+        public readonly bool IsMapTest;
         public readonly Preparation Setup;
         public string MapId => Route[Index];
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         internal static void Reset() { pending = null; opening = null; }
 
-        RunContext(MapRoute route, TrialLoadout trial)
+        RunContext(MapRoute route, TrialLoadout trial, bool isMapTest = false)
         {
             Route = route;
+            IsMapTest = isMapTest;
             Trial = trial;
             Setup = PreparationStore.Load();
         }
@@ -98,21 +100,32 @@ namespace S.AppServices
             Setup = previous.Setup;
         }
 
+        internal static List<string> AvailableMaps()
+        {
+            var available = new List<string>();
+            foreach (var id in GameDataCatalog.Current.MapPool)
+                if (Application.CanStreamedLevelBeLoaded(SceneFlowService.ArenaName(id))) available.Add(id);
+            return available;
+        }
+
+        // Carry test mode through the same loading and retry path, without starting a saved adventure.
+        internal static void BeginMapTest(string mapId)
+        {
+            var route = new MapRoute(AvailableMaps(), 0, mapId);
+            new RunContext(route, BattleSession.StartingLoadout, isMapTest: true).Load();
+        }
+
         internal static void Begin(bool restart = false)
         {
             if (restart) Reset();
             if (opening == null)
             {
-                var pool = GameDataCatalog.Current.MapPool;
-                var available = new List<string>();
-                foreach (var id in pool)
-                    if (Application.CanStreamedLevelBeLoaded(SceneFlowService.ArenaName(id))) available.Add(id);
                 int seed = Guid.NewGuid().GetHashCode();
 #if UNITY_EDITOR
                 seed = TestSeed ?? seed;
                 TestSeed = null;
 #endif
-                opening = new MapRoute(available, seed);
+                opening = new MapRoute(AvailableMaps(), seed);
                 Debug.Log($"本局地图种子 {opening.Seed}  {opening[0]} → {opening[1]} → {opening[2]} → {opening[3]}");
             }
             new RunContext(opening, BattleSession.StartingLoadout).Load();

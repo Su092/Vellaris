@@ -8,9 +8,7 @@ namespace S.UI
     public sealed class StartRoomKeyPrompt : MonoBehaviour
     {
         [SerializeField] Vector3[] guestPositions;
-        [SerializeField] GameObject testerModel;
-        [SerializeField] Vector3 testerPosition;
-        Text testerLabel;
+        RoomTestPanel tests;
         StartRoomCharacters characters;
         Text talkHint, confirmation, keyName;
         KeyCode shownKey;
@@ -33,14 +31,7 @@ namespace S.UI
             keyName = appearance.transform.Find("F").GetComponent<Text>();
             talkHint = appearance.transform.Find("Hint").GetComponent<Text>();
             confirmation = canvas.transform.Find("Confirmation").GetComponent<Text>();
-            if (testerModel)
-            {
-                testerLabel = Instantiate(confirmation, canvas.transform, false);
-                testerLabel.name = "Test guide name";
-                testerLabel.rectTransform.anchorMin = testerLabel.rectTransform.anchorMax = new Vector2(.5f, .5f);
-                testerLabel.raycastTarget = false;
-            }
-            characters = new StartRoomCharacters(walker, guestPositions, testerModel, testerPosition, testerLabel);
+            characters = new StartRoomCharacters(walker, guestPositions);
             UpdateKey();
             current = characters.Current;
         }
@@ -61,7 +52,17 @@ namespace S.UI
             if (shownLanguage != Loc.Current || shownKey != GameSettings.Key(GameAction.Interact)) UpdateKey();
             bool talking = characters.Talking;
             var guest = characters.Update();
-            if (talking) return;
+            if (talking || SceneLoadingView.IsLoading) return;
+            if (tests?.IsOpen == true)
+            {
+                tests.InputStep();
+                return;
+            }
+            if (walker.isActiveAndEnabled && Input.GetKeyDown(KeyCode.F12))
+            {
+                OpenTests();
+                return;
+            }
             bool nearPortal = walker.isActiveAndEnabled && portal && portal.isActiveAndEnabled && portal.CanInteract();
             bool available = guest != null || nearPortal;
             talkHint.text = guest?.Hint ?? "";
@@ -76,7 +77,7 @@ namespace S.UI
             if (confirmation.enabled) confirmation.canvasRenderer.SetAlpha(Mathf.Clamp01(remaining / .35f));
             if (!canvas.enabled || !available) appearance.alpha = 0f;
             canvas.enabled = !GameSettings.Current.immersive && walker.isActiveAndEnabled &&
-                (available || confirmation.enabled || (testerLabel && testerLabel.enabled));
+                (available || confirmation.enabled);
             if (!available) return;
             appearance.alpha = Mathf.MoveTowards(appearance.alpha, 1f, Time.unscaledDeltaTime / .14f);
             if (!GameSettings.Down(GameAction.Interact)) return;
@@ -97,10 +98,18 @@ namespace S.UI
             }
         }
 
+        internal void OpenTests()
+        {
+            canvas.enabled = false;
+            tests ??= new RoomTestPanel(walker);
+            tests.Open();
+        }
+
         void OnDestroy() => characters?.Dispose();
 
         void OnDisable()
         {
+            tests?.Close();
             characters?.Close();
             if (canvas) canvas.enabled = false;
         }

@@ -7,7 +7,7 @@ namespace S.UI
 {
     internal sealed class StartRoomCharacters
     {
-        internal sealed class Guest : IRoomSpeaker
+        internal sealed class Guest
         {
             internal readonly Transform slot;
             internal PlayerRoster.Character character;
@@ -161,15 +161,14 @@ namespace S.UI
         readonly BattlePlayerView player;
         readonly Camera camera;
         readonly Transform root;
-        readonly IRoomSpeaker[] guests;
-        readonly RoomTestGuide tester;
+        readonly Guest[] guests;
         // Five roster slots, including the controllable character. Only floor materials read these.
         static readonly int FootContacts = Shader.PropertyToID("_TavernFeet");
         readonly Vector4[] feet = new Vector4[5];
         readonly GameObject dialogue;
         readonly Text name, line, confirmLabel, current;
         readonly Button confirm;
-        IRoomSpeaker speaker;
+        Guest speaker;
         Vector3 previousPosition;
         Quaternion previousRotation;
         CursorLockMode previousLock;
@@ -178,8 +177,7 @@ namespace S.UI
         internal bool Talking => speaker != null;
         internal PlayerRoster.Character Current => player.Character;
 
-        internal StartRoomCharacters(LandscapeWalkTest walker, Vector3[] positions,
-            GameObject testerModel, Vector3 testerPosition, Text testerLabel)
+        internal StartRoomCharacters(LandscapeWalkTest walker, Vector3[] positions)
         {
             this.walker = walker;
             player = walker.GetComponent<BattlePlayerView>();
@@ -187,18 +185,12 @@ namespace S.UI
             root = new GameObject("Room characters").transform;
             var roster = player.Roster;
             int count = Mathf.Min(positions.Length, roster.Characters.Length - 1);
-            guests = new IRoomSpeaker[count + (testerModel ? 1 : 0)];
+            guests = new Guest[count];
             // Each alternate has a home slot. Qingci fills the selected one's slot on return.
             for (int i = 0; i < count; i++)
             {
                 var occupant = roster.Characters[i + 1];
                 guests[i] = new Guest(root, positions[i], occupant == player.Character ? roster.Default : occupant, player, i);
-            }
-
-            if (testerModel)
-            {
-                tester = new RoomTestGuide(root, player.transform, camera, testerModel, testerPosition, testerLabel, Close);
-                guests[count] = tester;
             }
 
             dialogue = Object.Instantiate(Resources.Load<GameObject>("Room_Prefab_Dialogue"), root, false);
@@ -216,19 +208,19 @@ namespace S.UI
             dialogue.SetActive(false);
         }
 
-        internal IRoomSpeaker Update()
+        internal Guest Update()
         {
             var eyes = camera.transform;
             var playerEye = player.EyePosition;
             feet[0] = Talking ? Vector4.zero : (Vector4)player.transform.position + new Vector4(0, 0, 0, 1);
-            IRoomSpeaker target = null;
+            Guest target = null;
             float best = .68f;
             for (int i = 0; i < guests.Length; i++)
             {
                 var guest = guests[i];
                 float distance = guest.Tick(guest == speaker);
-                if (guest != tester && i + 1 < feet.Length) feet[i + 1] = (Vector4)guest.Slot.position + new Vector4(0, 0, 0, 1);
-                if (Talking || !walker.isActiveAndEnabled || distance > (guest == tester ? 2.3f : 1.85f)) continue;
+                if (i + 1 < feet.Length) feet[i + 1] = (Vector4)guest.Slot.position + new Vector4(0, 0, 0, 1);
+                if (Talking || !walker.isActiveAndEnabled || distance > 1.85f) continue;
                 var head = guest.Slot.position + Vector3.up * .72f;
                 float score = Vector3.Dot(eyes.forward, (head - playerEye).normalized) - .04f * distance;
                 if (score <= best) continue;
@@ -241,15 +233,14 @@ namespace S.UI
             {
                 FrameSpeaker();
                 if (Input.GetKeyDown(KeyCode.Escape)) Close();
-                else if (speaker == tester) tester.InputStep();
                 else if (GameSettings.Down(GameAction.Interact)) Switch();
             }
             return target;
         }
 
-        internal void Open(IRoomSpeaker visitor)
+        internal void Open(Guest guest)
         {
-            speaker = visitor;
+            speaker = guest;
             var eyes = camera.transform;
             previousPosition = eyes.localPosition;
             previousRotation = eyes.localRotation;
@@ -257,12 +248,6 @@ namespace S.UI
             previousCursor = Cursor.visible;
             walker.enabled = false;
             openedAt = Time.unscaledTime;
-            if (visitor == tester)
-            {
-                tester.Open();
-                return;
-            }
-            var guest = (Guest)visitor;
             guest.Stop();
             var character = guest.character;
             LanguageFonts.Apply(name);
@@ -288,7 +273,7 @@ namespace S.UI
             var pivot = Vector3.Lerp(origin, player.EyePosition, Mathf.Clamp01(t * 2f));
             var offset = Vector3.ProjectOnPlane(pivot - feet, Vector3.up);
             var direction = offset.sqrMagnitude > .0001f ? offset.normalized : speaker.Slot.forward;
-            float distance = speaker == tester ? 1.88f : 1.55f;
+            float distance = 1.55f;
             var at = feet + Vector3.up * .96f;
             if (Physics.SphereCast(at, .12f, direction, out var hit, distance, BattleSession.MapMask, QueryTriggerInteraction.Ignore))
                 distance = Mathf.Max(.6f, hit.distance - .04f);
@@ -300,7 +285,8 @@ namespace S.UI
 
         void Switch()
         {
-            if (!(speaker is Guest guest)) return;
+            var guest = speaker;
+            if (guest == null) return;
             var previous = player.Character;
             player.SwitchRoomCharacter(guest.character);
             guest.Place(previous);
@@ -309,16 +295,14 @@ namespace S.UI
 
         internal void Dispose()
         {
-            foreach (var visitor in guests)
-                if (visitor is Guest guest) guest.Dispose();
+            foreach (var guest in guests) guest.Dispose();
             if (root) Object.Destroy(root.gameObject);
         }
 
         internal void Close()
         {
             if (!Talking) return;
-            if (speaker is Guest guest) guest.Stop();
-            else tester.Close();
+            speaker.Stop();
             speaker = null;
             if (dialogue) dialogue.SetActive(false);
             if (camera) camera.transform.SetLocalPositionAndRotation(previousPosition, previousRotation);

@@ -70,15 +70,26 @@ public static class LandscapePaletteCheck
         var battle = Object.FindAnyObjectByType<BattleSession>();
         var shader = Resources.Load<Shader>("BattleLiquidPreview");
         Require(preview && hud && battle && shader && shader.isSupported, "Missing test battle HUD or liquid shader");
+        int startFrame = Time.frameCount;
+        while (Time.frameCount < startFrame + 2) yield return null;
+        var surface = hud.GetComponentsInChildren<Image>(true).First(x => x.name == "Liquid");
+        var entry = surface.material;
+        Require(entry.shader == shader, "The HUD should have the scene palette before any menu opens");
         preview.Selection = LandscapeTonePreview.Tone.Honey;
-        yield return null;
+        int idleFrame = Time.frameCount;
+        while (Time.frameCount < idleFrame + 2) yield return null;
+        Require(surface.material == entry, "Changing the scene alone must not recolour the HUD");
         battle.Pause();
         var pause = Object.FindAnyObjectByType<BattlePauseView>();
+        var pauseMaterial = surface.material;
+        Require(pauseMaterial != entry, "Pause must refresh the palette before it opens");
+        preview.Selection = LandscapeTonePreview.Tone.Lavender;
         pause.buttons[2].onClick.Invoke();
         var settings = Object.FindAnyObjectByType<MenuSettingsPanel>();
         var panel = settings.GetComponentsInChildren<Image>(true).Single(x => x.name == "Panel fill");
         var tabs = settings.GetComponentsInChildren<Image>(true).Where(x => x.name == "Liquid").ToArray();
-        Require(tabs.Length >= 4 && tabs.All(x => x.material.shader == shader) && panel.material.shader == shader,
+        Require(panel.material != pauseMaterial && tabs.Length >= 4 &&
+                tabs.All(x => x.material == panel.material) && panel.material.shader == shader,
             "Opening settings should inherit the current palette");
 
         var images = hud.GetComponentsInChildren<Image>(true);
@@ -90,9 +101,13 @@ public static class LandscapePaletteCheck
         var hues = new System.Collections.Generic.HashSet<Vector4>();
         for (int i = 6; i >= 0; --i)
         {
+            var previous = panel.material;
             preview.Selection = (LandscapeTonePreview.Tone)i;
             int frame = Time.frameCount;
-            while (frame == Time.frameCount) yield return null;
+            while (Time.frameCount < frame + 2) yield return null;
+            Require(panel.material == previous, "Open settings must keep their palette until reopened");
+            settings.gameObject.SetActive(false);
+            pause.buttons[2].onClick.Invoke();
             Require(fills.All(x => x.material == panel.material) && (panel.material.shader == shader) == (i != 0),
                 $"Inconsistent liquid palette for {preview.Selection}");
             Require(bars.All(b => b.image.color == b.color && b.image.material == b.material && b.material.shader != shader),
@@ -101,6 +116,75 @@ public static class LandscapePaletteCheck
             if (i != 0) hues.Add(panel.material.GetVector("_LiquidHue"));
         }
         Require(hues.Count == 6 && panel.material == panel.defaultMaterial, "Expected six hues and a clean reset");
+
+        battle.Resume();
+        var choice = hud.GetComponentInChildren<BattleItemChoiceView>(true);
+        var skip = choice.transform.Find("SkipButton");
+        var caption = skip.GetComponentInChildren<Text>(true);
+        Color original = caption.color;
+        preview.Selection = LandscapeTonePreview.Tone.Honey;
+        yield return null;
+        battle.Collect(battle.Run.Need);
+        while (!choice.Showing) yield return null;
+        Require(caption.enabled && caption.color != original,
+            "Opening a reward should pick up the current palette");
+        for (int i = 6; i >= 0; --i)
+        {
+            var previous = caption.color;
+            preview.Selection = (LandscapeTonePreview.Tone)i;
+            int frame = Time.frameCount;
+            while (Time.frameCount < frame + 2) yield return null;
+            Require(caption.color == previous, "Open rewards must not poll for palette changes");
+            battle.Choose(-1);
+            battle.Collect(battle.Run.Need);
+            while (!choice.Showing) yield return null;
+            Require(caption.color.a == original.a && caption.enabled,
+                "Changing tone must preserve the localized Skip caption");
+            if (i == 0) break;
+            Color.RGBToHSV(panel.material.GetVector("_LiquidHue"), out float hue, out _, out _);
+            Color.RGBToHSV(caption.color, out float textHue, out _, out _);
+            Require(Mathf.Approximately(textHue, hue),
+                $"Skip did not match the {preview.Selection} palette");
+        }
+        Require(caption.color == original, "Resetting the palette must restore the Skip colour");
+
+        battle.Choose(-1);
+        battle.Pause();
+        preview.Selection = LandscapeTonePreview.Tone.Mint;
+        pause.buttons[1].onClick.Invoke();
+        while (battle.Screen != ScreenState.Defeat) yield return null;
+        var settlement = hud.GetComponentInChildren<BattleSettlementView>();
+        var result = settlement.layout;
+        Require(panel.material.shader == shader, "Settlement should refresh after pause");
+        var panels = new[] { "Summary", "Summary/Time", "Summary/Kills", "Return/Liquid" }
+            .Select(path => result.Find(path).GetComponent<Image>()).ToArray();
+        var names = new[] { "Weapon 1/Name", "Weapon 2/Name" }
+            .Select(path => result.Find(path).GetComponent<Text>()).ToArray();
+        var glass = result.Find("Weapon 1").GetComponent<Image>();
+        foreach (var tone in new[] { LandscapeTonePreview.Tone.Mint, LandscapeTonePreview.Tone.Lavender,
+                     LandscapeTonePreview.Tone.Original })
+        {
+            var previous = panel.material;
+            preview.Selection = tone;
+            int frame = Time.frameCount;
+            while (Time.frameCount < frame + 2) yield return null;
+            Require(panel.material == previous, "Open settlement must keep its palette");
+            settlement.statistics.onClick.Invoke();
+            Require((panel.material == previous) == (tone == LandscapeTonePreview.Tone.Mint),
+                "Opening statistics should only replace a changed palette");
+            settlement.statistics.onClick.Invoke();
+            Require(panels.All(x => x.material == panel.material) && glass.material == glass.defaultMaterial,
+                $"Incorrect settlement panel or weapon glass for {tone}");
+            if (tone == LandscapeTonePreview.Tone.Original)
+                Require(names.All(x => x.color.r > x.color.g && x.color.r > x.color.b), "Weapon names should reset to rose");
+            else
+                foreach (var name in names)
+                {
+                    Color.RGBToHSV(name.color, out float nameHue, out _, out _);
+                    Color.RGBToHSV(panel.material.GetVector("_LiquidHue"), out float sceneHue, out _, out _);
+                    Require(Mathf.Abs(nameHue - sceneHue) < .001f, $"Incorrect weapon name colour for {tone}");
+                }
+        }
     }
 
     static IEnumerator Exercise()

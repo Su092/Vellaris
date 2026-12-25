@@ -178,6 +178,7 @@ namespace S.UI
 
         public void Open()
         {
+            BattleLiquidPreview.BeforeOpen(this);
             gameObject.SetActive(true);
             listening = -1;
             capturedKey = KeyCode.None;
@@ -534,6 +535,7 @@ namespace S.UI
         void ToggleList()
         {
             if (popup) { opening = false; return; }
+            BattleLiquidPreview.BeforeOpen(this);
             pages[0].StopMovement();
             controls.interactable = false;
             popup = Place(transform, "Resolution popup", 0, 0, 0, 0);

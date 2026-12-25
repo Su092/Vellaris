@@ -52,6 +52,7 @@ namespace S.Battle.UI
             reopenReward.onClick.RemoveAllListeners();
             reopenReward.onClick.AddListener(() =>
             {
+                S.UI.BattleLiquidPreview.BeforeOpen(this);
                 reopenReward.gameObject.SetActive(false);
                 rewardChoices.ShowChest(game);
             });
@@ -65,6 +66,9 @@ namespace S.Battle.UI
             gameObject.SetActive(true);
             bool replacing = game.ReplacingGun || game.ReplacingParts;
             if (lastOffers == game.Offers && lastReplacing == replacing) return;
+            // Switching between picks and replacements does not change the battle screen.
+            if (lastOffers == game.Offers && lastReplacing != replacing)
+                S.UI.BattleLiquidPreview.BeforeOpen(this);
             lastOffers = game.Offers;
             lastReplacing = replacing;
 

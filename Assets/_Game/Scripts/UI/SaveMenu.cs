@@ -12,12 +12,11 @@ namespace S.UI
         {
             public Button card, action, remove;
             public GameObject data, empty;
-            public Image caption;
+            public Text caption;
             public Text title, date, adventures;
         }
 
         public Slot[] slots;
-        public Sprite selectArt, createArt;
         public Button back, trial, range;
         public Text notice;
         int pending = -1;
@@ -29,8 +28,8 @@ namespace S.UI
             this.close = close;
             LocalizedText.Button(trial, "menu.trials");
             LocalizedText.Button(range, "menu.range");
-            LocalizedText.Art(transform.Find("Slots/存档界面").GetComponent<Image>(), "save.title", 66);
-            LocalizedText.Art(back.transform.Find("Face/Lettering").GetComponent<Image>(), "menu.main", 39);
+            LocalizedText.Bind(transform.Find("Slots/存档界面").GetComponent<Text>(), "save.title", buttonFont: true);
+            LocalizedText.Button(back, "menu.main");
             for (int i = 0; i < slots.Length; i++)
             {
                 int index = i;
@@ -71,8 +70,7 @@ namespace S.UI
                 s.remove.gameObject.SetActive(occupied);
                 s.remove.interactable = true;
                 s.card.interactable = s.action.interactable = !occupied || save != null;
-                s.caption.sprite = occupied ? selectArt : createArt;
-                LocalizedText.Art(s.caption, occupied ? "save.select" : "save.new", 29);
+                LocalizedText.Bind(s.caption, occupied ? "save.select" : "save.new", buttonFont: true);
                 LanguageFonts.Apply(s.title);
                 LanguageFonts.Apply(s.date);
                 if (!occupied) continue;

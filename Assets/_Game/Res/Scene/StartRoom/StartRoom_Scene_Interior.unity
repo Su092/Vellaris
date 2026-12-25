@@ -231,8 +231,6 @@ MonoBehaviour:
   font: {fileID: 12800000, guid: 32db545266700f044a76c6d0113d9dec, type: 3}
   keycap: {fileID: 21300000, guid: ed9e1cd5731a475d9c59609b26c94da6, type: 3}
   dialogueCard: {fileID: 21300000, guid: 261edd44062966743b0e89961bfcbb18, type: 3}
-  testerModel: {fileID: 919132149155446097, guid: 30f1f2d482f94d7899f13912d9677c81, type: 3}
-  testerPosition: {x: 0.28, y: 0, z: -4.08}
   guestPositions:
   - {x: -2.04, y: 0, z: 2.3}
   - {x: 1.86, y: 0, z: -2.51}

@@ -38,7 +38,7 @@ namespace S.EditorTools
             var id = pool.FirstOrDefault(key => SceneFlowService.ArenaName(key) == scene.name);
             if (id == null) return;
             var games = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<BattleSession>()).ToArray();
-            if (games.Length != 1 || games[0].MapId != id || games[0].IsPractice)
+            if (games.Length != 1 || games[0].MapId != id || games[0].IsPractice || games[0].IsTestBattle)
                 throw new BuildFailedException(id + " 的地图 ID 或战斗入口错误");
             var game = games[0];
             if (!game.ground || !game.ground.GetComponent<LandscapePlayArea>() || !game.hudPrefab ||

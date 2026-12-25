@@ -63,17 +63,23 @@ public static class MapProgressionCheck
     {
         PreparationCheck.Run();
         step = "route";
-        string[] ids = { "Map01","Map02","Map03","Map04","Map05" };
+        S.EditorTools.ArenaBuildGuard.ValidatePool();
+        var ids = S.Core.Balance.GameDataCatalog.Current.MapPool.ToArray();
+        var required = Enumerable.Range(1, 8).Select(i => $"Map{i:00}").ToArray();
+        Check(required.All(id => ids.Contains(id)), "missing official map");
+        var openings = new HashSet<string>();
         var orders = new HashSet<string>();
         for (int seed = 0; seed < 1000; seed++)
         {
             var four = new MapRoute(ids.Take(4).ToArray(),seed);
             orders.Add(string.Join("/",Enumerable.Range(0,4).Select(i => four[i])));
             var a = new MapRoute(ids, seed);
+            openings.Add(a[0]);
             var b = new MapRoute(ids.Reverse().ToArray(), seed);
             Check(Enumerable.Range(0,4).All(i => a[i] == b[i]) &&
                 Enumerable.Range(0,4).Select(i => a[i]).Distinct().Count() == 4, "seed or duplicates");
         }
+        Check(openings.IsSupersetOf(required), "unreachable starting map");
         Check(orders.Count == 24,"missing permutations");
         foreach (var invalid in new[] { ids.Take(3).ToArray(), new[] {"A","B","C","A"} })
         {
@@ -113,6 +119,31 @@ public static class MapProgressionCheck
 
     static IEnumerator Play()
     {
+        step = "room map tests";
+        yield return null;
+        var room = Object.FindAnyObjectByType<StartRoomKeyPrompt>();
+        room.OpenTests();
+        var panel = GameObject.Find("Map tests").transform.Find("Conversation");
+        var previews = new HashSet<(Texture, Rect)>();
+        foreach (string id in S.AppServices.RunContext.AvailableMaps())
+        {
+            var tile = panel.Find(id);
+            Check(tile && tile.GetComponent<Button>().IsInteractable(), "missing test button " + id);
+            var preview = tile.Find("Preview")?.GetComponent<RawImage>();
+            Check(preview && preview.texture && previews.Add((preview.texture, preview.uvRect)),
+                "missing or duplicate preview " + id);
+        }
+        panel.Find("Map08").GetComponent<Button>().onClick.Invoke();
+        while (SceneLoadingView.IsLoading) yield return null;
+        var single = Object.FindAnyObjectByType<BattleSession>();
+        Check(single.IsTestBattle && single.FinalStage && single.MapId == "Map08", "single map mode");
+        single.Restart();
+        while (SceneLoadingView.IsLoading) yield return null;
+        single = Object.FindAnyObjectByType<BattleSession>();
+        Check(single.IsTestBattle && single.MapId == "Map08", "test restart");
+        RoomTestVisit.ReturnToLobby();
+        while (SceneLoadingView.IsLoading) yield return null;
+
         step = "room";
         yield return null;
         var setup = S.AppServices.PreparationStore.Load();
@@ -163,7 +194,7 @@ public static class MapProgressionCheck
                 choice.onClick.Invoke();
                 Check(game.ContractOffers == null && (game.Contract != null) == (index >= 0), "contract selection");
             }
-            Check(game.Playing && game.Stage == stage && seen.Add(game.MapId), "route or HUD");
+            Check(game.Playing && !game.IsTestBattle && game.Stage == stage && seen.Add(game.MapId), "route or HUD");
             Debug.Log($"Map test {stage} {game.MapId}");
             Check(Mathf.Approximately(game.pickupRadius, game.Catalog.Player.PickupRadius + 1.25f), "pickup bonus lost or stacked");
             int expected = stage == 1 ? 0 : 2;

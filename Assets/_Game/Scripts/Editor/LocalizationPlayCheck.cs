@@ -63,6 +63,13 @@ public static class LocalizationPlayCheck
         if (!ok) throw new InvalidOperationException("[Localization] " + message);
     }
 
+    static void CheckCaption(Text label, string key)
+    {
+        var font = AssetDatabase.LoadAssetAtPath<Font>("Assets/_Game/Res/Font/Common/Common_Font_MaokenShijinHei.ttf");
+        Check(label && label.enabled && label.font == font && label.fontStyle == FontStyle.Normal &&
+              label.text == Loc.T(key), "Dynamic caption " + key + " in " + Loc.Current);
+    }
+
     static Button Action(MenuSettingsPanel panel, string name) =>
         panel.GetComponentsInChildren<Button>().Single(b => b.name == name);
 
@@ -109,11 +116,14 @@ public static class LocalizationPlayCheck
             Action(panel, "保存").onClick.Invoke();
             Check(Loc.Current == language && GameSettings.Load().language == language, "Saved language");
             var title = play.transform.Find("Label").GetComponent<Text>();
-            Check(title.text == Loc.T("menu.start") && title.enabled == (language != GameLanguage.Simplified),
-                "Cover caption and original artwork");
+            CheckCaption(title, "menu.start");
+            CheckCaption(open.GetComponentInChildren<Text>(), "menu.settings");
             play.GetComponent<Button>().onClick.Invoke();
             var saves = Object.FindAnyObjectByType<SaveMenu>();
-            Check(saves.trial.GetComponentInChildren<Text>().text == Loc.T("menu.trials"), "Save menu");
+            CheckCaption(saves.trial.GetComponentInChildren<Text>(), "menu.trials");
+            CheckCaption(saves.back.GetComponentInChildren<Text>(), "menu.main");
+            foreach (var slot in saves.slots)
+                CheckCaption(slot.caption, slot.data.activeSelf ? "save.select" : "save.new");
             saves.trial.onClick.Invoke();
             var picker = Object.FindAnyObjectByType<TrialMenu>();
             for (int i = 0; i < picker.cards.Length; i++)
@@ -142,7 +152,7 @@ public static class LocalizationPlayCheck
         while (!pause.actions.interactable) yield return null;
         var settings = Preview(pause.buttons[2], GameLanguage.Traditional);
         Action(settings, "保存").onClick.Invoke();
-        Check(pause.buttons[0].GetComponentInChildren<Text>(true).text == "繼續遊戲", "Pause refresh");
+        CheckCaption(pause.buttons[0].GetComponentInChildren<Text>(true), "pause.resume");
         pause.buttons[0].onClick.Invoke();
         while (!game.Playing) yield return null;
         yield return null;

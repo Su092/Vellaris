@@ -36,8 +36,8 @@ namespace S.Battle.UI
         {
             game = session;
             library = visuals;
-            LocalizedText.Art(storefront.Find("Refresh").GetComponent<Image>(), "shop.refresh", 34);
-            LocalizedText.Art(leave.transform.Find("Face/Lettering").GetComponent<Image>(), "shop.leave", 39);
+            LocalizedText.Bind(storefront.Find("Refresh").GetComponent<Text>(), "shop.refresh", buttonFont: true);
+            LocalizedText.Button(leave, "shop.leave");
             LocalizedText.Button(mergeEntry, "shop.merge");
             LocalizedText.Bind(mergePanel, "Heading", "shop.merge");
             LocalizedText.Bind(mergePanel, "Rule", "shop.rule");
@@ -81,6 +81,7 @@ namespace S.Battle.UI
 
         void ShowMerge(bool open)
         {
+            if (open) BattleLiquidPreview.BeforeOpen(this);
             detail.gameObject.SetActive(false);
             selectedCount = 0;
             Array.Clear(selected, 0, selected.Length);

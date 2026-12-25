@@ -91,7 +91,7 @@ namespace S.Battle.UI
 
         public bool Showing => gameObject.activeSelf;
 
-        Canvas parentCanvas;
+        Text skipCaption;
         Button closeButton;
         Text closeCaption;
         static bool detailed;
@@ -120,7 +120,6 @@ namespace S.Battle.UI
         void Awake()
         {
             awakeCompleted = true;
-            parentCanvas = GetComponentInParent<Canvas>();
             EnsureIconMap();
             if (cards != null)
             {
@@ -211,8 +210,6 @@ namespace S.Battle.UI
                 var confirmRect = (RectTransform)confirm.transform;
                 confirmRect.sizeDelta = new Vector2(290f, confirmRect.sizeDelta.y);
                 confirmCaption.rectTransform.sizeDelta = new Vector2(276, 66);
-                confirmCaption.enabled = true;
-                confirm.transform.Find("Lettering").gameObject.SetActive(false);
                 var skipRect = (RectTransform)skipButton.transform;
                 skipRect.sizeDelta = new Vector2(260, 86);
                 skipRect.anchoredPosition = new Vector2(-172f, skipRect.anchoredPosition.y);
@@ -231,7 +228,7 @@ namespace S.Battle.UI
             LocalizedText.Bind(transform, "Title", session.Reward == RewardSource.MapBoss ? "reward.boss" :
                 session.ChestQuota == 2 ? "reward.two" : "reward.one");
             RefreshLabels();
-            LanguageFonts.Apply(confirmCaption);
+            LanguageFonts.ApplyButton(confirmCaption);
 
             for (int i = 0; i < cards.Length; i++)
             {
@@ -302,14 +299,15 @@ namespace S.Battle.UI
 
         void RefreshLabels()
         {
-            if (closeCaption) LanguageFonts.Apply(closeCaption);
+            if (closeCaption) LanguageFonts.ApplyButton(closeCaption);
             if (bagFullText) LanguageFonts.Apply(bagFullText);
-            // Chest confirmation is cloned from Skip, so keep the binding off the template.
-            if (skipButton)
+            if (skipButton && !skipCaption)
             {
-                var skip = skipButton.GetComponentInChildren<Text>(true);
-                LocalizedText.Draw(skip, "common.skip", skipButton.transform.Find("Lettering").GetComponent<Image>());
-                skip.color = RoseInk;
+                // ShowChest clones the confirm button before binding the Skip translation.
+                skipCaption = skipButton.GetComponentInChildren<Text>(true);
+                LocalizedText.Bind(skipCaption, "common.skip", buttonFont: true);
+                if (GetComponentInParent<S.UI.BattleLiquidPreview>(true) is { } preview)
+                    preview.RegisterInk(skipCaption);
             }
         }
 
@@ -504,12 +502,15 @@ namespace S.Battle.UI
                 float idleTime = elapsed - enterDuration;
                 float blend = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(idleTime / 0.4f));
                 float wave = idleTime * Mathf.PI * 2f / Mathf.Max(0.1f, floatPeriod) + i * 1.7f;
-                float scaleFactor = parentCanvas ? Mathf.Max(0.01f, parentCanvas.scaleFactor) : 1f;
-                float offset = Mathf.Round(Mathf.Sin(wave) * floatHeight * blend * scaleFactor) / scaleFactor;
+                // Preserve subpixel travel, especially near the turning points of the wave.
+                float offset = Mathf.Sin(wave) * floatHeight * blend;
                 motion.Rect.anchoredPosition3D = motion.Position + Vector3.up * offset;
-                motion.Rect.localScale = motion.Scale;
-                motion.Rect.localRotation = motion.Rotation;
-                motion.Group.alpha = motion.Alpha;
+                if (phase == MotionPhase.Entering)
+                {
+                    motion.Rect.localScale = motion.Scale;
+                    motion.Rect.localRotation = motion.Rotation;
+                    motion.Group.alpha = motion.Alpha;
+                }
             }
         }
 

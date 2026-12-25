@@ -35,7 +35,7 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Game/Res/Scene/Arena/Arena_Scene_PracticeRange.unity
     guid: 35ea94ad170945cf8c46f8f094350be3
-  - enabled: 1
+  - enabled: 0
     path: Assets/_Game/Res/Scene/Arena/Arena_Scene_ToneTest.unity
     guid: b7206576dfbbf7240a93d0738147a9ae
   - enabled: 1
