@@ -1,6 +1,8 @@
 # 音频资产目录与命名规范登记表（Audio Asset Registry）
 
-> **维护状态**：2026-12-28 首批非命中/非受击伤害核心音频资产入库（15 组 · 37 条 WAV）。当前阶段仅完成资产管理、规范命名与 Unity `AudioImporter` 元数据配置，尚未接入运行时 C# 播放逻辑。
+参见[音效管理与验收](AUDIO_SYSTEM.md)、[开发方案](AUDIO_SYSTEM_PLAN.md)、[事件映射](Assets/_Game/Resources/Balance/SfxEvents.tsv)和[音源分组](Assets/_Game/Resources/Balance/SfxBuses.tsv)。
+
+> **维护状态**　2026-12-28 首批 15 组事件、17 条规则、37 条 WAV 已接入 Unity 战斗及选卡界面。武器发射限青鳍哨，草地脚步与环境循环限 Map01。命中、受击及留静范围见文末。
 
 ---
 

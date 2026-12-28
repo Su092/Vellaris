@@ -62,7 +62,9 @@ public static class DewOrbPlayCheck
 
     static IEnumerator Exercise()
     {
-        Time.captureDeltaTime = 1f/30f;
+        // The 1.2083 s burst drops at 80%. At 30 Hz its 242 ms tail samples as
+        // 8 frames (267 ms), outside the 140-260 ms contract. Keep the bounds, sample at 60 Hz.
+        Time.captureDeltaTime = 1f/60f;
         var game = Object.FindFirstObjectByType<BattleSession>();
         BattleEnemy enemy;
         while (!(enemy = Object.FindFirstObjectByType<BattleEnemy>())) yield return null;
@@ -78,6 +80,7 @@ public static class DewOrbPlayCheck
         game.Resume();
         var timing = CheckBurstTail(enemy, 0, false);
         while (timing.MoveNext()) yield return null;
+        Time.captureDeltaTime = 1f/30f;
         var orb = Drops().Single();
         var mesh = orb.GetComponent<MeshFilter>().sharedMesh;
         Check(AssetDatabase.GetAssetPath(mesh).EndsWith("Battle_Model_DewPearl.obj") &&

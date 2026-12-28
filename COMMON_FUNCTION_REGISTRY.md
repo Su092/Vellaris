@@ -1,6 +1,6 @@
 # 通用功能唯一入口登记表（Common Function Registry）
 
-> **维护状态**　2026-12-23 更新。下表记录调用约定和迁移边界，实际验证结果见 [实施记录](IMPLEMENTATION_REPORT.md)。
+> **维护状态**　2026-12-28 更新。下表记录调用约定和迁移边界，实际验证结果见 [实施记录](IMPLEMENTATION_REPORT.md)。
 > **核心目标**：保证工程内每一项通用能力只有**唯一正式入口**，杜绝跨模块重复造轮子、多处直接操作底层数组或散落调用 Unity 静态 API。新增或修改功能前必须先检索本表。
 
 ---
@@ -78,6 +78,7 @@
 | `input.frame_snapshot` | 按键与鼠标 | BattleInputSnapshot.Sample | 按 GameSettings 绑定同帧采样，移动轴与灵敏度由 LandscapeWalkTest 读取。交互提示使用 GameSettings.Caption | Battle / Player | 已接入 |
 | `ui.settings` | 主菜单与暂停设置 | MenuSettingsPanel → GameSettings / MenuDisplaySettings | 保存后由 SettingsRuntime 应用画面与音量，玩法与输入读取 GameSettings.Current | UI / Infrastructure | 已接入 |
 | `audio.scene_music` | 主菜单、大厅、战斗靶场、地图和首领战 | `S.SceneMusicPlayer.CueFor`、`BattleSession.Boss` | 由 SettingsRuntime 创建，双音源共用 SettingsAudioChannel 的音乐通道。曲目位于 `Assets/_Game/Resources/Music`，使用同名 OGG 和 Streaming 导入设置 | UI / Battle | 已接入 |
+| `audio.effects` | 战斗、靶场、普通升级选卡与地图环境 | `BattleSession.Sounds` → `SfxRuntime` → `SfxVoicePool` | 业务传入事件和位置。由 [SfxCatalog](AUDIO_SYSTEM.md) 解析音频，统一管理优先级、并发、淡化和设置通道 | Battle / Player / UI | 已接入 |
 | `ui.localization` | 主菜单、战斗与装备界面的动态文案及按钮字体 | `S.Loc`、`S.GameText`、`S.LocalizedText` 和 `S.LanguageFonts` | 稳定键或内容 ID → 简中、繁中、英文文本和字体。语言偏好由 `GameSettings` 保存，[维护说明](LOCALIZATION.md) | Presentation、Infrastructure、Editor | 已切换 |
 | `ui.press_feedback` | `BattleItemChoiceView.SelectionStretch`、`ShopView` 手写按压动画 | `S.Battle.UI.UiPressAnimator` + `BattleHudView` UGUI 交互提示（已彻底移除 `BattleMenus.OnGUI`） | 统一按钮弹性缩放与延迟提交，战斗期 **0 IMGUI 开销** | Presentation | 已切换 |
 | `ui.part_icons` | 选卡、背包、商店、战斗栏与流派体验 | `PartVisualLibrary.BindIcon` → `BattleItemChoiceView.IconFor` | 按 `Parts.tsv` 的 `iconKey` 绑定两套图片。F12 面板、靶场装配和 F8 共用 `PartVisualLibrary.ToggleIconStyle`，战斗中由 `BattleMenus.ToggleIconStyle` 刷新当前图标 | UI | 已接入 |

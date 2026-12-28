@@ -128,7 +128,7 @@ namespace S.Battle
             }
             if (chest) chest.gameObject.SetActive(false);
             if (ShouldShowItemChoice)
-                itemChoice.Show(game.Offers, game.Run.FreeBagSlots > 0, game.Choose);
+                itemChoice.ShowLevel(game);
             else
                 itemChoice.Hide();
         }

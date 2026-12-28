@@ -1,0 +1,344 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 066838c57bb33f243a8ac86adbc355be, type: 3}
+  m_Name: SfxCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::S.SfxCatalog
+  version: 1
+  fingerprint: 6945A29C2FE2E92FE8D268EDC306ED59D15D8523CCD7D0A240DE8E66D5769A24
+  groups:
+  - id: 0
+    capacity: 5
+    playGain: 1
+    overlayGain: 0
+    resultGain: 0
+    fadeSec: 0.03
+  - id: 1
+    capacity: 9
+    playGain: 1
+    overlayGain: 0
+    resultGain: 0
+    fadeSec: 0.03
+  - id: 2
+    capacity: 4
+    playGain: 1
+    overlayGain: 0
+    resultGain: 0
+    fadeSec: 0.03
+  - id: 3
+    capacity: 6
+    playGain: 1
+    overlayGain: 1
+    resultGain: 0
+    fadeSec: 0.03
+  - id: 4
+    capacity: 1
+    playGain: 1
+    overlayGain: 0.25
+    resultGain: 0
+    fadeSec: 0.35
+  rules:
+  - id: 0
+    eventId: amb.grass
+    selector: Map01
+    mode: 3
+    bus: 4
+    priority: 168
+    maxVoices: 1
+    gain: 0.72
+    pitchMin: 1
+    pitchMax: 1
+    minDistance: 0
+    maxDistance: 0
+    cooldownSec: 0
+    markers: []
+    clips:
+    - {fileID: 8300000, guid: bf062ae8feba02149941aec15e85f19f, type: 3}
+  - id: 1
+    eventId: fire.main
+    selector: Battle_Prefab_ThreeHoleFlute@1P
+    mode: 1
+    bus: 0
+    priority: 64
+    maxVoices: 3
+    gain: 0.5
+    pitchMin: 0.98
+    pitchMax: 1.02
+    minDistance: 0
+    maxDistance: 0
+    cooldownSec: 0
+    markers: []
+    clips:
+    - {fileID: 8300000, guid: 78e815f0f37d0944bad31fa56601b402, type: 3}
+    - {fileID: 8300000, guid: 65bd642553c966c45ab6995127b3c82a, type: 3}
+    - {fileID: 8300000, guid: 346b45e1eb5e5c94f8d81881045dc452, type: 3}
+    - {fileID: 8300000, guid: 622caa426dc44264e80204d5bbad89e9, type: 3}
+  - id: 2
+    eventId: fire.main
+    selector: Battle_Prefab_ThreeHoleFlute@3P
+    mode: 1
+    bus: 0
+    priority: 64
+    maxVoices: 3
+    gain: 0.62
+    pitchMin: 0.98
+    pitchMax: 1.02
+    minDistance: 0
+    maxDistance: 0
+    cooldownSec: 0
+    markers: []
+    clips:
+    - {fileID: 8300000, guid: ec7df45f03745e04bb309a84adfb05e8, type: 3}
+    - {fileID: 8300000, guid: 3a1b950b6301d9c4eb13d73a6f99c146, type: 3}
+    - {fileID: 8300000, guid: cddbd66e51575364380a3deb16117de2, type: 3}
+    - {fileID: 8300000, guid: 364ce1f4a91e9b74f955d1b37e2c4e5f, type: 3}
+  - id: 3
+    eventId: move.roll
+    selector: Start
+    mode: 1
+    bus: 0
+    priority: 68
+    maxVoices: 1
+    gain: 0.78
+    pitchMin: 0.99
+    pitchMax: 1.01
+    minDistance: 0
+    maxDistance: 0
+    cooldownSec: 0
+    markers: []
+    clips:
+    - {fileID: 8300000, guid: eb7f02602949b1142b9615e42540ea8d, type: 3}
+    - {fileID: 8300000, guid: a8d4cecdd958c0c4d9a9d67764ce8da5, type: 3}
+  - id: 4
+    eventId: move.roll
+    selector: Unfold
+    mode: 1
+    bus: 0
+    priority: 68
+    maxVoices: 1
+    gain: 0.8
+    pitchMin: 0.99
+    pitchMax: 1.01
+    minDistance: 0
+    maxDistance: 0
+    cooldownSec: 0
+    markers: []
+    clips:
+    - {fileID: 8300000, guid: 1fd26c1bf2d97c840ba6add287d78957, type: 3}
+    - {fileID: 8300000, guid: ab0bfda85a3885140b6c3837bf72bd5f, type: 3}
+  - id: 5
+    eventId: move.contact
+    selector: Grass
+    mode: 1
+    bus: 0
+    priority: 132
+    maxVoices: 2
+    gain: 0.95
+    pitchMin: 0.97
+    pitchMax: 1.03
+    minDistance: 0
+    maxDistance: 0
+    cooldownSec: 0.12
+    markers: []
+    clips:
+    - {fileID: 8300000, guid: ada077b2807c91b42a4c4e3f5492932a, type: 3}
+    - {fileID: 8300000, guid: f214ad97d074cce4f8b6178b1f81f98d, type: 3}
+    - {fileID: 8300000, guid: 671a565dda2d5434f8359d04990329d1, type: 3}
+    - {fileID: 8300000, guid: fb4d6f01fd4274d429bd6b86a1182c2d, type: 3}
+  - id: 6
+    eventId: enemy.blast
+    selector: '-'
+    mode: 0
+    bus: 2
+    priority: 40
+    maxVoices: 2
+    gain: 0.66
+    pitchMin: 1
+    pitchMax: 1
+    minDistance: 4
+    maxDistance: 26
+    cooldownSec: 0
+    markers: []
+    clips:
+    - {fileID: 8300000, guid: 106ffce59f6e83244b314e9799e82edf, type: 3}
+  - id: 7
+    eventId: enemy.warn
+    selector: '-'
+    mode: 2
+    bus: 2
+    priority: 36
+    maxVoices: 4
+    gain: 0.95
+    pitchMin: 1
+    pitchMax: 1
+    minDistance: 5
+    maxDistance: 24
+    cooldownSec: 0
+    markers:
+    - 0
+    - 0.32
+    - 0.59
+    - 0.81
+    clips:
+    - {fileID: 8300000, guid: b23c1fc1ac5562c44bae151dcd07c936, type: 3}
+    - {fileID: 8300000, guid: cf127fa7ee66c864a820da734ea0754c, type: 3}
+    - {fileID: 8300000, guid: 21c7a135fb85c5649a3fdebe63fc9850, type: 3}
+    - {fileID: 8300000, guid: c526b3a302ca81340a43c126bb51be56, type: 3}
+  - id: 8
+    eventId: hit.ink
+    selector: '-'
+    mode: 1
+    bus: 1
+    priority: 152
+    maxVoices: 3
+    gain: 0.42
+    pitchMin: 0.97
+    pitchMax: 1.03
+    minDistance: 2
+    maxDistance: 16
+    cooldownSec: 0.055
+    markers: []
+    clips:
+    - {fileID: 8300000, guid: 176351295db741649bea9082faf9d470, type: 3}
+    - {fileID: 8300000, guid: a055851ae3918f546aafe7fb3e161ab1, type: 3}
+  - id: 9
+    eventId: enemy.melee
+    selector: '-'
+    mode: 1
+    bus: 1
+    priority: 120
+    maxVoices: 3
+    gain: 0.63
+    pitchMin: 0.97
+    pitchMax: 1.03
+    minDistance: 3
+    maxDistance: 15
+    cooldownSec: 0.045
+    markers: []
+    clips:
+    - {fileID: 8300000, guid: 843562c0d6b230e43b0ebb20633a13f5, type: 3}
+    - {fileID: 8300000, guid: 5b71e9eaf6868314482d612e9380a736, type: 3}
+  - id: 10
+    eventId: enemy.shot
+    selector: '-'
+    mode: 1
+    bus: 1
+    priority: 112
+    maxVoices: 4
+    gain: 0.66
+    pitchMin: 0.98
+    pitchMax: 1.02
+    minDistance: 3
+    maxDistance: 24
+    cooldownSec: 0.035
+    markers: []
+    clips:
+    - {fileID: 8300000, guid: c68b21215858a7b47bf6dfe85d74ceea, type: 3}
+    - {fileID: 8300000, guid: b26f52391e4e7a94dadc17501a33d3fe, type: 3}
+  - id: 11
+    eventId: pickup.xp
+    selector: '-'
+    mode: 1
+    bus: 0
+    priority: 100
+    maxVoices: 2
+    gain: 0.56
+    pitchMin: 0.98
+    pitchMax: 1.02
+    minDistance: 0
+    maxDistance: 0
+    cooldownSec: 0.07
+    markers: []
+    clips:
+    - {fileID: 8300000, guid: d082ff52ac4472946af890e24e849b0d, type: 3}
+    - {fileID: 8300000, guid: 36bc56dccb3b4f04e89c3bdf06408616, type: 3}
+  - id: 12
+    eventId: reward.level
+    selector: '-'
+    mode: 0
+    bus: 3
+    priority: 48
+    maxVoices: 1
+    gain: 0.85
+    pitchMin: 1
+    pitchMax: 1
+    minDistance: 0
+    maxDistance: 0
+    cooldownSec: 0
+    markers: []
+    clips:
+    - {fileID: 8300000, guid: 837f6a2b563ea8f47a23b047f20b49df, type: 3}
+  - id: 13
+    eventId: card.fly
+    selector: '-'
+    mode: 0
+    bus: 3
+    priority: 56
+    maxVoices: 1
+    gain: 0.76
+    pitchMin: 1
+    pitchMax: 1
+    minDistance: 0
+    maxDistance: 0
+    cooldownSec: 0
+    markers: []
+    clips:
+    - {fileID: 8300000, guid: 694c023e1cc0ba542aa5ca2db6399fd4, type: 3}
+  - id: 14
+    eventId: card.exit
+    selector: '-'
+    mode: 0
+    bus: 3
+    priority: 56
+    maxVoices: 1
+    gain: 0.8
+    pitchMin: 1
+    pitchMax: 1
+    minDistance: 0
+    maxDistance: 0
+    cooldownSec: 0
+    markers: []
+    clips:
+    - {fileID: 8300000, guid: 65deca02f3c62ff4d883656f3aec4c64, type: 3}
+  - id: 15
+    eventId: card.reveal
+    selector: '-'
+    mode: 2
+    bus: 3
+    priority: 80
+    maxVoices: 3
+    gain: 0.55
+    pitchMin: 1
+    pitchMax: 1
+    minDistance: 0
+    maxDistance: 0
+    cooldownSec: 0
+    markers: []
+    clips:
+    - {fileID: 8300000, guid: 488124758a8e3f447a219401512c3580, type: 3}
+    - {fileID: 8300000, guid: d9ae92a64a1e0624ba52930787780029, type: 3}
+    - {fileID: 8300000, guid: 48914bc6c785cfe4e9202cdf88e9e280, type: 3}
+  - id: 16
+    eventId: card.select
+    selector: '-'
+    mode: 0
+    bus: 3
+    priority: 48
+    maxVoices: 1
+    gain: 0.82
+    pitchMin: 1
+    pitchMax: 1
+    minDistance: 0
+    maxDistance: 0
+    cooldownSec: 0
+    markers: []
+    clips:
+    - {fileID: 8300000, guid: c70ed43319a28114e8e640ded22fd64f, type: 3}

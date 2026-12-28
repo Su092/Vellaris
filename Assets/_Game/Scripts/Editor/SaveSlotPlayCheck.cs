@@ -134,6 +134,28 @@ public static class SaveSlotPlayCheck
         game = Object.FindAnyObjectByType<BattleSession>();
         Check(game.Stage == 2 && SaveSlots.Current.battle.index == 1, "travel");
         if (game.Screen == ScreenState.Contract) game.SelectContract(-1);
+
+        step = "resume level without replay";
+        game.Collect(game.Run.Need);
+        yield return null;
+        var sound = S.SfxRuntime.Instance;
+        Check(game.Reward == RewardSource.Level && sound.Stats[(int)S.SfxId.LevelUp].requests == 1 &&
+            sound.Stats[(int)S.SfxId.CardReveal].requests > 0, "missing fresh reward feedback");
+        game.SendMessage("OnApplicationQuit");
+        SceneFlowService.Load(SceneId.StartMenu);
+        while (SceneLoadingView.IsLoading) yield return null;
+        Click("Start Game");
+        Click("读取存档 1");
+        while (SceneLoadingView.IsLoading) yield return null;
+        game = Object.FindAnyObjectByType<BattleSession>();
+        float entered = Time.unscaledTime;
+        while (Time.unscaledTime - entered < 1f) yield return null;
+        Check(game.Screen == ScreenState.Upgrade && game.Reward == RewardSource.Level &&
+            sound.Stats[(int)S.SfxId.LevelUp].requests == 0 && sound.Stats[(int)S.SfxId.CardReveal].requests == 0,
+            "restored level replayed");
+        game.Choose(-1);
+        Check(game.Playing, "restored level unresolved");
+        Debug.Log("SFX RESTORE PASS");
         game.Pause();
         game.GiveUp();
         step = "results";

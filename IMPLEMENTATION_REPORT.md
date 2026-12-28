@@ -18,6 +18,8 @@
 | 地图时序、波次与范围 | SpawnRules 按 mapId 查找 | SpawnRules.Apply → RunDirector、EnemyRegistry 和 HUD |
 | 刷新费用 | EconomyAndWorld.shopRefreshCost | ShopStock.RefreshCost → ShopView、ShopStock.Refresh |
 
+**音效表**　2026-12-28 新增的 `SfxEvents.tsv` 和 `SfxBuses.tsv` 单独执行 `Tools/Audio/Validate & Build SFX Catalog`。随表提交 `Resources/Audio/SfxCatalog.asset` 及对应元数据。编辑模式项目回归和构建前均会检查目录。详见[音效维护与验收](AUDIO_SYSTEM.md)。
+
 ## 模块与兼容
 
 - 新增 [S.Gameplay.Flow](Assets/_Game/Scripts/Application/Flow) 纯 C# 程序集，仅引用 Domain。RewardFlow 管理奖励选择、去重和待选衔接，ScreenTransition 描述状态变化。BattleSession 保留场景方法、替换操作和 Unity 对象装配。

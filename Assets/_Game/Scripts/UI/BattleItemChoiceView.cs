@@ -77,7 +77,10 @@ namespace S.Battle.UI
         readonly Dictionary<string, PartIconBinding> iconMap = new(StringComparer.Ordinal);
         bool mapBuilt;
         bool awakeCompleted;
-        Action<int> onChoose;
+        Action<int> onChoose, chooseLevel;
+        Sfx sounds;
+        int nextReveal;
+        bool badgeLaunched;
         Part[] shownOffers;
         bool shownRoom;
         CardMotion[] motions;
@@ -328,6 +331,16 @@ namespace S.Battle.UI
             }
         }
 
+        internal void ShowLevel(BattleSession session)
+        {
+            if (sounds != session.Sounds)
+            {
+                sounds = session.Sounds;
+                chooseLevel = session.Choose;
+            }
+            Show(session.Offers, session.Run.FreeBagSlots > 0, chooseLevel);
+        }
+
         public void Show(Part[] offers, bool hasBagRoom, Action<int> choose)
         {
             bool newOffers = phase == MotionPhase.Hidden || !ReferenceEquals(shownOffers, offers);
@@ -444,6 +457,9 @@ namespace S.Battle.UI
             closeButton.gameObject.SetActive(chestSession && chestSession.Reward == RewardSource.MapBoss);
             closeCaption.text = chestSession && chestSession.Reward == RewardSource.MapBoss ? Loc.T("reward.hide") : Loc.T("reward.skip");
             phase = MotionPhase.Entering;
+            // Restore, text/icon changes and the separate multi-select chest view stay silent.
+            nextReveal = !chestSession && sounds != null && sounds.MarkOffers(shownOffers) ? 0 : visibleCount;
+            badgeLaunched = false;
             motionTime = 0f;
             selectedIndex = -1;
             Canvas.ForceUpdateCanvases();
@@ -503,6 +519,11 @@ namespace S.Battle.UI
                 var motion = motions[i];
                 if (motion == null) continue;
                 float elapsed = motionTime - i * enterStagger;
+                if (phase == MotionPhase.Entering && i >= nextReveal && elapsed >= 0f)
+                {
+                    nextReveal = i + 1;
+                    sounds?.Play(SfxId.CardReveal, i);
+                }
                 float t = Mathf.Clamp01(elapsed / Mathf.Max(0.1f, enterDuration));
                 if (t < 1f)
                 {
@@ -550,6 +571,12 @@ namespace S.Battle.UI
                 skipGroup = skipButton.gameObject.AddComponent<CanvasGroup>();
             selectedIndex = index;
             phase = MotionPhase.Choosing;
+            if (index < 0)
+            {
+                sounds?.EndReveal();
+                sounds?.Play(SfxId.CardExit);
+            }
+            else sounds?.Play(SfxId.CardSelect);
             motionTime = 0f;
             if (motions != null)
             {
@@ -573,6 +600,11 @@ namespace S.Battle.UI
             // On skip no card is selected, so all cards start falling on the same frame.
             // Clear the path of the middle card as soon as the choice is locked.
             if (skipGroup) skipGroup.alpha = 1f - Mathf.SmoothStep(0f, 1f, motionTime / .14f);
+            if (pickup != null && !badgeLaunched && motionTime >= SuctionDuration)
+            {
+                badgeLaunched = true;
+                sounds?.Play(SfxId.CardFly);
+            }
             float afterSuction = Mathf.Max(0f, motionTime - SuctionDuration);
             float flight = Mathf.Clamp01(afterSuction / FlightDuration);
             for (int i = 0; i < visibleCount; i++)

@@ -133,7 +133,12 @@ namespace S.Player
                 {
                     sprintLeft = PlayerDef.SprintTime;
                     sprintCooldown = PlayerDef.SprintCooldown;
+                    battle.Sounds.Play(SfxId.RollStart);
                 }
+                // Sample the same remaining time as the folding pose, also in first person.
+                float unfold = PlayerDef.SprintTime * (1f - QingciRoll.UnfoldAt);
+                if (SprintRemaining > unfold && sprintLeft <= unfold)
+                    battle.Sounds.Play(SfxId.RollUnfold);
                 SprintRemaining = sprintLeft;
                 // Only accelerate for the fraction of this frame still inside the sprint.
                 if (sprintLeft > 0f)

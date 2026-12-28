@@ -1,0 +1,19 @@
+id	eventId	selector	mode	bus	priority	gain	pitchMin	pitchMax	minDistance	maxDistance	cooldownSec	maxVoices	markers	clips
+# 唯一路由	登记事件	选择条件	取样方式	分组	越小越优先	线性增益	最低音高倍率	最高音高倍率	近端米	远端米	最小间隔秒	单行并发上限	相对攻击释放时间	相对 Res/Audio 的有序路径
+GrassLoop	amb.grass	Map01	Loop	Ambience	168	0.72	1	1	0	0	0	1	-	Ambience/Arena_Audio_AmbMap01MeadowLoop.wav
+Flute1P	fire.main	Battle_Prefab_ThreeHoleFlute@1P	Variant	Player	64	0.5	0.98	1.02	0	0	0	3	-	Weapons/Battle_Audio_ThreeHoleFluteFire1P_01.wav|Weapons/Battle_Audio_ThreeHoleFluteFire1P_02.wav|Weapons/Battle_Audio_ThreeHoleFluteFire1P_03.wav|Weapons/Battle_Audio_ThreeHoleFluteFire1P_04.wav
+Flute3P	fire.main	Battle_Prefab_ThreeHoleFlute@3P	Variant	Player	64	0.62	0.98	1.02	0	0	0	3	-	Weapons/Battle_Audio_ThreeHoleFluteFire3P_01.wav|Weapons/Battle_Audio_ThreeHoleFluteFire3P_02.wav|Weapons/Battle_Audio_ThreeHoleFluteFire3P_03.wav|Weapons/Battle_Audio_ThreeHoleFluteFire3P_04.wav
+RollStart	move.roll	Start	Variant	Player	68	0.78	0.99	1.01	0	0	0	1	-	Player/Battle_Audio_PlayerRollStart_01.wav|Player/Battle_Audio_PlayerRollStart_02.wav
+RollUnfold	move.roll	Unfold	Variant	Player	68	0.8	0.99	1.01	0	0	0	1	-	Player/Battle_Audio_PlayerRollUnfold_01.wav|Player/Battle_Audio_PlayerRollUnfold_02.wav
+GrassStep	move.contact	Grass	Variant	Player	132	0.95	0.97	1.03	0	0	0.12	2	-	Player/Battle_Audio_PlayerStepGrass_01.wav|Player/Battle_Audio_PlayerStepGrass_02.wav|Player/Battle_Audio_PlayerStepGrass_03.wav|Player/Battle_Audio_PlayerStepGrass_04.wav
+BomberBlast	enemy.blast	-	Single	Danger	40	0.66	1	1	4	26	0	2	-	Enemies/Battle_Audio_EnemyBomberBlast.wav
+BomberWarn	enemy.warn	-	Sequence	Danger	36	0.95	1	1	5	24	0	4	0|0.32|0.59|0.81	Enemies/Battle_Audio_EnemyBomberWarnBeat01.wav|Enemies/Battle_Audio_EnemyBomberWarnBeat02.wav|Enemies/Battle_Audio_EnemyBomberWarnBeat03.wav|Enemies/Battle_Audio_EnemyBomberWarnBeat04.wav
+InkSplash	hit.ink	-	Variant	World	152	0.42	0.97	1.03	2	16	0.055	3	-	Enemies/Battle_Audio_EnemyInkSplash_01.wav|Enemies/Battle_Audio_EnemyInkSplash_02.wav
+Melee	enemy.melee	-	Variant	World	120	0.63	0.97	1.03	3	15	0.045	3	-	Enemies/Battle_Audio_EnemyMeleeSwipe_01.wav|Enemies/Battle_Audio_EnemyMeleeSwipe_02.wav
+Ranged	enemy.shot	-	Variant	World	112	0.66	0.98	1.02	3	24	0.035	4	-	Enemies/Battle_Audio_EnemyRangedShot_01.wav|Enemies/Battle_Audio_EnemyRangedShot_02.wav
+DewXp	pickup.xp	-	Variant	Player	100	0.56	0.98	1.02	0	0	0.07	2	-	Battle/Battle_Audio_PickupDewXp_01.wav|Battle/Battle_Audio_PickupDewXp_02.wav
+LevelUp	reward.level	-	Single	UI	48	0.85	1	1	0	0	0	1	-	Battle/Battle_Audio_RewardLevelUp.wav
+CardFly	card.fly	-	Single	UI	56	0.76	1	1	0	0	0	1	-	UI/Battle_Audio_ItemChoiceBadgeFly.wav
+CardExit	card.exit	-	Single	UI	56	0.8	1	1	0	0	0	1	-	UI/Battle_Audio_ItemChoiceExit.wav
+CardReveal	card.reveal	-	Sequence	UI	80	0.55	1	1	0	0	0	3	-	UI/Battle_Audio_ItemChoiceRevealCard01.wav|UI/Battle_Audio_ItemChoiceRevealCard02.wav|UI/Battle_Audio_ItemChoiceRevealCard03.wav
+CardSelect	card.select	-	Single	UI	48	0.82	1	1	0	0	0	1	-	UI/Battle_Audio_ItemChoiceSelect.wav

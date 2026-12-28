@@ -20,6 +20,7 @@ namespace S.Battle
         protected override void CollectAndRelease()
         {
             Session.Collect(xp);
+            if (Session.Playing) Session.Sounds.Play(SfxId.DewXp);
             Session.Crystals.Release(this);
         }
     }

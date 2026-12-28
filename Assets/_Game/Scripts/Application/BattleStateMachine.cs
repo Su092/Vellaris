@@ -22,6 +22,7 @@ namespace S.AppServices
             if (change.ClearShop) session.ClearActiveShop();
 
             Current = next;
+            session.Sounds.Transition(next);
             bool playing = change.Playing;
             Time.timeScale = playing ? 1f : 0f;
             // Enabling menus can show rewards immediately, including consecutive Upgrade screens.

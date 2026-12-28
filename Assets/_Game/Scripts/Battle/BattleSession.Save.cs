@@ -151,6 +151,7 @@ namespace S.Battle
             if (saved.offers != null && saved.offers.Length > 0)
             {
                 rewards.Restore(saved.source, Array.ConvertAll(saved.offers, Parts.Migrate), saved.selected);
+                if (saved.source == RewardSource.Level) Sounds.MarkOffers(Offers);
                 if (saved.source == RewardSource.EliteChest)
                     ChestGun = Array.Find(menus.WeaponChoices, w => w.Frame == saved.chestGun);
             }

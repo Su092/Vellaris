@@ -71,6 +71,7 @@ namespace S.EditorTools.Balance
         static void CheckBaseline()
         {
             BalanceCatalogBuilder.CheckCurrent();
+            S.EditorTools.Audio.SfxCatalogBuilder.Check();
             var prebuiltAsset = Resources.Load<BalanceCatalogAsset>(UnityBalanceBootstrap.CatalogResourcePath);
             Require(prebuiltAsset != null && !string.IsNullOrEmpty(prebuiltAsset.partsTsv),
                 "BalanceCatalog.asset failed to serialize MonoScript or load from Resources");

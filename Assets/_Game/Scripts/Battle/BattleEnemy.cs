@@ -51,6 +51,8 @@ namespace S.Battle
         GameObject bossGuide;
         bool dropHeart, dropMagnet;
         bool attacking, resolved, dead, splashPending, lootPending;
+        bool killedByPlayer;
+        BomberWarning warning;
         Vector3 strafe;
         SummonThreat threat;
         internal SummonAgent AggroTarget => threat.Target;
@@ -216,6 +218,8 @@ namespace S.Battle
             knockbackVelocity = saved.knockbackVelocity;
             motor.rotation = saved.rotation;
             if (attacking) Play(spec.attack, saved.attackAge);
+            if (attacking && !resolved && spec.role == EnemyRole.Bomber)
+                warning.Begin(session.Sounds, this, spec.attack.length * spec.impactTime, saved.attackAge);
         }
 
         void ResetSpawnState()
@@ -244,7 +248,8 @@ namespace S.Battle
             session.Crowd.Add(crowdAgent);
 
             threat = default;
-            attacking = resolved = dead = splashPending = lootPending = false;
+            warning.Cancel(session.Sounds);
+            attacking = resolved = dead = splashPending = lootPending = killedByPlayer = false;
             cooldown = 0f;
             nextHitTime = 0f;
         }
@@ -351,6 +356,7 @@ namespace S.Battle
 
         void OnDisable()
         {
+            if (session) warning.Cancel(session.Sounds);
             if (session && session.Contours && spec != null && spec.elite && !IsBoss) session.Contours.Untrack(body);
             if (!PracticeTarget && session && session.Crowd) session.Crowd.Remove(crowdAgent);
         }
@@ -460,6 +466,8 @@ namespace S.Battle
                 if (!resolved && spec.role == EnemyRole.Ranged) Face(forward);
                 float release = clip.length * spec.impactTime;
                 bool due = !resolved && clipAge >= release;
+                if (!resolved && spec.role == EnemyRole.Bomber)
+                    warning.Tick(session.Sounds, this, clipAge, release);
                 // Sample the release pose exactly, even when a slow frame crosses the attack marker.
                 SamplePose(due ? release : Mathf.Min(clipAge, clip.length), due);
                 if (due)
@@ -500,6 +508,8 @@ namespace S.Battle
                     attacking = true;
                     resolved = false;
                     Play(spec.attack);
+                    if (spec.role == EnemyRole.Bomber)
+                        warning.Begin(session.Sounds, this, spec.attack.length * spec.impactTime);
                 }
             }
             else
@@ -622,6 +632,7 @@ namespace S.Battle
             var victim = AggroTarget;
             Vector3 target = victim?.Aim ?? session.PlayerAimPosition;
             bool clear = !Physics.Linecast(start, target, BattleSession.MapMask);
+            if (spec.role == EnemyRole.Melee) session.Sounds.PlayAt(SfxId.Melee, start);
             if (spec.role == EnemyRole.Ranged)
             {
                 if (!clear) return;
@@ -632,6 +643,7 @@ namespace S.Battle
                 float shotRange = stats.EnemyShotRange > 0f ? stats.EnemyShotRange : 25f;
                 BattleProjectile.Launch(session, start, dir,
                     new Shot { Damage = damage, Speed = shotSpeed, Radius = shotRadius, Range = shotRange }, false);
+                session.Sounds.PlayAt(SfxId.Ranged, start);
                 Vector3 back = Vector3.ProjectOnPlane(-dir, Vector3.up).normalized;
                 if (stats.ShotRecoil > 0f)
                     PushOutward(back == Vector3.zero ? -transform.forward : back, stats.ShotRecoil);
@@ -639,6 +651,8 @@ namespace S.Battle
             else if (spec.role == EnemyRole.Bomber)
             {
                 float blast = stats.BomberBlastRadius > 0f ? stats.BomberBlastRadius : 3.2f;
+                warning.Cancel(session.Sounds);
+                session.Sounds.PlayAt(SfxId.BomberBlast, start);
                 session.Summons.Blast(start, blast, damage);
                 if (Vector3.ProjectOnPlane(session.transform.position - transform.position, Vector3.up).sqrMagnitude <= blast * blast &&
                     !Physics.Linecast(start, session.PlayerAimPosition, BattleSession.MapMask)) session.DamagePlayer(damage);
@@ -725,6 +739,8 @@ namespace S.Battle
             using var trace = new BattleFrameTrace.Span(FrameTask.Death);
 #endif
             dead = true;
+            killedByPlayer = playerKill;
+            warning.Cancel(session.Sounds);
             focusHits = 0;
             if (session.AmmoArt) session.AmmoArt.ClearFocus(this);
             if (bossGuide) bossGuide.SetActive(false);
@@ -782,6 +798,7 @@ namespace S.Battle
             if (splashPending && !body.enabled)
             {
                 splashPending = false;
+                if (killedByPlayer) session.Sounds.PlayAt(SfxId.InkSplash, transform.position);
                 EnemyInkSplash.Spawn(transform, Vector3.Scale(inkSize, visual.transform.lossyScale),
                     session.inkSplashMaterial, session, body: body);
             }

@@ -5,10 +5,11 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using UnityEngine;
+using Unity.Profiling;
 
 namespace S.Battle
 {
-    internal enum FrameTask { Spawn, Shot, Hit, Death, Drop, OrbCreate, DeathPose, InkBuild, InkDeform, Retire, Collect, InkFootprints, InkMesh, InkSurface, EnemyAI, MoveEnemy, LivePose, ProjectileStep, GrassSubmit, HudGUI }
+    internal enum FrameTask { Spawn, Shot, Hit, Death, Drop, OrbCreate, DeathPose, InkBuild, InkDeform, Retire, Collect, InkFootprints, InkMesh, InkSurface, EnemyAI, MoveEnemy, LivePose, ProjectileStep, GrassSubmit, HudGUI, Audio }
 
     // Main-thread intervals are inclusive; nested intervals must not be added together.
     internal static class BattleFrameTrace
@@ -16,8 +17,13 @@ namespace S.Battle
         internal static bool Active { get; private set; }
         internal static string Mode { get; private set; }
         const int Capacity = 65536;
-        const int Tasks = (int)FrameTask.HudGUI + 1;
+        const int Tasks = (int)FrameTask.Audio + 1;
         struct Cell { public long ticks; public int calls; }
+        static long[] audioBytes;
+        static int[] audioAllocations;
+        static ProfilerRecorder audioRecorder;
+        static bool recordAudioAllocations;
+
         struct Frame
         {
             public int number, cycle, kills, alive, dying, collections;
@@ -41,12 +47,19 @@ namespace S.Battle
 
         internal readonly struct Span : IDisposable
         {
-            readonly long start;
+            readonly long start, allocationStart;
             readonly FrameTask task;
             internal Span(FrameTask task, bool measure = true)
             {
                 this.task = task;
+                if (measure && Active && index >= 0 && task == FrameTask.Audio && recordAudioAllocations)
+                {
+                    audioRecorder.Reset();
+                    audioRecorder.Start();
+                }
                 start = measure && Active && index >= 0 ? Stopwatch.GetTimestamp() : 0;
+                allocationStart = start != 0 && task == FrameTask.Audio && hasAllocationCounter
+                    ? GC.GetAllocatedBytesForCurrentThread() : -1;
             }
             public void Dispose()
             {
@@ -54,6 +67,14 @@ namespace S.Battle
                 ref var cell = ref cells[index, (int)task];
                 cell.ticks += Stopwatch.GetTimestamp() - start;
                 cell.calls++;
+                if (allocationStart >= 0)
+                    audioBytes[index] += GC.GetAllocatedBytesForCurrentThread() - allocationStart;
+                else if (task == FrameTask.Audio && recordAudioAllocations)
+                {
+                    audioRecorder.Stop();
+                    // GC.Alloc is a marker. Its Value need not represent bytes.
+                    audioAllocations[index] += audioRecorder.Count;
+                }
             }
         }
 
@@ -61,19 +82,28 @@ namespace S.Battle
         {
             Directory.CreateDirectory(output);
             frames = new Frame[Capacity];
+            audioBytes = new long[Capacity];
+            audioAllocations = new int[Capacity];
             cells = new Cell[Capacity, Tasks];
             Mode = mode;
             directory = output;
             index = -1;
+            // Mono may expose a GC byte counter that always returns 0. Probe before trusting it.
+            audioRecorder = new ProfilerRecorder(ProfilerCategory.Memory, "GC.Alloc", 256,
+                ProfilerRecorderOptions.CollectOnlyOnCurrentThread);
+            if (audioRecorder.Valid) audioRecorder.Start();
             long before = GC.GetAllocatedBytesForCurrentThread();
             var probe = new byte[4096];
             hasAllocationCounter = GC.GetAllocatedBytesForCurrentThread() - before >= probe.Length;
             GC.KeepAlive(probe);
+            if (audioRecorder.Valid) audioRecorder.Stop();
+            recordAudioAllocations = !hasAllocationCounter && audioRecorder.Valid && audioRecorder.Count > 0;
             environment = $"mode={mode}\nunity={Application.unityVersion}\neditor={Application.isEditor}\n" +
                 $"gpu={SystemInfo.graphicsDeviceName}\napi={SystemInfo.graphicsDeviceType}\ncpu={SystemInfo.processorType}\n" +
                 $"resolution={Screen.width}x{Screen.height}\nquality={QualitySettings.names[QualitySettings.GetQualityLevel()]}\n" +
                 $"vsync={QualitySettings.vSyncCount}\ntarget_fps={Application.targetFrameRate}\n" +
                 $"allocation_counter={hasAllocationCounter}\nstopwatch_hz={Stopwatch.Frequency}\nengine_timing={FrameTimingManager.IsFeatureEnabled()}\nengine_cpu_timer_hz={FrameTimingManager.GetCpuTimerFrequency()}\n";
+            environment += $"audio_alloc_recorder={recordAudioAllocations}\n";
             environment += "hud_hidden=" + (Array.IndexOf(Environment.GetCommandLineArgs(), "-traceHideHud") >= 0) + "\n";
             Active = true;
         }
@@ -115,7 +145,7 @@ namespace S.Battle
             {
                 csv.Write("frame,cycle,update_start_ticks,windows_qpc,t_s,wall_ms,fps,kills,alive,dying,x,z,main_alloc_B,gc0");
                 foreach (string name in names) csv.Write($",{name}_n,{name}_ms");
-                csv.WriteLine();
+                csv.WriteLine(",Audio_alloc_B,Audio_gc_events");
                 gpu.WriteLine("observed_at_frame,engine_start_timestamp,cpu_frame_ms,main_ms,present_wait_ms,render_thread_ms,gpu_ms");
                 ulong previous = 0;
                 for (int i = 0; i <= index; ++i)
@@ -128,7 +158,9 @@ namespace S.Battle
                         r.kills,r.alive,r.dying,r.x,r.z,r.allocated,r.collections));
                     for (int j = 0; j < Tasks; j++)
                         csv.Write(string.Format(CI,",{0},{1:F4}",cells[i,j].calls,cells[i,j].ticks*1000d/Stopwatch.Frequency));
-                    csv.WriteLine();
+                    int events = recordAudioAllocations ? audioAllocations[i] : -1;
+                    long bytes = hasAllocationCounter ? audioBytes[i] : events == 0 ? 0 : -1;
+                    csv.WriteLine($",{bytes},{events}");
                     var e = r.engine;
                     if (e.frameStartTimestamp == 0 || e.frameStartTimestamp == previous) continue;
                     previous = e.frameStartTimestamp;
@@ -139,6 +171,9 @@ namespace S.Battle
             }
             File.WriteAllText(Path.Combine(directory,"run.txt"),environment+"outcome="+outcome+"\n");
             frames = null;
+            if (audioRecorder.Valid) audioRecorder.Dispose();
+            audioBytes = null;
+            audioAllocations = null;
             cells = null;
             Mode = null;
         }

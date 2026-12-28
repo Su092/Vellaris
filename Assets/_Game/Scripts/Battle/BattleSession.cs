@@ -170,9 +170,17 @@ namespace S.Battle
             normalHeartDropChance = catalog.Economy.NormalHeartChance;
         }
 
+        internal readonly Sfx Sounds = new Sfx();
+        bool levelSoundPending;
+
         void Awake()
         {
-            try { InitializeSession(); }
+            try
+            {
+                InitializeSession();
+                // A rejected arrival can return without throwing. The loading overlay owns the retry.
+                if (RunContext.Unclaimed == null) Sounds.Begin(gameObject.scene, practiceRange, Screen);
+            }
             catch (Exception ex) when (RunContext.Unclaimed != null)
             {
                 enabled = false;
@@ -184,6 +192,7 @@ namespace S.Battle
         void InitializeSession()
         {
             BindRules(GameDataCatalog.Current);
+            Sounds.Prepare();
             gameObject.layer = PlayerLayer;
             playerView = GetComponent<BattlePlayerView>();
             Crowd = gameObject.AddComponent<BattleCrowd>();
@@ -435,6 +444,7 @@ namespace S.Battle
         {
             bool paying = Gun.Channeling;
             StopBeamUnlessFocus(shot);
+            Sounds.Fire(Catalog.GetWeapon(EquippedFrame).WeaponAssetKey, playerView.ThirdPerson);
             playerView.PlayShot(shot.Kind == Part.ChargeLaser || !target.HasValue &&
                 Gun.Mode == AttackMode.FullAuto && shot.Kind == Part.FocusCore);
             FireOne(shot, true);
@@ -745,8 +755,15 @@ namespace S.Battle
             using var trace = new BattleFrameTrace.Span(FrameTask.Collect);
 #endif
             if (Carries(MagicItem.Prism)) amount += amount / 4;
-            Run.AddXp(amount);
+            AddExperience(amount);
             if (Run.Pending > 0 && Playing) NextReward();
+        }
+
+        void AddExperience(int amount)
+        {
+            int before = Run.Level;
+            Run.AddXp(amount);
+            levelSoundPending |= Run.Level > before;
         }
 
         void NextReward() => BeginReward(RewardSource.Level);
@@ -754,7 +771,7 @@ namespace S.Battle
         internal void OpenChestReward(int xp, Part[] preferred)
         {
             Run.AwardWater(Catalog.Economy.ChestOpenWater + (Carries(MagicItem.Purse) ? 20 : 0));
-            Run.AddXp(xp);
+            AddExperience(xp);
             BeginReward(RewardSource.EliteChest, preferred);
         }
 
@@ -904,6 +921,11 @@ namespace S.Battle
         void BeginReward(RewardSource source, Part[] preferred = null)
         {
             rewards.Begin(source, preferred);
+            if (source == RewardSource.Level && levelSoundPending)
+            {
+                levelSoundPending = false;
+                Sounds.Play(SfxId.LevelUp);
+            }
             if (source == RewardSource.EliteChest)
             {
                 var pool = Array.FindAll(menus.WeaponChoices, w => !weaponConfigs.ContainsKey(w.Frame));
@@ -996,6 +1018,7 @@ namespace S.Battle
 
         void OnDestroy()
         {
+            Sounds.End();
             if (Hud) Hud.PauseRequested -= Pause;
             Summons?.Clear();
             Scheduler?.Clear();

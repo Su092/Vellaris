@@ -12,6 +12,9 @@ namespace S.Infrastructure.Content
         const string SpecialAmmoPrefix = "SpecialAmmo/";
         const string EliteContourShaderPath = "Battle_Shader_EliteContour";
 
+        static SfxCatalog sfx;
+        internal static SfxCatalog SoundEffects => sfx ? sfx : sfx = Resources.Load<SfxCatalog>("Audio/SfxCatalog");
+
         static bool loaded;
         static readonly Dictionary<Part, InstrumentRound> roundCores = new Dictionary<Part, InstrumentRound>();
         static readonly Dictionary<string, Mesh> specialMeshes = new Dictionary<string, Mesh>();

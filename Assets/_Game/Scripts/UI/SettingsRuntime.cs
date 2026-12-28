@@ -16,6 +16,7 @@ namespace S
             DontDestroyOnLoad(host);
             host.AddComponent<SettingsRuntime>();
             host.AddComponent<SceneMusicPlayer>();
+            host.AddComponent<SfxRuntime>();
         }
 
         void OnEnable()

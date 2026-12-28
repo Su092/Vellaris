@@ -251,7 +251,12 @@ namespace S.Battle
             Support?.Restore();
             Sway?.Restore();
             roll?.Restore();
+            double previousStride = locomotion.StrideCycles;
             locomotion.Advance(dt, velocity);
+            if (battle && battle.Sounds.Meadow && controller.isGrounded && !IsRolling &&
+                velocity.x * velocity.x + velocity.z * velocity.z > .01f &&
+                System.Math.Floor(previousStride * 2) < System.Math.Floor(locomotion.StrideCycles * 2))
+                battle.Sounds.Play(SfxId.GrassStep);
             if (useShoulderCamera) UpdateCamera(dt);
             else bodyRoot.localPosition = handsOffset - Vector3.up * (RunHandsDrop * locomotion.RunWeight);
             if (weapon)

@@ -8,6 +8,7 @@ namespace S.Player
     // A render-only shell. The controller, eye and gameplay transforms never roll.
     internal sealed class QingciRoll
     {
+        internal const float UnfoldAt = .845f;
         const float WobbleFrequency = .30f;
         readonly float radius, capsuleRadius;
         readonly MeshCollider groundMesh;
@@ -86,7 +87,7 @@ namespace S.Player
             }
             previousTime = remaining;
             float t = 1f - Mathf.Clamp01(remaining / PlayerDef.SprintTime);
-            float fold = Ease(.012f, .14f, t) * (1f - Ease(.845f, .995f, t));
+            float fold = Ease(.012f, .14f, t) * (1f - Ease(UnfoldAt, .995f, t));
             if (rolling)
             {
                 velocity.y = 0f;

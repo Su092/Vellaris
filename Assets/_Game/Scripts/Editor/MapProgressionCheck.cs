@@ -163,14 +163,19 @@ public static class MapProgressionCheck
         var single = Object.FindAnyObjectByType<BattleSession>();
         Check(single.IsTestBattle && single.FinalStage && single.MapId == "Map08", "single map mode");
         CheckLiquid(single);
+        var sound = S.SfxRuntime.Instance;
+        var oldSession = single.Sounds;
         single.Restart();
         while (SceneLoadingView.IsLoading) yield return null;
         single = Object.FindAnyObjectByType<BattleSession>();
         Check(single.IsTestBattle && single.MapId == "Map08", "test restart");
+        Check(sound.Session == single.Sounds && sound.Session != oldSession &&
+            !sound.Pools[(int)S.SfxBus.Ambience].voices[0].Active, "restart retained sound session");
         CheckLiquid(single);
         RoomTestVisit.ReturnToLobby();
         while (SceneLoadingView.IsLoading) yield return null;
 
+        Check(sound.Session == null && sound.Pools.All(p => p.voices.All(v => !v.Active)), "lobby sound leak");
         step = "room";
         yield return null;
         var setup = S.AppServices.PreparationStore.Load();
@@ -223,6 +228,8 @@ public static class MapProgressionCheck
             }
             Check(game.Playing && !game.IsTestBattle && game.Stage == stage && seen.Add(game.MapId), "route or HUD");
             CheckLiquid(game);
+            Check(sound.Session == game.Sounds &&
+                sound.Pools[(int)S.SfxBus.Ambience].voices[0].Active == (game.MapId == "Map01"), "arrival ambience");
             Debug.Log($"Map test {stage} {game.MapId}");
             Check(Mathf.Approximately(game.pickupRadius, game.Catalog.Player.PickupRadius + 1.25f), "pickup bonus lost or stacked");
             int expected = stage == 1 ? 0 : 2;
@@ -275,6 +282,7 @@ public static class MapProgressionCheck
             var bossBeam = boss.transform.Find("Boss guide").GetComponent<LineRenderer>();
             Check(bossBeam.enabled && bossBeam.startColor.r > .9f && bossBeam.startColor.g < .3f, "red boss beacon");
             int before = game.Kills;
+            int reveals = sound.Stats[(int)S.SfxId.CardReveal].requests;
             boss.Hit(float.MaxValue, Vector3.zero, active);
             Check(!bossBeam.gameObject.activeSelf && game.UnopenedChests == 2, "death beacon or chest count");
             Check(run.FusionCharges == stage, "boss fusion grant");
@@ -289,6 +297,10 @@ public static class MapProgressionCheck
                 Check(game.Screen == ScreenState.Victory && !game.ExitPortal && game.Offers == null &&
                     game.Hud.GetComponentInChildren<BattleSettlementView>() && !game.Travel(),"final victory");
                 Check(game.DamageFor(active) > damage,"final blow");
+                float fade = Time.unscaledTime + .45f;
+                while (Time.unscaledTime < fade) yield return null;
+                Check(sound.Pools.All(p => p.voices.All(v => !v.Active)), "victory sound leak");
+                Debug.Log("SFX PROGRESSION PASS");
                 yield break;
             }
             step = "reward " + stage;
@@ -312,6 +324,7 @@ public static class MapProgressionCheck
             Check(claim.isActiveAndEnabled && claim.interactable && game.Offers == offers && game.ChestPicks == 2,
                 "reopening changed boss picks");
             if (stage == 2) while (run.FreeBagSlots > 0) run.StoreReward(Parts.Available[0]);
+            Check(sound.Stats[(int)S.SfxId.CardReveal].requests == reveals, "boss replayed level cards");
             int free = run.FreeBagSlots;
             claim.onClick.Invoke();
             if (free < 2)
@@ -365,6 +378,8 @@ public static class MapProgressionCheck
             {
                 step = "retry stage 3";
                 while (!GameObject.Find("Transfer failed")) yield return null;
+                Check(sound.Session == null && sound.Pools.All(p => p.voices.All(v => !v.Active)),
+                    "rejected arrival bound sound");
                 var rejected = S.AppServices.RunContext.Unclaimed;
                 Check(rejected.Index == 2 && rejected.State == run, "pending transfer lost");
                 Object.FindAnyObjectByType<SceneLoadingView>().Recover(false);

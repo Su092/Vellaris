@@ -1,0 +1,7 @@
+id	capacity	playGain	overlayGain	resultGain	fadeSec
+# 独立分组	音源数	游玩倍率	暂停及弹窗倍率	结算倍率	状态过渡秒
+Player	5	1	0	0	0.03
+World	9	1	0	0	0.03
+Danger	4	1	0	0	0.03
+UI	6	1	1	0	0.03
+Ambience	1	1	0.25	0	0.35
