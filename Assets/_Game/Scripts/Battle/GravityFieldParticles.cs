@@ -21,6 +21,8 @@ namespace S.Battle
         static readonly int CollapsePhase = Shader.PropertyToID("_CollapsePhase");
         const int MaxGrid = 25;
         int grid;
+        S.World.GrassForces gusts;
+        CoreBrush brush;
         MeshRenderer rim, distortion;
         Mesh terrainRim;
         Vector3[] profile, fitted;
@@ -176,6 +178,8 @@ namespace S.Battle
         // Cache the static terrain once per impact. Neither the pulse nor the collapse performs raycasts.
         internal void BindSurface(SpecialAmmoPresentation art, MeshCollider ground, bool found, float areaScale)
         {
+            brush = art.Brush;
+            gusts = art.Gusts;
             grounded = found;
             if (!grounded)
             {
@@ -267,6 +271,9 @@ namespace S.Battle
             float spread = Mathf.Lerp(.08f * detailRadius / radius, 1f, opening);
 
             FitRim(radius * spread * fade);
+            gusts?.Hold(this, system.transform.position, radius * spread * fade,
+                -(.59f + .29f * Mathf.Exp(-since * 9f)) * fade);
+            brush.Gravity(orb.position, system.transform.position, size * scale, radius * spread * fade, age + tail, since, end);
             float flash = 1f - Mathf.SmoothStep(0f, 1f, since / .24f);
             rimProperties.SetVector(RimState, new Vector4(age * .65f + seed, flash, fade, 0f));
             rim.SetPropertyBlock(rimProperties);

@@ -183,10 +183,11 @@ public static class WeaponCyclePlayCheck
                 var row = game.Catalog.GetPartText(identity[i]);
                 Check(BattleItemChoiceBuilder.ShowsIcon(cards[i].iconImage, identity[i]), "Reward icon " + identity[i]);
                 Check(cards[i].nameText.text == Parts.Name(identity[i]) &&
-                    cards[i].descText.text == row.HighlightedDescription(1, detailed).Replace("#943B59", "#FFF678"), "Selection text " + identity[i]);
+                    cards[i].descText.text.Replace("\n", "") == row.HighlightedDescription(1, detailed).Replace("#943B59", "#FFF678"), "Selection text " + identity[i]);
             }
             Check(weapon == null || weapon.weaponEffect.gameObject.activeSelf &&
-                weapon.weaponEffect.text == S.GameText.WeaponEffect(game.ChestGun.Frame, detailed), "Weapon effect description mode");
+                string.IsNullOrEmpty(weapon.tagText.text) && weapon.descText.text.Split('\n').Length == 4 &&
+                weapon.weaponEffect.text.Replace("\n", "") == S.GameText.WeaponEffect(game.ChestGun.Frame, detailed), "Weapon effect description mode");
             Check(weapon == null || BattleItemChoiceBuilder.ShowsNoIcon(weapon.iconImage), "Weapon card inherited a part ID");
             Check(game.Offers == identity && picks == game.ChestPicks && gunText == weapon?.descText.text,
                 "Changing description must preserve offers, selections and weapon card");
@@ -252,7 +253,7 @@ public static class WeaponCyclePlayCheck
         var pointer = new PointerEventData(EventSystem.current);
         mergedSlot.OnPointerEnter(pointer);
         var expected = BattleItemChoiceView.GetInfo(offered, 2).Description;
-        Check(stationView.detail.tier.text == "II" && stationView.detail.description.text.EndsWith(expected) &&
+        Check(stationView.detail.tier.text == "II" && stationView.detail.description.text.Replace("\n", "").EndsWith(expected) &&
             expected != BattleItemChoiceView.GetInfo(offered).Description, "merged slot shows level II effect values");
         mergedSlot.OnPointerExit(pointer);
         Check((bool)Call("MovePart",1,bagStart) && (bool)Call("MovePart",0,11),"last slot usable at station");

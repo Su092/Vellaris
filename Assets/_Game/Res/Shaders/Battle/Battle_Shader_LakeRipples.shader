@@ -1,11 +1,18 @@
 Shader "Battle/Lake Ripples"
 {
-    Properties { [HideInInspector] _WaterAge("Seconds", Float) = 0 }
+    Properties
+    {
+        [HideInInspector] _WaterAge("Seconds", Float) = 0
+        [PerRendererData] _MainTex ("Porcelain atlas", 2D) = "white" {}
+        [PerRendererData] _PorcelainGrey ("Porcelain grey mix", Range(0,1)) = 0
+        [PerRendererData] _DewFinish ("Dew splash glaze", Range(0,1)) = 0
+    }
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" }
         Pass
         {
+            Tags { "LightMode"="ForwardBase" }
             Offset -1, -1
             Cull Off
             ZWrite Off
@@ -15,15 +22,16 @@ Shader "Battle/Lake Ripples"
             #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
-            #include "../Arena/Arena_Shader_Palette.cginc"
-            float _WaterAge, _GameFxFade, _ArenaNightBlend;
+            #include "Battle_Shader_Porcelain.cginc"
+            float _WaterAge, _GameFxFade;
 
             struct Input { float4 vertex : POSITION; float3 delta : TEXCOORD0; float4 stamp : TEXCOORD1; float4 shape : TEXCOORD2; };
-            struct Output { float4 pos : SV_POSITION; float3 delta : TEXCOORD0; float4 stamp : TEXCOORD1; float4 shape : TEXCOORD2; };
+            struct Output { float4 pos : SV_POSITION; float3 delta : TEXCOORD0; float4 stamp : TEXCOORD1; float4 shape : TEXCOORD2; float3 view : TEXCOORD3; };
             Output vert(Input v)
             {
                 Output o;
                 o.pos = UnityObjectToClipPos(v.vertex);
+                o.view = WorldSpaceViewDir(v.vertex);
                 o.delta = v.delta;
                 o.stamp = v.stamp;
                 o.shape = v.shape;
@@ -101,7 +109,7 @@ Shader "Battle/Lake Ripples"
                 float glint = saturate(.5 + .5*sin(dir.x*7 + dir.y*4 + seed + t*1.8));
                 // Retract the contour at the end of each stamp's life.
                 float remaining = 1 - smoothstep(.76,1,t/life);
-                float wave, foam, filled, shine;
+                float wave, foam, filled, extent;
                 if (i.stamp.w > .5)
                 {
                     float wet = smoothstep(0,.22,t) * remaining;
@@ -110,26 +118,35 @@ Shader "Battle/Lake Ripples"
                     float lead = 1 - pow(1 - saturate(t/.36),2);
                     wave = crest(r,lead,.012,aa)*(1-smoothstep(.29,.52,t))*(.55+.45*glint);
                     foam = crest(r,lead-.034,.025,aa)*(1-smoothstep(.15,.55,t));
-                    float rim = crest(d,wet,.034,edgeAA)*(.34+glint);
-                    shine = filled * (rim*.78 + .18*glint);
+                    extent = wet;
                 }
                 else
                 {
                     float spread = smoothstep(0,.115,t);
                     float edge = (.36+.64*spread)*remaining;
                     filled = step(d,edge);
-                    shine = filled * crest(d,edge*.78,.087,edgeAA)*smoothstep(.35,.95,glint)*spread;
+                    extent = edge;
                     wave = 0;
                     foam = crest(r,.29+.61*saturate(t/.22),.055,aa)*(1-smoothstep(.06,.25,t));
                 }
                 float alpha = max(filled, saturate(wave*.92 + foam*.36));
+                // Delta is the terrain position relative to the stamp, in radius units.
+                // Use its tangents and the actual animated contour to round just the lip.
+                float3 dx = ddx(i.delta), dy = ddy(i.delta);
+                float3 plane = cross(dx,dy);
+                float3 up = normalize(plane) * (plane.y < 0 ? -1 : 1);
+                float3 grad = cross(dy * ddx(d) - dx * ddy(d), plane);
+                float3 outward = grad * rsqrt(max(1e-30, dot(grad,grad)));
+                float q = saturate(d / max(.001,extent));
+                float lip = smoothstep(lerp(.54,.87,i.stamp.w), 1, q);
+                float slope = lerp(.32,.045,i.stamp.w) * q*q + 1.6*lip;
+                float3 normal = normalize(up + outward * slope * filled);
                 clip(alpha - .001);
-                // Match the original Qingci white glaze on the illuminated water droplets.
-                float3 light = lerp(float3(1,.98,.97), float3(.89,.86,.99), _ArenaNightBlend);
-                light += float3(-.02,.02,-.09) * _ArenaGreenBlend;
-                float porcelain = lerp(.99,.50,.17) * lerp(1,.90,_ArenaNightBlend);
-                float glimmer = saturate(wave*1.7+foam*.32+shine);
-                half4 col = OutputColour(light * lerp(porcelain,1,glimmer));
+
+                // Same plain glaze patch as the contact stain mesh.
+                float3 light;
+                float3 colour = ShadePorcelain(float2(.05,.05), normal, i.view, 0, 0, light);
+                half4 col = OutputColour(lerp(colour, light, saturate(wave*1.7 + foam*.32)));
                 // Match the projectile's screen-door transition during scene fades.
                 if (_GameFxFade > 0)
                     clip(frac(52.982 * frac(dot(i.pos.xy, float2(.06711056, .00583715)))) - _GameFxFade);

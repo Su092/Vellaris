@@ -287,6 +287,7 @@ namespace S.AppServices.SpecialAmmoServices
                 game.Contact(shot, null, wall.point, wall.normal, dir, shot.Damage);
             }
             var end = origin + dir * reach;
+            game.AmmoArt.Gusts?.Sweep(null, origin, end, .72f+shot.Radius, .82f+.39f*shot.BeamFraction, 0f);
             game.Combat.LeaveTrail(shot, origin, end);
             game.Combat.ReturnOnce(shot, end, -dir);
         }

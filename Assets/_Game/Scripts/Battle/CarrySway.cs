@@ -25,9 +25,9 @@ namespace S.Battle
             applied = false;
         }
 
-        internal Quaternion Apply(Quaternion basis, float time, float stride, float lateral, float weight, bool fullBody)
+        internal Quaternion Apply(Quaternion basis, float time, float stride, float lateral, float weight, bool fullBody, float lowered)
         {
-            if (weight <= 0f) return Quaternion.identity;
+            if (weight <= 0f && lowered <= 0f) return Quaternion.identity;
             leftPose = left.localRotation;
             rightPose = right.localRotation;
             applied = true;
@@ -40,6 +40,10 @@ namespace S.Battle
                 weight * swing * stride + gain * lift,
                 gain * (1.6f * drift + 3.2f * lateral + 2f * stride),
                 gain * (1.3f * breath - 2.6f * stride));
+            // Turn the arm and its grip together around the shoulder, including retargeted rigs.
+            if (lowered > 0f)
+                held = Quaternion.Euler((fullBody ? 32f : 14f) * lowered,
+                    8f * lowered, (fullBody ? -22f : -6f) * lowered) * held;
             var free = Quaternion.Euler(
                 gain * (-12f * stride + 1.65f * Mathf.Sin(time * 2.35f - .53f)),
                 gain * (-1.4f * drift - 3f * lateral),

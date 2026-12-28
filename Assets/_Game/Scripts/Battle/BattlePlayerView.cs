@@ -38,6 +38,8 @@ namespace S.Battle
         Transform leftFoot, rightFoot;
         Quaternion armRotation = Quaternion.identity;
         float readyWeight, swayTime, swing, restWeight, shotRecovery;
+        const float RangeDrawDuration = .65f;
+        float rangeDrawLeft;
         bool hitPending;
         internal void NotifyDamage() => hitPending = true;
 
@@ -75,6 +77,8 @@ namespace S.Battle
         SkinnedMeshRenderer skin;
         Vector3 eyeLocal;
         float transition, boomDistance;
+        Vector3 previousEye, previousBoomDirection;
+        float obstacleDistance, obstacleVelocity;
         bool thirdPerson;
 
         // Keep the authored shoulder pivot and combat target independent of camera mode.
@@ -143,13 +147,71 @@ namespace S.Battle
 
         internal void SwitchRoomCharacter(PlayerRoster.Character next)
         {
-            if (battle || Character == next) return;
+            if (Character == next || battle && !battle.InRoomRange) return;
+            Rebuild(next, battle);
+            Roster.Select(next);
+            if (pendingRig != null) PrepareRangeRig(pendingRig.Fallback);
+        }
+
+        // Only the first visit needs a cold rig. Never put the preview weapon into the loadout.
+        sealed class RangeRig
+        {
+            internal PlayerRoster.Character Character;
+            internal BattleHeldWeapon Fallback, Prefab, Weapon;
+            internal Transform Root;
+            internal QingciLocomotion Motion;
+
+            internal void Release()
+            {
+                Motion.Dispose();
+                if (Root) Destroy(Root.gameObject);
+            }
+        }
+
+        RangeRig pendingRig;
+
+        internal void PrepareRangeRig(BattleHeldWeapon fallback)
+        {
+            pendingRig?.Release();
+            var prefab = Character.initialWeapon ? Character.initialWeapon : fallback;
+            var root = CreateBodyRoot(Character);
+            pendingRig = new RangeRig
+            {
+                Character = Character, Fallback = fallback, Prefab = prefab,
+                Root = root,
+                Motion = CreateLocomotion(root, Character, true, movement.Terrain),
+                Weapon = Instantiate(prefab, root, false)
+            };
+            root.gameObject.SetActive(false);
+        }
+
+        internal void SetRangeWeapon(BattleSession owner, BattleHeldWeapon selected)
+        {
+            WeaponPrefab = selected;
+            Rebuild(Character, owner);
+            rangeDrawLeft = owner ? RangeDrawDuration : 0f;
+        }
+
+        void Rebuild(PlayerRoster.Character next, BattleSession owner)
+        {
             ReleaseBody();
             bodyRoot.gameObject.SetActive(false);
             Destroy(bodyRoot.gameObject);
+            if (weaponMount)
+            {
+                weaponMount.gameObject.SetActive(false);
+                Destroy(weaponMount.gameObject);
+            }
+            weapon = null;
+            weaponMount = null;
+            handSupport = bodySupport = null;
+            handSway = bodySway = null;
+            roll = null;
+            armRotation = Quaternion.identity;
+            readyWeight = shotRecovery = swing = restWeight = 0f;
+            battle = owner;
             BuildBody(next);
-            skin.enabled = ShowingBody && movement.isActiveAndEnabled;
-            Roster.Select(next);
+            if (!battle) skin.enabled = ShowingBody && movement.isActiveAndEnabled;
         }
 
         void BuildBody(PlayerRoster.Character character)
@@ -162,10 +224,20 @@ namespace S.Battle
                 var hips = locomotion.Source.Find("Rig/Root/Bounce/Hips");
                 leftFoot = hips.Find("Leg.L/Foot.L");
                 rightFoot = hips.Find("Leg.R/Foot.R");
-                roll = new QingciRoll(controller, bodyRoot, skin, feetLocal, movement.Terrain);
+                // The tavern walker has no landscape terrain. Exclude the range floor from wall clearance.
+                roll = new QingciRoll(controller, bodyRoot, skin, feetLocal,
+                    battle.InRoomRange ? battle.ground : movement.Terrain);
                 roll.BindAccessories(weapon.gameObject);
                 UpdateWeaponMount();
             }
+        }
+
+        Transform CreateBodyRoot(PlayerRoster.Character character)
+        {
+            var root = Instantiate(character.model, transform).transform;
+            root.SetLocalPositionAndRotation(feetLocal, Quaternion.identity);
+            root.localScale = Vector3.one * ModelScale;
+            return root;
         }
 
         void BuildRig(PlayerRoster.Character character, bool armed, MeshCollider terrain)
@@ -173,15 +245,25 @@ namespace S.Battle
             Character = character;
             qingci = Roster.Qingci;
             firstPersonGrip = qingci.points.gripOffset;
-            var body = Instantiate(character.model, transform);
-            bodyRoot = body.transform;
             feetLocal = controller.center - Vector3.up * (controller.height * .5f);
+            var prepared = armed ? pendingRig : null;
+            if (prepared != null)
+            {
+                pendingRig = null;
+                if (prepared.Character != character || prepared.Prefab != WeaponPrefab)
+                {
+                    prepared.Release();
+                    prepared = null;
+                }
+            }
+            bodyRoot = prepared?.Root ?? CreateBodyRoot(character);
+            if (prepared != null) bodyRoot.gameObject.SetActive(true);
+            rackHead = bodyRoot.Find("Rig/Root/Bounce/Hips/Chest/Head");
+            headLook = Vector2.zero;
+            headOffsetApplied = false;
             if (transition == 0f) viewCamera.transform.position = FirstPersonEye;
-            bodyRoot.localPosition = feetLocal;
-            body.transform.localRotation = Quaternion.identity;
-            body.transform.localScale = Vector3.one * ModelScale;
-            skin = body.GetComponentInChildren<SkinnedMeshRenderer>();
-            locomotion = CreateLocomotion(bodyRoot, character, armed, terrain);
+            skin = bodyRoot.GetComponentInChildren<SkinnedMeshRenderer>();
+            locomotion = prepared?.Motion ?? CreateLocomotion(bodyRoot, character, armed, terrain);
             // Tavern motion installs elbow weights and volume corrections on the visible mesh.
             fullBody = skin.sharedMesh;
             // The same animated skeleton drives Qingci's hands and the third-person retarget.
@@ -199,8 +281,9 @@ namespace S.Battle
             {
                 weaponMount = new GameObject("Right hand weapon mount").transform;
                 weaponMount.SetParent(transform, false);
-                WeaponPrefab = defaultWeapon;
-                weapon = Instantiate(defaultWeapon, weaponMount, false);
+                if (!WeaponPrefab) WeaponPrefab = defaultWeapon;
+                weapon = prepared?.Weapon ?? Instantiate(WeaponPrefab, weaponMount, false);
+                if (prepared != null) weapon.transform.SetParent(weaponMount, false);
             }
             SetBodyVisible(thirdPerson && boomDistance >= BodyRevealDistance);
             locomotion.Retarget?.Apply(0f, !ShowingBody);
@@ -252,6 +335,11 @@ namespace S.Battle
             if (dt <= 0f) return;
 
             var velocity = controller.velocity;
+            if (headOffsetApplied)
+            {
+                rackHead.localRotation = sampledHead;
+                headOffsetApplied = false;
+            }
             Support?.Restore();
             Sway?.Restore();
             roll?.Restore();
@@ -269,6 +357,9 @@ namespace S.Battle
                 bool firing = !IsRolling && (input.FireHeld || input.FirePressed) && !battle.UIPointer && !battle.Clearing;
                 float ready = firing || battle.Gun.ChargeActive || battle.Gun.Channeling ||
                     battle.FocusActive || shotRecovery > 0f ? 1f : 0f;
+                // Only the entrance uses the slower lift. A shot or roll takes priority.
+                if (rangeDrawLeft > 0f)
+                    rangeDrawLeft = ready > 0f || IsRolling ? 0f : Mathf.Max(0f, rangeDrawLeft - Mathf.Min(dt, .05f));
                 bool resting = ready == 0f && battle.Gun.ReloadLeft <= 0f && !IsRolling;
                 restWeight = Mathf.MoveTowards(restWeight, resting ? 1f : 0f, dt * (resting ? 4f : 18f));
                 swayTime = Mathf.Repeat(swayTime + dt, 200f * Mathf.PI);
@@ -279,6 +370,7 @@ namespace S.Battle
                 readyWeight = Mathf.MoveTowards(readyWeight, ready, dt * (ready > readyWeight ? 10f : 4f));
             }
             ApplyBodyPose(dt, velocity, controller.isGrounded);
+            FollowRack(dt);
             hitPending = false;
             if (!battle)
             {
@@ -289,8 +381,11 @@ namespace S.Battle
             }
             var local = transform.InverseTransformDirection(velocity);
             float side = Mathf.Clamp(local.x / PlayerDef.WalkSpeed, -1f, 1f);
+            float lowered = Mathf.SmoothStep(0f, 1f, rangeDrawLeft / RangeDrawDuration);
+            if (!ShowingBody && lowered > 0f)
+                bodyRoot.localPosition += Vector3.down * (.42f * lowered);
             armRotation = Sway.Apply(ShowingBody ? transform.rotation : viewCamera.transform.rotation,
-                swayTime, swing, side * swing, Mathf.SmoothStep(0f, 1f, restWeight), ShowingBody);
+                swayTime, swing, side * swing, Mathf.SmoothStep(0f, 1f, restWeight), ShowingBody, lowered);
             float remaining = elasticMotion.rollEnabled ? movement.SprintRemaining : 0f;
             roll.Show(remaining, velocity, dt, ShowingBody,
                 elasticMotion.rollSoftness, elasticMotion.rollSpin);
@@ -299,6 +394,9 @@ namespace S.Battle
             float rollHeight = .43f * controller.radius / .34f;
             rollStrokes?.Tick(viewCamera, transform.TransformPoint(feetLocal), rollHeight,
                 velocity, remaining > 0f, !ShowingBody, dt);
+            // Lower the idle hands while inspecting a display. Keep the normal pose for an attack.
+            if (!ShowingBody && battle.RackFocus > 0f && !IsRolling)
+                bodyRoot.localPosition += Vector3.down * (.22f * battle.RackFocus * (1f - readyWeight));
             weaponMount.localScale = Vector3.one * roll.AccessoryScale;
             UpdateWeaponMount();
             weapon.Tick(battle.Gun, dt, battle.FocusActive);
@@ -345,6 +443,38 @@ namespace S.Battle
             return new Pose(grip + (fullBody ? pose : lens.rotation) * gripOffset, pose);
         }
 
+        Transform rackHead;
+        Quaternion sampledHead;
+        Vector2 headLook;
+        bool headOffsetApplied;
+
+        void FollowRack(float dt)
+        {
+            if (!battle || !battle.InRoomRange || !ShowingBody || !rackHead || IsRolling)
+            {
+                headLook = Vector2.zero;
+                return;
+            }
+            var rack = battle.RoomRack;
+            Vector2 target = Vector2.zero;
+            if (rack && rack.Engaged)
+            {
+                // Aim at the panel from the head, not from the centred camera.
+                Vector3 local = transform.InverseTransformDirection(rack.LookPoint() - rackHead.position);
+                float yaw = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
+                float pitch = -Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg;
+                target = new Vector2(Mathf.Clamp(pitch * .38f, -14f, 9f),
+                    Mathf.Clamp(yaw * .55f, -28f, 28f)) * rack.FocusAmount;
+            }
+            headLook = Vector2.Lerp(headLook, target, 1f - Mathf.Exp(-10f * dt));
+            if (headLook.sqrMagnitude < .0001f) return;
+            // Preserve the sampled idle/retarget pose and any secondary horn motion.
+            sampledHead = rackHead.localRotation;
+            var turn = Quaternion.Euler(headLook.x, headLook.y, 0f);
+            rackHead.rotation = transform.rotation * turn * Quaternion.Inverse(transform.rotation) * rackHead.rotation;
+            headOffsetApplied = true;
+        }
+
         void UpdateCamera(float dt)
         {
             transition = Mathf.MoveTowards(transition, thirdPerson ? 1f : 0f, dt / switchDuration);
@@ -362,27 +492,81 @@ namespace S.Battle
             float length = boom.magnitude;
             float wanted = length * blend;
             Vector3 direction = boom.normalized;
-            float clear = wanted;
+            // Keep the manual perspective blend independent of collision recovery.
             if (wanted > 0f)
+                boomDistance = Mathf.Min(wanted, CameraClearance(eye, direction, length, dt));
+            else
             {
-                // Cover the entire near plane, including its corners on wide screens.
-                float near = viewCamera.nearClipPlane;
-                float halfHeight = near * Mathf.Tan(.5f * viewCamera.fieldOfView * Mathf.Deg2Rad);
-                float radius = Mathf.Sqrt(near * near + halfHeight * halfHeight * (1f + viewCamera.aspect * viewCamera.aspect)) + .04f;
-                if (Physics.CheckSphere(eye, radius, BattleSession.MapMask, QueryTriggerInteraction.Ignore))
-                    clear = 0f;
-                else if (Physics.SphereCast(eye, radius, direction, out var hit, wanted, BattleSession.MapMask, QueryTriggerInteraction.Ignore))
-                    clear = Mathf.Max(0f, hit.distance - .025f);
+                previousBoomDirection = Vector3.zero;
+                boomDistance = 0f;
             }
-            boomDistance = Mathf.Min(clear, Mathf.MoveTowards(boomDistance, wanted, 16f * dt));
             lens.position = eye + direction * boomDistance;
-            bool showBody = boomDistance >= BodyRevealDistance;
+            if (battle && battle.RoomRack && dt > 0f)
+                battle.RoomRack.FrameDisplay(viewCamera, movement, dt);
+            // A small gap between hide and reveal prevents flicker while grazing a wall.
+            bool showBody = boomDistance >= (ShowingBody ? BodyRevealDistance : BodyRevealDistance + .1f);
             if (showBody != ShowingBody) SetBodyVisible(showBody);
             if (!showBody)
             {
                 float lower = Mathf.SmoothStep(0f, .55f, boomDistance / BodyRevealDistance);
                 bodyRoot.localPosition = handsOffset - Vector3.up * (RunHandsDrop * locomotion.RunWeight + lower);
             }
+        }
+
+        // Predict a short part of the camera sweep so a pillar or corner doesn't
+        // force the whole correction into the first frame that clips it.
+        float CameraClearance(Vector3 eye, Vector3 direction, float length, float dt)
+        {
+            const float lookAhead = .22f;
+            const float retractTime = .11f, returnTime = .26f;
+
+            // Cover the entire near plane, including its corners on wide screens.
+            float near = viewCamera.nearClipPlane;
+            float halfHeight = near * Mathf.Tan(.5f * viewCamera.fieldOfView * Mathf.Deg2Rad);
+            float radius = Mathf.Sqrt(near * near + halfHeight * halfHeight * (1f + viewCamera.aspect * viewCamera.aspect)) + .04f;
+            float limit = Physics.CheckSphere(eye, radius, BattleSession.MapMask, QueryTriggerInteraction.Ignore)
+                ? 0f : Cast(eye, direction);
+
+            if (dt <= 0f || previousBoomDirection == Vector3.zero)
+            {
+                obstacleDistance = limit;
+                obstacleVelocity = 0f;
+            }
+            else
+            {
+                float goal = limit;
+                float ahead = lookAhead / dt;
+                // Bound prediction during a dash or a sudden mouse turn.
+                var shift = Vector3.ClampMagnitude((eye - previousEye) * ahead, .66f);
+                var turn = Vector3.ClampMagnitude((direction - previousBoomDirection) * ahead, .5f);
+                if (limit > 0f && shift.sqrMagnitude + turn.sqrMagnitude > .0001f)
+                {
+                    float predicted = Cast(eye + shift, (direction + turn).normalized);
+                    // When already following a wall, avoid pulling too far in and
+                    // rebounding as the player stops. Anticipate deeper cuts fully.
+                    float cut = Mathf.Max(0f, limit - predicted);
+                    float weight = Mathf.SmoothStep(.5f, 1f, Mathf.InverseLerp(.62f, 1.2f, cut));
+                    goal -= cut * weight;
+                }
+
+                if ((goal - obstacleDistance) * obstacleVelocity < 0f) obstacleVelocity = 0f;
+                float damping = goal < obstacleDistance ? retractTime : returnTime;
+                obstacleDistance = Mathf.SmoothDamp(obstacleDistance, goal, ref obstacleVelocity,
+                    damping, Mathf.Infinity, dt);
+                // Never let smoothing leave the near plane inside a real obstruction.
+                if (obstacleDistance > limit)
+                {
+                    obstacleDistance = limit;
+                    obstacleVelocity = 0f;
+                }
+            }
+            previousEye = eye;
+            previousBoomDirection = direction;
+            return obstacleDistance;
+
+            float Cast(Vector3 origin, Vector3 axis) =>
+                Physics.SphereCast(origin, radius, axis, out var hit, length, BattleSession.MapMask, QueryTriggerInteraction.Ignore)
+                    ? Mathf.Max(0f, hit.distance - .025f) : length;
         }
 
         void SetBodyVisible(bool showBody)
@@ -405,10 +589,13 @@ namespace S.Battle
             Transform lens = viewCamera.transform;
             // Begin the reticle query at the player's depth so a target behind the
             // character cannot turn a forward shot back toward the camera.
-            Vector3 rayStart = lens.position + lens.forward * Mathf.Max(0f, Vector3.Dot(origin - lens.position, lens.forward));
+            Vector3 aim = battle && battle.AtWeaponRack
+                ? viewCamera.ViewportPointToRay(new Vector2(.5f, .5f) + battle.RackGaze).direction
+                : lens.forward;
+            Vector3 rayStart = lens.position + aim * Mathf.Max(0f, Vector3.Dot(origin - lens.position, aim));
             int mask = BattleSession.MapMask | (1 << BattleSession.EnemyLayer);
-            Vector3 target = Physics.Raycast(rayStart, lens.forward, out var hit, range, mask, QueryTriggerInteraction.Ignore)
-                ? hit.point : rayStart + lens.forward * range;
+            Vector3 target = Physics.Raycast(rayStart, aim, out var hit, range, mask, QueryTriggerInteraction.Ignore)
+                ? hit.point : rayStart + aim * range;
             int assist = GameSettings.Current.assist;
             if (assist > 0 && battle && (!hit.collider || hit.collider.gameObject.layer != BattleSession.EnemyLayer))
                 return battle.AssistAim(origin, target, range, assist);
@@ -428,6 +615,10 @@ namespace S.Battle
             roll?.Dispose();
         }
 
-        void OnDestroy() => ReleaseBody();
+        void OnDestroy()
+        {
+            pendingRig?.Release();
+            ReleaseBody();
+        }
     }
 }

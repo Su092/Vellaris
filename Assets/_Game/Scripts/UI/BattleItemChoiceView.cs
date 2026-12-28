@@ -117,7 +117,7 @@ namespace S.Battle.UI
             if (offers == null) return;
             // Refresh only text, preserving selection and the running card animation.
             if (chestSession && chestSession.ChestGun && offers.Length < cards.Length)
-                cards[offers.Length].weaponEffect.text = GameText.WeaponEffect(chestSession.ChestGun.Frame, value);
+                EliteChestView.SetEffect(cards[offers.Length], chestSession.ChestGun.Frame, value);
             for (int i = 0; i < offers.Length && i < cards.Length; i++)
                 if (cards[i]?.root && cards[i].root.activeSelf)
                     PartCardBinder.SetDescription(cards[i], offers[i], value);
@@ -264,7 +264,7 @@ namespace S.Battle.UI
                 }
                 else
                 {
-                    EliteChestView.BindWeapon(card, session.ChestGun, Loc.T("common.weapon"));
+                    EliteChestView.BindWeapon(card, session.ChestGun, detailed);
                     var mark = card.rarityMarks[0];
                     mark.sprite = weaponMark;
                     mark.material = null;

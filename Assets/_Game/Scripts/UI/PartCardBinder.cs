@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using S.Core;
 using UnityEngine;
 using UnityEngine.UI;
@@ -76,39 +77,94 @@ namespace S.Battle.UI
             text.verticalOverflow = VerticalWrapMode.Truncate;
             text.text = PartVisualLibrary.GetHighlightedDescription(part, 1, detailed)
                 .Replace("#943B59", "#FFF678");
-            // Unity's automatic best fit treats a Chinese sentence as one wide word.
-            // Keep the prefab size whenever the wrapped lines fit in the description box.
             if (slot.descriptionSize == 0) slot.descriptionSize = text.fontSize;
+            FitDescription(text, GameText.PartText(part)?.Description(1, detailed) ?? text.text,
+                slot.descriptionSize / TextSampling, TextSampling);
+        }
+
+        // Legacy Text favours the last ASCII space, even between a number and its unit.
+        // Wrap Chinese with the actual font metrics before inserting breaks into the rich copy.
+        internal static void FitDescription(Text text, string plain, int maximum, int sampling = 1, int minimum = 10)
+        {
+            bool chinese = Loc.Current != GameLanguage.English;
             text.resizeTextForBestFit = false;
+            text.horizontalOverflow = chinese ? HorizontalWrapMode.Overflow : HorizontalWrapMode.Wrap;
+            // The measured lines fit. Allow for canvas-scale rounding on the final baseline.
+            text.verticalOverflow = VerticalWrapMode.Overflow;
             var box = text.rectTransform.rect.size;
             var settings = text.GetGenerationSettings(box);
-            var generator = text.cachedTextGeneratorForLayout;
             settings.verticalOverflow = VerticalWrapMode.Overflow;
-            string plain = GameText.PartText(part)?.Description(1, detailed);
-            int size = slot.descriptionSize;
-            const int min = 13 * TextSampling;
-            while (size > min)
+            settings.richText = false;
+            var generator = text.cachedTextGeneratorForLayout;
+            var breaks = new List<int>();
+            int size = maximum * sampling;
+            for (; size >= minimum * sampling; size--)
             {
                 settings.fontSize = size;
-                if (generator.GetPreferredHeight(text.text, settings) <= box.y * text.pixelsPerUnit + .01f)
+                string measured = plain;
+                if (chinese && generator.Populate(plain, settings))
                 {
-                    if (plain == null || size <= slot.descriptionSize * .8f || !generator.Populate(plain, settings)) break;
-                    bool orphan = false;
-                    foreach (var line in generator.lines)
-                    {
-                        int start = line.startCharIdx;
-                        if (start > 0 && start < plain.Length && "，。；、！？）]".IndexOf(plain[start]) >= 0)
-                        {
-                            orphan = true;
-                            break;
-                        }
-                    }
-                    if (!orphan) break;
+                    breaks.Clear();
+                    Wrap(plain, generator.characters, box.x * text.pixelsPerUnit * .96f, breaks);
+                    measured = InsertBreaks(plain, breaks);
                 }
-                // Below 22 display units, fit long details in half-unit steps for readability.
-                size -= size > 22 * TextSampling ? 2 * TextSampling : 1;
+                if (generator.GetPreferredHeight(measured, settings) <= box.y * text.pixelsPerUnit * .96f) break;
             }
-            text.fontSize = size;
+            text.fontSize = Mathf.Max(size, minimum * sampling);
+            if (breaks.Count > 0) text.text = InsertBreaks(text.text, breaks);
+        }
+
+        static void Wrap(string value, IList<UICharInfo> glyphs, float width,
+            List<int> breaks)
+        {
+            int start = 0;
+            while (start < value.Length && start < glyphs.Count)
+            {
+                float used = 0f;
+                int end = start, phrase = -1;
+                for (; end < value.Length && end < glyphs.Count && value[end] != '\n'; end++)
+                {
+                    used += glyphs[end].charWidth;
+                    if (used > width) break;
+                    if (used >= width * .68f && "，。；！？".IndexOf(value[end]) >= 0) phrase = end + 1;
+                }
+                if (end >= value.Length || end >= glyphs.Count) return;
+                if (value[end] == '\n') { start = end + 1; continue; }
+                int cut = phrase > start ? phrase : end;
+                while (cut > start && !CanBreak(value[cut - 1], value[cut])) cut--;
+                start = cut > start ? cut : Mathf.Max(end, start + 1);
+                if (start < value.Length) breaks.Add(start);
+            }
+        }
+
+        static bool CanBreak(char left, char right)
+        {
+            if (" （[+−".IndexOf(left) >= 0 || " ，。；、！？）]%°".IndexOf(right) >= 0) return false;
+            return !((left <= 127 && char.IsLetterOrDigit(left) || left == '.' || left == '/') &&
+                (right <= 127 && char.IsLetterOrDigit(right) || right == '.' || right == '/'));
+        }
+
+        static string InsertBreaks(string value, List<int> breaks)
+        {
+            if (breaks.Count == 0) return value;
+            var result = new System.Text.StringBuilder(value.Length + breaks.Count);
+            int index = 0, visible = 0;
+            for (int i = 0; i < value.Length; i++)
+            {
+                if (index < breaks.Count && breaks[index] == visible)
+                {
+                    result.Append('\n');
+                    index++;
+                }
+                int close = value[i] == '<' ? value.IndexOf('>', i) : -1;
+                if (close >= 0)
+                {
+                    result.Append(value, i, close - i + 1);
+                    i = close;
+                }
+                else { result.Append(value[i]); visible++; }
+            }
+            return result.ToString();
         }
 
         static void BindScopeDots(Image[] dots, PartScope scope)

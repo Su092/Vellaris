@@ -26,7 +26,7 @@ RenderSettings:
   m_AmbientIntensity: 1
   m_AmbientMode: 3
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
-  m_SkyboxMaterial: {fileID: 2100000, guid: b3db85dcacaccec48b7747fcf20c7373, type: 2}
+  m_SkyboxMaterial: {fileID: 0}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
@@ -498,7 +498,7 @@ MonoBehaviour:
     enabled: 1
     directionalSteps: 1
     armPose: 1
-    rollEnabled: 0
+    rollEnabled: 1
     leanDegrees: 7
     elasticity: 1
     hornFollow: 1
@@ -878,8 +878,8 @@ Camera:
   m_GameObject: {fileID: 342632436}
   m_Enabled: 1
   serializedVersion: 2
-  m_ClearFlags: 1
-  m_BackGroundColor: {r: 0.93, g: 0.71, b: 0.64, a: 1}
+  m_ClearFlags: 2
+  m_BackGroundColor: {r: 0.1, g: 0.13, b: 0.21, a: 1}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
   m_FOVAxisMode: 0

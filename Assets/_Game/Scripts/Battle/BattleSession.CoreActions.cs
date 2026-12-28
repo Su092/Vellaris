@@ -228,6 +228,7 @@ namespace S.Battle
                 if (BubbleFlight.Advance(ground, ref point, ref direction, step.magnitude,
                     shot.Radius, time, dt, out var floorContact, out var impact))
                     bubble.Press(time, impact);
+                AmmoArt.Gusts?.Sweep(bubble, last, point, shot.Radius+.43f, .76f, dt);
                 Combat.LeaveTrail(shot, last, point);
                 using var nearby = PhysicsQueryService.OverlapSphere(point, shot.Radius, TargetMask);
                 for (int i = 0; i < nearby.Count; i++)
@@ -244,6 +245,7 @@ namespace S.Battle
                         spec.SecondaryRatio * (1f + (shot.Effects?.Knockback ?? 0f)));
                 }
                 bubble.Pose(point, time, floorContact);
+                if (time < shot.Life) AmmoArt.Brush.Bubble(point, shot.Radius, time, floorContact.w);
             }
             AmmoArt.Dew.Release(bubble);
             if (!Playing) yield break;

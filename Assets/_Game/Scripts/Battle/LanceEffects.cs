@@ -47,6 +47,8 @@ namespace S.Battle
         internal sealed class Wake
         {
             readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
+            static readonly int Flow = Shader.PropertyToID("_WakeFlow");
+            readonly MaterialPropertyBlock trailProperties = new MaterialPropertyBlock();
             readonly Vector3[] points = new Vector3[12];
             readonly LineRenderer line;
             readonly LanceEffects owner;
@@ -74,7 +76,7 @@ namespace S.Battle
                 line.useWorldSpace = true;
                 line.shadowCastingMode = ShadowCastingMode.Off;
                 line.receiveShadows = false;
-                line.widthCurve = AnimationCurve.Linear(0f, 1f, 1f, 0f);
+                line.textureMode = LineTextureMode.Stretch;
                 line.enabled = false;
             }
 
@@ -87,7 +89,8 @@ namespace S.Battle
                 points[0] = origin;
                 defeats = 0;
                 fade = 0f;
-                width = radius * (.56f + .08f * variant);
+                width = radius * (2.58f + .28f * variant);
+                FlowAt(0f);
                 line.positionCount = 0;
                 line.enabled = false;
                 Pose();
@@ -140,8 +143,15 @@ namespace S.Battle
                 return body.transform.TransformVector(deflection);
             }
 
+            void FlowAt(float age)
+            {
+                trailProperties.SetVector(Flow, new Vector4(age * 4.9f, .13f, defeats * .34f, 1f));
+                line.SetPropertyBlock(trailProperties);
+            }
+
             internal void Follow(Vector3 position, Vector3 heading, float radius, float age)
             {
+                FlowAt(age);
                 var tail = position - heading * (radius * 9.6f) + Release(age) * .55f;
                 if (count == 1 && Vector3.Dot(tail - points[0], heading) <= 0f) return;
                 Sample(tail);

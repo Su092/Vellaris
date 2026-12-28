@@ -13,24 +13,30 @@ namespace S.Battle.UI
         public Sprite star, crystal;
         Component owner;
         CanvasGroup ink;
-        float revealAt;
-        GunRuntime gun;
-        BattlePauseView.Slot[] equipment;
+        float revealAt, baseHeight;
+        RectTransform quality;
+        Vector2 qualityHome;
+        GunRuntime gun, primaryGun, secondaryGun;
+        BattlePauseView.Slot[] equipment, primary, secondary;
+        int descriptionSize;
 
-        internal void BindEquipment(GunRuntime current, BattlePauseView.Slot[] slots)
+        internal void BindEquipment(GunRuntime current, BattlePauseView.Slot[] slots,
+            GunRuntime other = null, BattlePauseView.Slot[] otherSlots = null)
         {
-            gun = current;
-            equipment = slots;
+            primaryGun = current;
+            primary = slots;
+            secondaryGun = other;
+            secondary = otherSlots;
         }
 
         int HighlightTargets(int source)
         {
             int count = 0;
             if (equipment == null) return count;
+            int copy = gun?.CopySource(source) ?? -1;
             for (int i = 0; i < equipment.Length; i++)
             {
-                bool affected = gun != null && (gun.CopySource(source) >= 0
-                    ? gun.CopySource(source) == i : gun.AffectsSlot(source, i));
+                bool affected = source >= 0 && gun != null && (copy >= 0 ? copy == i : gun.AffectsSlot(source, i));
                 equipment[i].target.SetAffected(affected);
                 if (affected) count++;
             }
@@ -78,7 +84,7 @@ namespace S.Battle.UI
             // must still fit the fixed tooltip when a large accessibility scale is selected.
             Fit(title, 17);
             Fit(tag, 15);
-            Fit(description, 16);
+            if (descriptionSize == 0) descriptionSize = description.fontSize;
             description.verticalOverflow = VerticalWrapMode.Truncate;
         }
 
@@ -93,6 +99,9 @@ namespace S.Battle.UI
         {
             if (!TryGetComponent(out ink)) ink = gameObject.AddComponent<CanvasGroup>();
             ink.blocksRaycasts = false;
+            baseHeight = Rect.sizeDelta.y;
+            quality = Rect.Find("Quality") as RectTransform;
+            if (quality) qualityHome = quality.anchoredPosition;
         }
 
         RectTransform Rect => (RectTransform)transform;
@@ -107,26 +116,37 @@ namespace S.Battle.UI
                 revealAt = Time.unscaledTime + .1f;
                 ink.alpha = 0f;
             }
-            SetItem(item, slot.Index);
+            int index = slot.Index;
+            bool onSecond = secondary != null && index >= 0 && index < secondary.Length &&
+                secondary[index].target == slot;
+            var slots = onSecond ? secondary : primary;
+            if (equipment != slots) HighlightTargets(-1);
+            equipment = slots;
+            gun = onSecond ? secondaryGun : primaryGun;
+            SetItem(item, index);
             Place();
         }
 
         void SetItem(ChainItem item, int index)
         {
-            if (weaponEffect.gameObject.activeSelf)
-            {
-                weaponEffect.gameObject.SetActive(false);
-                description.rectTransform.anchoredPosition = new Vector2(187f, -233.5f);
-                description.rectTransform.sizeDelta = new Vector2(302f, 141f);
-            }
+            tag.enabled = true;
+            weaponEffect.gameObject.SetActive(false);
+            description.rectTransform.sizeDelta = new Vector2(302f, 156f);
             var info = PartVisualLibrary.GetInfo(item.Kind, item.Level);
             title.text = GameText.PartName(item.Kind);
             tier.text = PartVisualLibrary.TierLabel(item.Level);
             tag.text = info.Tag;
             int countAffected = HighlightTargets(index);
             bool equipped = equipment != null && index >= 0 && index < equipment.Length;
-            description.text = RangeCaption(item.Kind, info.Scope, equipped, countAffected, index)
-                + "\n" + info.Description;
+            string scope = RangeCaption(item.Kind, info.Scope, equipped, countAffected, index);
+            description.text = scope + "\n" + info.Description;
+            PartCardBinder.FitDescription(description, description.text, descriptionSize, minimum: 17);
+            // Long descriptions need extra room below the tag without moving the heading.
+            float extra = Mathf.Max(0f, Mathf.Ceil(description.preferredHeight) - 148f);
+            Rect.sizeDelta = new Vector2(Rect.sizeDelta.x, baseHeight + extra);
+            description.rectTransform.sizeDelta = new Vector2(302f, 156f + extra);
+            description.rectTransform.anchoredPosition = new Vector2(187f, -225f - extra * .5f);
+            if (quality) quality.anchoredPosition = qualityHome + Vector2.down * extra;
             bool ammo = info.Rarity == PartRarity.Ammo;
             int count = ammo ? 1 : (int)info.Rarity + 1;
             Color rarityColor = PartVisualLibrary.RarityColor(info.Rarity);
@@ -144,7 +164,7 @@ namespace S.Battle.UI
         internal static string GunDescription(Part frame)
         {
             var stats = GunStats.For(frame);
-            return Loc.Format("weapon.stats", stats.Damage, stats.Rate, stats.Slots, stats.Magazine, stats.Reload);
+            return Loc.Format("weapon.stats", stats.Damage, 1d / stats.Rate, stats.Magazine, stats.Slots);
         }
 
         internal void ShowGun(Component anchor, BattleHeldWeapon weapon)
@@ -155,13 +175,22 @@ namespace S.Battle.UI
             title.text = BattlePauseView.WeaponName(weapon.Frame);
             var frame = weapon.Frame;
             tier.text = "";
-            tag.text = Loc.T("common.weapon");
+            tag.enabled = false;
+            tag.text = string.Empty;
+            description.fontSize = descriptionSize;
+            Fit(description, 14);
+            Rect.sizeDelta = new Vector2(Rect.sizeDelta.x, baseHeight);
+            description.horizontalOverflow = HorizontalWrapMode.Wrap;
+            description.verticalOverflow = VerticalWrapMode.Truncate;
             description.text = GunDescription(frame);
-            description.rectTransform.anchoredPosition = new Vector2(187f, -197f);
-            description.rectTransform.sizeDelta = new Vector2(302f, 96f);
+            description.rectTransform.anchoredPosition = new Vector2(187f, -163f);
+            description.rectTransform.sizeDelta = new Vector2(302f, 118f);
             weaponEffect.gameObject.SetActive(true);
             LanguageFonts.Apply(weaponEffect);
+            weaponEffect.rectTransform.anchoredPosition = new Vector2(187f, -281f);
+            weaponEffect.rectTransform.sizeDelta = new Vector2(302f, 106f);
             weaponEffect.text = GameText.WeaponEffect(frame, true);
+            PartCardBinder.FitDescription(weaponEffect, weaponEffect.text, 22);
             foreach (var mark in marks) mark.enabled = false;
             HighlightTargets(-1);
             Place();

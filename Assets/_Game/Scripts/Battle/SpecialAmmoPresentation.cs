@@ -37,6 +37,8 @@ namespace S.Battle
         Material gravityInk;
         Material ivoryFish, inkFish, ivoryShot, inkShot;
         internal float TwinSphereDiameter => gravitySphere.bounds.size.x;
+        internal S.World.GrassForces Gusts { get; private set; }
+        internal CoreBrush Brush { get; private set; }
         internal Material TwinLink { get; private set; }
         internal Material TwinImpact { get; private set; }
 
@@ -88,11 +90,13 @@ namespace S.Battle
         internal void Bind(BattleSession owner)
         {
             game = owner;
+            if (owner.ground.TryGetComponent<S.World.LandscapeGrassField>(out var grass)) Gusts = grass.Forces;
             ContentCatalog.EnsureLoaded();
             ivoryFish = TwinMaterial("白釉鱼", 1f);
             inkFish = TwinMaterial("墨釉鱼", -1f);
             ivoryShot = TwinMaterial("白釉弹", 2f);
             inkShot = TwinMaterial("墨釉弹", -2f);
+            Brush = new CoreBrush(ContentCatalog.CoreBrushShader);
             TwinLink = new Material(ContentCatalog.TwinLink);
             TwinImpact = new Material(ContentCatalog.TwinImpact);
             var stroke = ContentCatalog.EnergyStrokeShader;
@@ -408,10 +412,12 @@ namespace S.Battle
                 cues[i] = cue;
             }
             DrawFocus();
+            if (game.Playing || game.BattleFinished) Brush.Render(game.eyes);
         }
 
         void OnDestroy()
         {
+            Brush?.Dispose();
             if (muzzleCharge) Destroy(muzzleCharge);
             if (orb) Destroy(orb.gameObject);
             if (chargeLight) Destroy(chargeLight);

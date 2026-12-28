@@ -11,12 +11,19 @@ namespace S.Core
         public double Peak { get; private set; }
         public double Total { get; private set; }
 
+        // Freeze the one-second sample at the last hit while the live meter drains.
+        const double DisplaySeconds = 20;
+        double lastHitDps, displayUntil;
+        public double DisplayDps(double now) => now < displayUntil ? lastHitDps : 0;
+
         public void Record(double now, double amount)
         {
             if (!(amount > 0) || double.IsInfinity(amount)) return;
             Advance(now);
             hits.Enqueue((now, amount));
             Current += amount;
+            lastHitDps = Current;
+            displayUntil = now + DisplaySeconds;
             Total += amount;
             Peak = Math.Max(Peak, Current);
         }
@@ -31,6 +38,7 @@ namespace S.Core
         public void Reset()
         {
             hits.Clear();
+            lastHitDps = displayUntil = 0;
             Current = Peak = Total = 0;
         }
     }

@@ -164,10 +164,7 @@ namespace S.Battle.UI
         void WeaponCard(BattleSession game, BattleHeldWeapon weapon, int x, bool incoming)
         {
             var card = CardAt(x, .83f);
-            BindWeapon(card, weapon, "");
-            card.descText.rectTransform.anchoredPosition = new Vector2(0f, -49f);
-            card.weaponEffect.rectTransform.anchoredPosition = new Vector2(0f, -121f);
-            card.weaponEffect.rectTransform.sizeDelta = new Vector2(324f, 68f) * PartCardBinder.TextSampling;
+            BindWeapon(card, weapon, BattleItemChoiceView.Detailed, replacing: true);
             card.button.enabled = false;
             if (incoming)
             {
@@ -178,7 +175,7 @@ namespace S.Battle.UI
             int free = game.Run.FreeBagSlots - game.SelectedParts;
             bool room = overflow <= free;
             ActionButton(card.root.transform, room ? "reward.replace" : "reward.missing",
-                0f, -196f, 220f, () => game.ReplaceGun(weapon), room, overflow - free);
+                0f, -207f, 220f, () => game.ReplaceGun(weapon), room, overflow - free);
         }
 
         BattleItemChoiceView.CardSlot CardAt(float x, float scale)
@@ -191,20 +188,24 @@ namespace S.Battle.UI
             return card;
         }
 
-        internal static void BindWeapon(BattleItemChoiceView.CardSlot card, BattleHeldWeapon weapon, string tag)
+        internal static void BindWeapon(BattleItemChoiceView.CardSlot card, BattleHeldWeapon weapon, bool detailed, bool replacing = false)
         {
             LanguageFonts.Apply(card.nameText);
-            LanguageFonts.Apply(card.tagText);
             LanguageFonts.Apply(card.descText);
             card.nameText.text = BattlePauseView.WeaponName(weapon.Frame);
-            card.tagText.text = tag;
+            card.tagText.text = string.Empty;
             card.descText.text = PartDetailView.GunDescription(weapon.Frame);
             card.descText.alignment = TextAnchor.MiddleCenter;
-            card.descText.rectTransform.anchoredPosition = new Vector2(0f, -104f);
-            card.descText.rectTransform.sizeDelta = new Vector2(324f, 74f) * PartCardBinder.TextSampling;
+            card.descText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            card.descText.verticalOverflow = VerticalWrapMode.Truncate;
+            // Leave the name and model anchors intact. Reserve the footer for the swap button.
+            const int sample = PartCardBinder.TextSampling;
+            card.descText.rectTransform.anchoredPosition = new Vector2(0f, replacing ? -45f : -54f);
+            card.descText.rectTransform.sizeDelta = new Vector2(324f, replacing ? 104f : 122f) * sample;
+            card.weaponEffect.rectTransform.anchoredPosition = new Vector2(0f, replacing ? -138f : -170f);
+            card.weaponEffect.rectTransform.sizeDelta = new Vector2(324f, replacing ? 74f : 100f) * sample;
             card.weaponEffect.gameObject.SetActive(true);
-            LanguageFonts.Apply(card.weaponEffect);
-            card.weaponEffect.text = GameText.WeaponEffect(weapon.Frame, BattleItemChoiceView.Detailed);
+            SetEffect(card, weapon.Frame, detailed);
             if (card.descriptionSize > 0) card.descText.fontSize = card.descriptionSize;
             card.descText.resizeTextForBestFit = true;
             card.descText.resizeTextMinSize = 16 * PartCardBinder.TextSampling;
@@ -215,6 +216,14 @@ namespace S.Battle.UI
             foreach (var mark in card.rarityMarks) mark.gameObject.SetActive(false);
             foreach (var dot in card.scopeDots) dot.gameObject.SetActive(false);
             Model(card.root.transform, weapon, 0f, 138f, 254f, 143f);
+        }
+
+        internal static void SetEffect(BattleItemChoiceView.CardSlot card, Part frame, bool detailed)
+        {
+            var effect = card.weaponEffect;
+            LanguageFonts.Apply(effect);
+            effect.text = GameText.WeaponEffect(frame, detailed);
+            PartCardBinder.FitDescription(effect, effect.text, 22, PartCardBinder.TextSampling);
         }
 
         static void Model(Transform parent, BattleHeldWeapon weapon, float x, float y, float w, float h)

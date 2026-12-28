@@ -39,6 +39,7 @@ namespace S.Infrastructure.Content
         internal static Shader DewFilm { get; private set; }
         internal static Shader LeafStroke { get; private set; }
         internal static Material TwinGlaze { get; private set; }
+        internal static Shader CoreBrushShader { get; private set; }
         internal static Shader TwinLink { get; private set; }
         internal static Shader TwinImpact { get; private set; }
         static Texture2D focusProgressAtlas;
@@ -97,6 +98,7 @@ namespace S.Infrastructure.Content
                 specialMeshes["Twin" + item.name] = item.sharedMesh;
             specialMeshes["TwinResonance"] = Resources.Load<Mesh>(SpecialAmmoPrefix + "Battle_Model_Resonance");
             TwinGlaze = Resources.Load<Material>(SpecialAmmoPrefix + "Battle_Material_TwinGlaze");
+            CoreBrushShader = Resources.Load<Shader>(SpecialAmmoPrefix + "Battle_Shader_CoreBrush");
             TwinLink = Resources.Load<Shader>(SpecialAmmoPrefix + "Battle_Shader_TwinLink");
             TwinImpact = Resources.Load<Shader>(SpecialAmmoPrefix + "Battle_Shader_TwinImpact");
             loaded = true;

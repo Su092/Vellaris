@@ -37,6 +37,7 @@ namespace S.World
         readonly Plane[] planes = new Plane[6];
         readonly Vector4[] trail = new Vector4[BrushCapacity];
         readonly Vector4[] brushPoints = new Vector4[BrushCapacity];
+        internal readonly GrassForces Forces = new GrassForces();
         int trailHead, trailCount;
         float brushRemainder;
         LandscapePlayArea area;
@@ -74,6 +75,7 @@ namespace S.World
             batches.Clear();
             trailHead = trailCount = 0;
             brushRemainder = 0f;
+            Forces.Clear();
         }
 
         // Sample actual travel at fixed spacing, even when a sprint crosses several points per frame.
@@ -273,6 +275,7 @@ namespace S.World
             if (dirty || lastRadius != area.Radius || lastTransform != transform.localToWorldMatrix) Rebuild();
             ground.GetPropertyBlock(palette);
             ApplyBrush();
+            Forces.Upload(palette);
             if (!palette.HasFloat(Night)) palette.SetFloat(Night,ground.sharedMaterial.GetFloat(Night));
             var settings = new RenderParams(grassMaterial)
             {

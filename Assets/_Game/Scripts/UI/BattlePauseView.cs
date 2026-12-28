@@ -141,7 +141,8 @@ namespace S.Battle.UI
         {
             var run = game.Run;
             RefreshNames();
-            detail.BindEquipment(game.Gun, equipment);
+            var other = Array.Find(game.Menus.WeaponChoices, w => w.Frame != game.EquippedFrame && game.OwnsWeapon(w));
+            detail.BindEquipment(game.Gun, equipment, other ? game.GunFor(other) : null, secondary);
             level.text = $"Lv.{run.Level}";
             health.text = $"{Mathf.CeilToInt(game.Hp)}/{(int)PlayerDef.MaxHp}";
             experience.text = $"{run.Xp}/{run.Need}";
@@ -152,13 +153,12 @@ namespace S.Battle.UI
                 equipment[i].root.gameObject.SetActive(i < run.ActiveSlots);
                 if (i < run.ActiveSlots) BindSlot(equipment[i], run.At(i), library, i);
             }
-            var other = Array.Find(game.Menus.WeaponChoices, w => w.Frame != game.EquippedFrame && game.OwnsWeapon(w));
             var rack = other ? game.RackFor(other) : null;
             int slots = other ? GunStats.For(other.Frame).Slots : 0;
             for (int i = 0; i < secondary.Length; i++)
             {
                 secondary[i].root.gameObject.SetActive(i < slots);
-                if (i < slots) BindSlot(secondary[i], rack[i], library);
+                if (i < slots) BindSlot(secondary[i], rack[i], library, i);
             }
             FitBagSlots(ref bag, run.Bag.Length);
             int bagBase = run.Equipment.Length;

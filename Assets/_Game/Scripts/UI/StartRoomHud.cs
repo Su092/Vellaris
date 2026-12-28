@@ -44,7 +44,17 @@ namespace S.UI
 
         void Update()
         {
-            if (!Input.GetKeyDown(KeyCode.Escape)) return;
+            if (Input.GetKeyDown(KeyCode.Escape)) HandleEscape();
+        }
+
+        void HandleEscape()
+        {
+            if (walker.ActiveBattle && !walker.ActiveBattle.Playing) return;
+            if (!paused && walker.ActiveBattle && walker.ActiveBattle.TryDismissRack())
+            {
+                LandscapeWalkTest.SetCursor(true);
+                return;
+            }
             if (paused) pause.Escape();
             else if (walker.isActiveAndEnabled) OpenPause();
         }
@@ -57,6 +67,7 @@ namespace S.UI
             if (!pause) pause = Instantiate(pausePrefab, overlay.transform, false);
             previousTimeScale = Time.timeScale;
             paused = true;
+            if (walker.ActiveBattle) walker.ActiveBattle.Hud.gameObject.SetActive(false);
             walker.enabled = false;
             Time.timeScale = 0f;
             pause.OpenRoom(Resume);
@@ -68,6 +79,7 @@ namespace S.UI
             paused = false;
             overlay.enabled = false;
             walker.enabled = true;
+            if (walker.ActiveBattle) walker.ActiveBattle.Hud.gameObject.SetActive(true);
             LandscapeWalkTest.SetCursor(true);
         }
 

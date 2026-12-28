@@ -46,10 +46,15 @@ Shader "Battle/Meteor Accents"
                 else if (_Meteor.x<1.5)
                 {
                     float y=i.uv.x;
-                    float width=1-y*.88;
-                    float x=d/max(.03,width);
-                    c=lerp(cream,lerp(gold,float3(.48,.87,.71),saturate(y*2)),smoothstep(.28,.66,x));
-                    alpha=(1-smoothstep(.66,1.02,x))*(1-smoothstep(.15,1,y))*smoothstep(0,.08,y);
+                    // Use the existing falling plume. The wake stretches and crests as descent accelerates.
+                    float travel=6.283185*(1.7*y-2.8*t);
+                    float ripple=sin(travel);
+                    float run=.5+.5*cos(travel);
+                    float width=(1-y*.90)*(.65+.28*run+.08*t);
+                    float center=.26*y*ripple;
+                    float x=abs(2*i.uv.y-1-center)/max(.03,width);
+                    c=lerp(cream,lerp(gold,float3(.48,.87,.71),saturate(y*2)),smoothstep(.19+.18*run,.60+.17*run,x));
+                    alpha=(1-smoothstep(.66,1.02,x))*(1-smoothstep(.21+.24*run,1,y))*smoothstep(0,.08,y);
                 }
                 else if (_Meteor.x<2.5)
                     c=lerp(cream,gold,smoothstep(.55,.93,length(i.local)));

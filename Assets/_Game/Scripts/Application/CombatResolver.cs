@@ -69,6 +69,7 @@ namespace S.AppServices
             {
                 amount *= 1f + shot.FocusBurstRatio;
                 session.ModifierArt.FocusBurst(point, dir);
+                session.AmmoArt.Gusts?.Wave(point, 2f * shot.Area, 1f, .17f);
             }
             if (fx != null)
             {
@@ -127,6 +128,8 @@ namespace S.AppServices
                 AreaImpact(shot, point, normal, dir, well.EffectRadius * shot.Area, damage);
                 return;
             }
+            float brushRadius = Mathf.Clamp(.53f + shot.Radius * 3f, .55f, 1.4f);
+            session.AmmoArt.Gusts?.Wave(point, brushRadius, shot.Fragment ? .48f : .79f, .12f);
             if (actor) HitTarget(shot, actor, point, impactDirection ?? dir, damage, directDamage);
             if (!actor && normal.y > 0f && !shot.Fragment && shot.Effects?.SplitCount > 0)
                 session.SplitOnHit(shot, point, normal, null, damage);
@@ -145,6 +148,7 @@ namespace S.AppServices
             {
                 float radius = fx.PullRadius * shot.Area;
                 session.ModifierArt.Ring(point, normal, radius, fx.PullCooldown);
+                session.AmmoArt.Gusts?.Wave(point, radius, -1.05f);
                 using var scope = PhysicsQueryService.OverlapSphere(point, radius, EnemyMask);
                 for (int i = 0; i < scope.Count; i++)
                     if (scope.Buffer[i].TryGetComponent<BattleEnemy>(out var e))
@@ -158,6 +162,10 @@ namespace S.AppServices
         public void AreaImpact(Shot shot, Vector3 point, Vector3 normal, Vector3 dir, float radius, float damage)
         {
             if (!session.Playing) return;
+            // One propagation per impact, even if several targets share the same damage sphere.
+            if (shot.Kind != Part.Gravity && shot.Kind != Part.GrenadeCore)
+                session.AmmoArt.Gusts?.Wave(point, radius, shot.Kind == Part.Meteor ? 1.55f : 1.12f,
+                    shot.Kind == Part.Meteor ? .24f : .31f);
             var gravity = shot.Kind == Part.Gravity ? OpenField(point, radius, shot.Area) : null;
             using var scope = PhysicsQueryService.OverlapSphere(point, radius, EnemyMask);
             for (int i = 0; i < scope.Count; i++)
@@ -183,6 +191,7 @@ namespace S.AppServices
         internal void Explode(Shot shot, Vector3 point, float radius, float damage)
         {
             session.ModifierArt.Blast(point, Vector3.up, radius);
+            session.AmmoArt.Gusts?.Wave(point, radius, 1.21f);
             using var scope = PhysicsQueryService.OverlapSphere(point, radius, EnemyMask);
             for (int i = 0; i < scope.Count; i++)
                 if (scope.Buffer[i].TryGetComponent<BattleEnemy>(out var target))

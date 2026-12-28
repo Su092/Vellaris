@@ -72,12 +72,13 @@ namespace S.Battle
         internal EnemyStatusController Status => status;
 
         Scarecrow scarecrow;
+        MeshRenderer practiceVisual;
         internal PracticeDamage Meter { get; private set; }
         internal bool PracticeTarget => Meter != null;
         internal int PracticeBreaks { get; private set; }
         float remaining;
 
-        internal void InitPractice(BattleSession owner, Material pigment)
+        internal void InitPractice(BattleSession owner, Material pigment, CapsuleCollider puppet = null, MeshRenderer visual = null)
         {
             session = owner;
             gameObject.layer = BattleSession.EnemyLayer;
@@ -87,7 +88,16 @@ namespace S.Battle
             radius = .45f;
             MaxHp = Hp = owner.Director.SpawnHealth(false, false, false);
             Meter = new PracticeDamage();
-            scarecrow = new Scarecrow(transform, pigment);
+            if (puppet)
+            {
+                // Reuse each doll's authored footprint without a second wall blocking projectile hits.
+                practiceVisual = visual;
+                puppet.enabled = false;
+                box.center = puppet.center;
+                radius = puppet.radius;
+                box.size = new Vector3(radius * 2f, puppet.height, radius * 2f);
+            }
+            else scarecrow = new Scarecrow(transform, pigment);
             ResetPractice();
         }
 
@@ -668,7 +678,19 @@ namespace S.Battle
         void SetHitFlash(float remaining)
         {
             flashRemaining = remaining;
-            if (PracticeTarget) { scarecrow.Flash(remaining / HitFlashDuration); return; }
+            if (PracticeTarget)
+            {
+                float fraction = remaining / HitFlashDuration;
+                scarecrow?.Flash(fraction);
+                if (practiceVisual)
+                {
+                    hitProperties ??= new MaterialPropertyBlock();
+                    practiceVisual.GetPropertyBlock(hitProperties);
+                    hitProperties.SetColor("_Color", Color.Lerp(Color.white, new Color(3f, 2f, 1.6f), fraction));
+                    practiceVisual.SetPropertyBlock(hitProperties);
+                }
+                return;
+            }
             hitProperties ??= new MaterialPropertyBlock();
             body.GetPropertyBlock(hitProperties);
             hitProperties.SetFloat(HitFlashId, remaining / HitFlashDuration);
@@ -679,7 +701,7 @@ namespace S.Battle
 
         internal bool Hit(float amount, Vector3 impactDirection, Part sourceFrame = default, DamageKind kind = DamageKind.Direct, int summonerId = 0, bool passiveButterfly = false)
         {
-            if (dead || !session.Playing || session.Safe || amount <= 0f) return false;
+            if (dead || !session.Playing || session.Safe || amount <= 0f || session.InRoomRange && !session.enabled) return false;
             threat.Record(summonerId == 0 ? null : session.Summons.Find(summonerId));
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new BattleFrameTrace.Span(FrameTask.Hit);

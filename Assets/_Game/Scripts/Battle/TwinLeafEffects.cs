@@ -168,8 +168,8 @@ namespace S.Battle
                     }
                     line.SetPosition(cursor, points[count-1]);
                     float grow = Mathf.SmoothStep(.45f, 1f, now / .065f);
-                    line.widthMultiplier = .055f * grow * Mathf.Sqrt(fade);
-                    block.SetVector(State, new Vector4(index, 0, fade, 0));
+                    line.widthMultiplier = .087f * grow * Mathf.Sqrt(fade);
+                    block.SetVector(State, new Vector4(index, 0, fade, now));
                     line.SetPropertyBlock(block);
                 }
                 now += dt;

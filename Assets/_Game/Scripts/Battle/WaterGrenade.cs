@@ -18,6 +18,7 @@ namespace S.Battle
         MeshFilter visual;
         float blastRadius, gravity, expiresAt;
         Vector3 previous;
+        ProjectileWake wake;
         bool armed;
         const float ReboundDuration = .18f;
         float reboundTime, compression;
@@ -83,6 +84,8 @@ namespace S.Battle
             body.WakeUp();
             reboundTime = compression = 0f;
             visual.transform.localRotation = Quaternion.identity;
+            wake ??= new ProjectileWake(transform, owner.AmmoArt.EnergyStroke);
+            wake.Begin(start, shot, false, radius);
             armed = true;
             expiresAt = Time.time + shot.Life;
         }
@@ -90,6 +93,7 @@ namespace S.Battle
         void FixedUpdate()
         {
             if (!armed || !session.Playing) return;
+            session.AmmoArt.Gusts?.Sweep(this, previous, body.position, shell.radius+.64f, 1.14f, Time.fixedDeltaTime);
             session.Combat.LeaveTrail(fired, previous, body.position);
             previous = body.position;
             if (fired.Trajectory != default)
@@ -157,6 +161,7 @@ namespace S.Battle
 
         void OnDisable()
         {
+            wake?.End();
             for (int i = 0; i < ignored.Count; i++)
                 if (ignored[i]) Physics.IgnoreCollision(shell, ignored[i], false);
             ignored.Clear();
@@ -176,6 +181,8 @@ namespace S.Battle
                 visual.transform.rotation = Quaternion.Slerp(body.rotation, Quaternion.FromToRotation(Vector3.forward, reboundNormal), 1f - Mathf.SmoothStep(0f, 1f, (t - .6f) / .4f));
                 visual.transform.localScale = shell.radius * (1f + .06f * fired.VisualVariant) * new Vector3(widen, widen, squash);
             }
+            if (armed && session.Playing && Time.time < expiresAt)
+                wake?.Follow(transform.position, Time.deltaTime, 1f - .54f * reboundTime / ReboundDuration);
             if (armed && session.Playing && Time.time >= expiresAt)
                 Detonate(body.position, Vector3.up, body.linearVelocity.normalized);
         }

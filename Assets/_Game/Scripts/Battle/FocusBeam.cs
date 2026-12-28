@@ -141,6 +141,7 @@ namespace S.Battle
             if (pulse)
             {
                 var end = origin + dir * length;
+                session.AmmoArt.Gusts?.Sweep(null, origin, end, .50f+shot.Radius, .71f, 0f);
                 session.Combat.LeaveTrail(shot, origin, end);
                 session.Combat.ReturnOnce(shot, end, -dir);
             }

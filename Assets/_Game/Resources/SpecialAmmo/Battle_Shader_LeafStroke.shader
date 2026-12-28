@@ -47,15 +47,18 @@ Shader "Battle/Twin Leaf Stroke"
                 if (_LeafState.y < .5)
                 {
                     // A translucent wash around a narrow coloured core, without a dark rim.
-                    float edge = abs(p.y);
                     float x = saturate(i.uv.x);
+                    // UV runs from the oldest sample to the leaf stem.
+                    float cycle = 6.283185*(1.4*(1-x)-_LeafState.w*3.6+.42*_LeafState.x);
+                    float run = .5+.5*cos(cycle);
+                    float edge = abs(p.y-.28*(1-x)*sin(cycle))/(.57+.42*run);
                     float aa = min(.48, .42*fwidth(p.y));
                     float wash = 1 - smoothstep(.04, 1.0 + aa, edge);
                     float core = 1 - smoothstep(.06, .57 + aa, edge);
                     float feather = (.57*wash + .38*core) * (1-smoothstep(.85,1.,edge));
                     float flow = smoothstep(.02,.95,x);
-                    color = lerp(base, lerp(float3(1,.99,.91), float3(.75,.93,.66), _LeafState.x), .41*core);
-                    alpha = feather * (.28*x + .72*sqrt(flow)) * _LeafState.z;
+                    color = lerp(base, lerp(float3(1,.99,.91), float3(.75,.93,.66), _LeafState.x), (.30+.64*run)*core);
+                    alpha = feather * (.28*x + .72*sqrt(flow)) * _LeafState.z * (.76+.24*run);
                 }
                 else
                 {

@@ -157,6 +157,8 @@ namespace S.Battle
         }
 
         static readonly int Age = Shader.PropertyToID("_WaterAge");
+        static readonly int Atlas = Shader.PropertyToID("_MainTex");
+        static readonly int Grey = Shader.PropertyToID("_PorcelainGrey");
         readonly Mesh mesh;
         readonly MeshRenderer renderer;
         readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
@@ -175,11 +177,20 @@ namespace S.Battle
             renderer.receiveShadows = false;
         }
 
-        public void Commit(Material material)
+        public void Commit(Material material, Material porcelain)
         {
             renderer.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             ground.Upload(mesh);
             renderer.sharedMaterial = material;
+            // Rebind on pool reuse. Sample() uploads this block with the current age.
+            properties.Clear();
+            if (porcelain)
+            {
+                if (porcelain.HasTexture(Atlas) && porcelain.GetTexture(Atlas) is Texture atlas)
+                    properties.SetTexture(Atlas, atlas);
+                if (porcelain.HasFloat(Grey)) properties.SetFloat(Grey, porcelain.GetFloat(Grey));
+            }
+            BattleImpactSplash.SetDewFinish(properties, airborne: false);
             renderer.enabled = material && mesh.vertexCount != 0;
         }
 

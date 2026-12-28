@@ -33,8 +33,11 @@ public static class PracticeRangeCheck
         Check(meter.Current == 15.5 && meter.Total == 140.5 && meter.Peak == 134.5, "Rolling DPS");
         meter.Advance(2);
         Check(meter.Current == 0 && meter.Peak == 134.5, "Idle DPS");
+        Check(meter.DisplayDps(20.99) == 15.5 && meter.DisplayDps(21) == 0, "Hold DPS for 20 seconds");
+        meter.Record(22, 80.7);
+        Check(meter.DisplayDps(22) == 80.7, "New sample after idle");
         meter.Reset();
-        Check(meter.Total == 0 && meter.Peak == 0, "Reset DPS");
+        Check(meter.Total == 0 && meter.Peak == 0 && meter.DisplayDps(22) == 0, "Reset DPS");
         var run = new RunState(1);
         Check(run.StoreReward(Part.Amplifier) && run.Move(run.Equipment.Length, 1) &&
             run.Bag[0] == null, "Regular inventory must consume items");
@@ -321,7 +324,11 @@ public static class PracticeRangeCheck
         while (Time.timeAsDouble < end) yield return null;
         Check(dummy.Meter.Total > 200 && dummy.Hp == dummy.MaxHp && game.Kills == 0 &&
             dummy.transform.position == position, "Status, movement or rewards");
-        Check(game.Hud.GetComponentsInChildren<Text>().Any(t => t.text == S.Loc.Format("practice.total", game.Range.Combined.Current)), "HUD damage counter");
+        var stats = game.Hud.transform.Find("靶场统计");
+        Check(stats && !stats.Find("全场"), "Unexpected summary panel");
+        var label = stats.Find("单靶 1").GetComponent<Text>();
+        Check(label.isActiveAndEnabled && label.text == "40" && !label.GetComponent<Image>() &&
+            label.color == PartVisualLibrary.IvoryInk, "Target DPS label");
         game.Range.Reset();
         game.OpenStationLoadout();
         yield return null;
@@ -360,15 +367,21 @@ public static class PracticeRangeCheck
         {
             station.detail.ShowGun(station.nextWeapon, weapon);
             Check(station.detail.weaponEffect.gameObject.activeSelf &&
-                station.detail.weaponEffect.text == S.GameText.WeaponEffect(weapon.Frame, true), "Weapon tooltip " + weapon.Frame);
+                !station.detail.tag.enabled && station.detail.description.text.Split('\n').Length == 4 &&
+                station.detail.weaponEffect.text.Replace("\n", "") == S.GameText.WeaponEffect(weapon.Frame, true), "Weapon tooltip " + weapon.Frame);
             station.detail.Leave(station.nextWeapon);
             station.nextWeapon.onClick.Invoke();
             yield return null;
         }
-        Check(station.weaponChoices.All(game.OwnsWeapon) && game.Gun == gun &&
+        Check(station.weaponChoices.Count(game.OwnsWeapon) == 2 && game.Gun == gun &&
             run.At(2).Level == ItemFusion.MaxLevel, "Per-weapon loadouts");
         Check(game.Range.Combined.Total == 0 && Time.timeScale == 0f, "Paused range");
         var jelly = station.weaponChoices.Single(w => w.Frame == Part.JellyfishFrame);
+        // Deliberately put the jellyfish in reserve before measuring its passive.
+        var primary = station.weaponChoices[0];
+        game.SelectStationWeapon(station.weaponChoices.Single(w => game.OwnsWeapon(w) && w != primary));
+        game.SelectStationWeapon(jelly);
+        game.SelectStationWeapon(primary);
         var assist = game.GunFor(jelly);
         int remaining = assist.Ammo;
         game.Resume();
@@ -458,6 +471,11 @@ public static class PracticeRangeCheck
         }
         game.CyclePracticeWeapon();
         Check(game.Gun == gun, "Quick swap failed to wrap");
+        game.OpenStationLoadout();
+        game.SelectStationWeapon(station.weaponChoices.Single(w => game.OwnsWeapon(w) && w != primary));
+        game.SelectStationWeapon(station.weaponChoices.Single(w => w.Frame == Part.ButterflyConchFrame));
+        game.SelectStationWeapon(primary);
+        game.Resume();
         end = Time.timeAsDouble + 2.2;
         while (Time.timeAsDouble < end) yield return null;
         game.Range.Reset();

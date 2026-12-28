@@ -91,13 +91,21 @@ Shader "Battle/Charge Laser"
                     float edge = 1-smoothstep(.71-aa*.3,1,u);
                     float bodyEnd = min(lerp(.78+aa*.3,.73,charge),_SolidLimit);
                     float body = 1-smoothstep(.32-aa*.35,bodyEnd,u);
-                    float width = .17+.055*flow+.047*pulse;
+                    float width = .24+.064*flow+.062*pulse;
                     float core = 1-smoothstep(width-aa*.48,min(width+.14+aa*.48,bodyEnd),u);
                     float stream = exp2(-65*(u-.49)*(u-.49))*flow;
                     half3 shell = lerp(jade,mist,.12+.49*stream+.19*pulse);
-                    float alpha = edge*(.19+.60*body+.14*core+.05*pulse);
+                    float alpha = edge*(.29+.51*body+.14*core+.05*pulse);
                     half3 rgb = lerp(shell,ivory,core)*alpha;
                     rgb += edge*(mist*(.045*stream+.051*pulse+.015*charge)+jade*.036*(1-body));
+
+                    // A pair of travelling porcelain chevrons inside the original beam envelope.
+                    float travel = frac(.53*s - age*2.14 + u*.132);
+                    float ridge = (1-smoothstep(.036,.103+aa*.09,abs(travel-.5))) * edge;
+                    float wing = smoothstep(.29,.50,u);
+                    float glaze = ridge * wing * (.73+.23*pulse);
+                    rgb = lerp(rgb, tint(half3(1,.83,.45)), glaze);
+                    alpha = lerp(alpha,1,glaze);
 
                     // A translucent jade skirt and a soft pearl rim blend into the existing glow.
                     float envelope = (1-smoothstep(.55,1,t)) * smoothstep(0,.11,t);

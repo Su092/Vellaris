@@ -79,6 +79,9 @@ namespace S.Battle
         readonly BattleStateMachine stateMachine = new BattleStateMachine();
         DamageLedger damageLedger = new DamageLedger();
         readonly Dictionary<Part, (ChainItem[] rack, GunRuntime gun)> weaponConfigs = new();
+        // Only carried guns tick or grant reserve effects. Keep returned builds off the active list.
+        BattleHeldWeapon[] practiceSlots;
+        Dictionary<Part, (ChainItem[] rack, GunRuntime gun)> storedPracticeGuns;
         EnemyRegistry enemyRegistry;
         BattleMenus menus;
         BattlePlayerView playerView;
@@ -110,7 +113,7 @@ namespace S.Battle
         public BattleEnemy Boss => enemyRegistry != null ? enemyRegistry.Boss : null;
         RewardFlow rewards;
         public Part[] Offers => rewards?.Offers;
-        internal string InteractionPrompt => worldRewards.Prompt;
+        internal string InteractionPrompt => roomRack ? roomRack.Prompt : worldRewards.Prompt;
         internal Material GuideMaterial => worldRewards.GuideMaterial;
         internal int UnopenedChests => worldRewards.UnopenedChests;
         internal RewardSource Reward => rewards.Source;
@@ -143,7 +146,7 @@ namespace S.Battle
         internal ModifierEffects ModifierArt { get; private set; }
         internal SpecialAmmoPresentation AmmoArt { get; private set; }
         internal bool IsRolling => playerView.IsRolling;
-        internal Vector3 MuzzlePosition => playerView.MuzzlePosition;
+        internal Vector3 MuzzlePosition => InRoomRange && !enabled ? playerView.EyePosition : playerView.MuzzlePosition;
         // First-person effects sit just beyond the hand model. World-space effects use the port itself.
         internal Vector3 MuzzleEffectPoint(Vector3 origin, Vector3 direction, float firstPersonLead) =>
             playerView.ShowingBody ? origin : origin + direction * firstPersonLead;
@@ -175,6 +178,8 @@ namespace S.Battle
 
         void Awake()
         {
+            // TavernRange adds this component during room startup, then supplies the room references.
+            if (TryGetComponent<S.UI.StartRoomHud>(out _)) return;
             try
             {
                 InitializeSession();
@@ -193,11 +198,11 @@ namespace S.Battle
         {
             BindRules(GameDataCatalog.Current);
             Sounds.Prepare();
-            gameObject.layer = PlayerLayer;
+            if (!InRoomRange) gameObject.layer = PlayerLayer;
             playerView = GetComponent<BattlePlayerView>();
             Crowd = gameObject.AddComponent<BattleCrowd>();
             Contours = eyes.gameObject.AddComponent<EliteContours>();
-            Time.timeScale = 1f;
+            if (!InRoomRange) Time.timeScale = 1f;
             Hp = PlayerDef.MaxHp;
 
             ObjectFactory = new BattleObjectFactory(
@@ -232,10 +237,7 @@ namespace S.Battle
             rewards = new RewardFlow(Run, GunFits, Catalog.Economy.ChestMaxQuota);
             ContentCatalog.EnsureLoaded();
             if (context?.State != null) RestoreRun();
-            else
-            {
-                InitializeLoadout(preset);
-            }
+            else if (!InRoomRange) InitializeLoadout(preset);
 
             InitializeWorld();
             if (context?.Resume != null) RestoreBattle(context.Resume);
@@ -258,9 +260,18 @@ namespace S.Battle
                 preset.Equip(Run);
             }
             var frame = playerView.WeaponPrefab.Frame;
+            if (InRoomRange && frame != Part.DewCore)
+                Run.Equipment[0] = new ChainItem(Run.StartingBullet(Catalog.GetWeapon(frame).DefaultAmmo));
             Run.UseSlots(GunStats.For(frame).Slots);
             Gun = new GunRuntime(Run.Equipment, frame);
             weaponConfigs.Add(frame, (Run.Equipment, Gun));
+            if (practiceRange)
+            {
+                practiceSlots = new BattleHeldWeapon[2];
+                practiceSlots[0] = playerView.WeaponPrefab;
+                storedPracticeGuns = new();
+            }
+            if (roomRack) roomRack.SetEquipped(frame);
         }
 
         void InitializeWorld()
@@ -277,7 +288,7 @@ namespace S.Battle
             area = ground.GetComponent<LandscapePlayArea>();
             Snow = ground.GetComponent<S.World.LandscapeSnow>();
             if (ground.TryGetComponent(out palette)) palette.WarmInk(transform.position, inkSplashMaterial);
-            else EnemyInkSplash.Prewarm(ground, transform.position, inkSplashMaterial);
+            else EnemyInkSplash.Prewarm(ground, InRoomRange ? ground.bounds.center : transform.position, inkSplashMaterial);
             enemyRegistry = new EnemyRegistry(this, roster, area, palette);
 
             Hud = Instantiate(hudPrefab);
@@ -285,6 +296,7 @@ namespace S.Battle
             menus.Bind(this);
             Hud.Bind(this);
             worldRewards.Bind(this, area, context?.UnopenedChests ?? 0);
+            if (InRoomRange) return; // Leave movement, cursor and input with the tavern until entry.
             Hud.PauseRequested += Pause;
             if (!EventSystem.current)
                 new GameObject("Battle EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
@@ -294,7 +306,7 @@ namespace S.Battle
 
         void Start()
         {
-            if (!practiceRange) return;
+            if (!practiceRange || InRoomRange) return;
             Range = new PracticeRange(this, practicePigment);
             Hud.BindRange(Range);
         }
@@ -314,6 +326,7 @@ namespace S.Battle
 
         void Update()
         {
+            if (InRoomRange && !roomWalker.isActiveAndEnabled) return;
             if (BattleFinished) Summons?.Clear();
             var input = BattleInputSnapshot.Sample();
 
@@ -325,6 +338,7 @@ namespace S.Battle
             }
             if (input.EscapeDown)
             {
+                if (Playing && InRoomRange) return;
                 if (Playing) Show(ScreenState.Pause);
                 else if (Screen == ScreenState.Contract) SelectContract(-1);
                 else if (ReplacingParts) CancelPartReplacement();
@@ -337,9 +351,18 @@ namespace S.Battle
             if (!Playing) return;
 
             if (practiceRange && input.ResetStatsDown) Range.Reset();
-            if (input.UseItemDown) ItemUseRequested?.Invoke();
+            bool rackKeys = AtWeaponRack;
+            if (input.UseItemDown && !rackKeys) ItemUseRequested?.Invoke();
             if (input.CycleItemDown) ItemCycleRequested?.Invoke();
-            if (input.QuickSlot > 0)
+            if (practiceRange)
+            {
+                int index = input.QuickSlot - 1;
+                // The rack consumes slot keys after resolving the current gaze in LateUpdate.
+                if (!rackKeys && index >= 0 && index < practiceSlots.Length && practiceSlots[index] &&
+                    practiceSlots[index].Frame != EquippedFrame)
+                    EquipConfigured(practiceSlots[index]);
+            }
+            else if (input.QuickSlot > 0)
             {
                 int slot = input.QuickSlot;
                 foreach (var choice in menus.WeaponChoices)
@@ -349,8 +372,7 @@ namespace S.Battle
                     break;
                 }
             }
-            else if (practiceRange && input.QuickSwapWeaponDown) CyclePracticeWeapon();
-            else if (!practiceRange && weaponConfigs.Count == Catalog.Economy.GunLimit && input.QuickSwapWeaponDown)
+            else if (weaponConfigs.Count == Catalog.Economy.GunLimit && input.QuickSwapWeaponDown)
             {
                 var next = Array.Find(menus.WeaponChoices, w => CanSelectWeapon(w) && w.Frame != playerView.WeaponPrefab.Frame);
                 if (next) EquipConfigured(next);
@@ -400,7 +422,7 @@ namespace S.Battle
         void LateUpdate()
         {
             if (saving && (saveRequested || Playing && Time.unscaledTime >= nextSave)) SaveProgress();
-            if (!Playing || UIPointer || Clearing || IsRolling)
+            if (!Playing || UIPointer || Clearing || IsRolling || InRoomRange && !roomWalker.isActiveAndEnabled)
             {
                 Gun.CancelCharge();
                 DrawStoredShots(0);
@@ -812,7 +834,8 @@ namespace S.Battle
 
         internal void OpenStationLoadout() { if (Playing) Show(ScreenState.Bag); }
 
-        internal bool CanSelectWeapon(BattleHeldWeapon weapon) => practiceRange || OwnsWeapon(weapon);
+        internal bool CanSelectWeapon(BattleHeldWeapon weapon) =>
+            (practiceRange && !InRoomRange) || OwnsWeapon(weapon);
         internal bool OwnsWeapon(BattleHeldWeapon weapon) => weaponConfigs.ContainsKey(weapon.Frame);
         internal BattleHeldWeapon ChestGun { get; private set; }
         internal bool ReplacingGun { get; private set; }
@@ -876,6 +899,8 @@ namespace S.Battle
             if (practiceRange && Screen == ScreenState.Bag) Run.SetPracticeTier(tier);
         }
 
+#if UNITY_EDITOR
+        // Test fixtures enumerate the weapon catalogue without binding a gameplay key.
         internal void CyclePracticeWeapon()
         {
             if (!practiceRange || !Playing) return;
@@ -883,16 +908,30 @@ namespace S.Battle
             int index = Array.IndexOf(choices, playerView.WeaponPrefab);
             EquipAvailable(choices[(index + 1) % choices.Length]);
         }
+#endif
 
-        void EquipAvailable(BattleHeldWeapon prefab)
+        void EquipAvailable(BattleHeldWeapon prefab, int? targetSlot = null)
         {
             var frame = prefab.Frame;
-            if (!weaponConfigs.TryGetValue(frame, out var config))
+            if (!weaponConfigs.ContainsKey(frame))
             {
-                var rack = new ChainItem[Run.Equipment.Length];
-                rack[0] = new ChainItem(Run.StartingBullet(Catalog.GetWeapon(frame).DefaultAmmo));
-                config = (rack, new GunRuntime(rack, frame));
+                if (!practiceRange) return;
+                // The stand-alone practice station still fills the spare slot first.
+                int index = targetSlot ?? (!practiceSlots[1] ? 1 : practiceSlots[0].Frame == EquippedFrame ? 0 : 1);
+                if (practiceSlots[index])
+                {
+                    var returned = practiceSlots[index].Frame;
+                    storedPracticeGuns[returned] = weaponConfigs[returned];
+                    weaponConfigs.Remove(returned);
+                }
+                if (!storedPracticeGuns.Remove(frame, out var config))
+                {
+                    var rack = new ChainItem[Run.Equipment.Length];
+                    rack[0] = new ChainItem(Run.StartingBullet(Catalog.GetWeapon(frame).DefaultAmmo));
+                    config = (rack, new GunRuntime(rack, frame));
+                }
                 weaponConfigs.Add(frame, config);
+                practiceSlots[index] = prefab;
             }
             EquipConfigured(prefab);
         }
@@ -907,6 +946,7 @@ namespace S.Battle
             playerView.EquipWeapon(prefab);
             Run.EquipRack(config.rack, frame);
             Gun = config.gun;
+            if (roomRack) roomRack.SetEquipped(practiceSlots[0].Frame, practiceSlots[1]?.Frame);
             if (frame == Part.JellyfishFrame || !weaponConfigs.ContainsKey(Part.JellyfishFrame)) HideCompanion();
             Gun.Draw();
         }

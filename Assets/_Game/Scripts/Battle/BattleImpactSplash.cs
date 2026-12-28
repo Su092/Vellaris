@@ -45,6 +45,9 @@ namespace S.Battle
                 s => s.gameObject.SetActive(false), s => Destroy(s.gameObject), maxSize: 48);
         }
 
+        internal static void SetDewFinish(MaterialPropertyBlock block, bool airborne) =>
+            block.SetFloat(DewFinish, airborne ? 1f : .58f);
+
         void Bind(SkinnedMeshRenderer surface, Mesh mesh, Material pigment, bool dew)
         {
             surface.sharedMesh = mesh;
@@ -53,7 +56,7 @@ namespace S.Battle
             // Rebind the finish on every reuse, including enemy ink and non-dew impacts.
             finish.Clear();
             finish.SetFloat(Splash, 1f);
-            if (dew) finish.SetFloat(DewFinish, surface == stain ? .58f : 1f);
+            if (dew) SetDewFinish(finish, surface != stain);
             surface.SetPropertyBlock(finish);
         }
 

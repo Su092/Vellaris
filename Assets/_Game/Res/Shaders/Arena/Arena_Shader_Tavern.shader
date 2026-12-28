@@ -70,6 +70,9 @@ Shader "S/Arena/Tavern"
             sampler2D _MainTex, _EmissionMap, _TavernContacts;
             float4 _MainTex_ST, _Color, _EmissionColor;
             float _ArenaNightBlend, _Floor, _TavernActive;
+            // Renderer overrides only on the selected rack item and its backing.
+            float4 _RackHighlight; // xyz: weapon centre, w: shared fade
+            float2 _RackHalfSize;  // zero on the weapon, projected half-size on the board
             float4 _TavernFeet[5];
             float4 _TavernVisitors[11];
 
@@ -93,6 +96,35 @@ Shader "S/Arena/Tavern"
                 return o;
             }
 
+            float3 RackLight(Varyings i, float3 albedo, float3 baseColour)
+            {
+                float3 cream = float3(1, .912, .732);
+                if (_RackHalfSize.x <= 0)
+                {
+                    float3 n = normalize(mul((float3x3)UNITY_MATRIX_V, i.normal));
+                    float facing = dot(n, normalize(float3(-.45, .8, .64)));
+                    float3 glaze = albedo * lerp(float3(.68,.65,.81), float3(1,.98,.99),
+                        smoothstep(.36, .43, facing)) * float3(.94, .969, .935);
+                    float rim = (1 - smoothstep(.12, .50, abs(n.z))) * saturate(facing * 1.7);
+                    return lerp(glaze, cream, rim * .67);
+                }
+
+                // Project the board pixel onto the weapon depth. The pool stays centred during gaze pan.
+                float3 centre = mul(UNITY_MATRIX_V, float4(_RackHighlight.xyz, 1)).xyz;
+                float3 view = mul(UNITY_MATRIX_V, float4(i.world, 1)).xyz;
+                float2 p = view.xy * (centre.z / min(-.01, view.z)) - centre.xy;
+                float2 radius = max(_RackHalfSize + float2(.054,.042), float2(.15,.146));
+                float taper = .92 - .13 * clamp(p.y / radius.y, -1, 1);
+                float d = length(p / (radius * float2(taper, 1)));
+                float wash = .13 * (1 - smoothstep(.55, 1.24, d))
+                           + .064 * (1 - smoothstep(.93, 1.02, d));
+                float2 spot = float2(p.x, p.y + _RackHalfSize.y + .032);
+                float pool = length(spot / float2(max(.103, .90 * _RackHalfSize.x), .020));
+                wash += .21 * (1 - smoothstep(.48, 1.1, pool));
+                // A little extra amber offsets the indigo of the backing under the dim wash.
+                return lerp(baseColour, float3(1, .795, .53), wash);
+            }
+
             half4 frag(Varyings i) : SV_Target
             {
                 if (i.flame.x > .5)
@@ -112,6 +144,7 @@ Shader "S/Arena/Tavern"
                     lamp = LinearToGammaSpace(lamp);
                 #endif
                 // Blue-indigo shade and cool periwinkle light. Keep the cut independent of the day cycle.
+                float3 albedo = paint;
                 float luma = dot(paint, float3(.213,.715,.072));
                 float cool = smoothstep(-.025,.12,paint.b - paint.r);
                 float cyan = smoothstep(.035,.18,paint.g - paint.r) * cool;
@@ -152,6 +185,8 @@ Shader "S/Arena/Tavern"
                     }
                     colour *= lerp(1, float3(.76,.78,.86), TavernBand(contact,.32));
                 }
+                UNITY_BRANCH if (_RackHighlight.w > 0)
+                    colour = lerp(colour, RackLight(i, albedo, colour), _RackHighlight.w);
                 return OutputColour(lerp(saturate(colour), float3(.952,.96,.737), saturate(max(lamp.r,max(lamp.g,lamp.b))*2)));
             }
             ENDCG

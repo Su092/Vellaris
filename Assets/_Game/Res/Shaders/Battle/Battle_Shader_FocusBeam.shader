@@ -92,6 +92,11 @@ Shader "S/Battle/Resonant Beam"
                 half opacity = coreAlpha + .50 * spill;
                 light = lerp(light, glint, curl);
                 opacity = lerp(opacity, 1, curl);
+                // Paired glints run along the existing helix, narrowing toward the point of contact.
+                float packet = pow(saturate(flow),6);
+                float runner = band(x-.56, .123+.105*packet, pixelSq) * (.23+.70*packet);
+                light = lerp(light, lerp(mist,pearl,packet), runner);
+                opacity = lerp(opacity,1,runner);
                 light *= peakAlpha / max(peakAlpha, opacity);
                 return half4(light,min(peakAlpha, opacity)) * saturate(1-_GameFxFade);
             }

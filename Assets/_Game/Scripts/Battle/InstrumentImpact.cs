@@ -84,6 +84,7 @@ namespace S.Battle
             if (kind == TwinEvent.Resonance) offset += Vector3.up * .16f;
             transform.SetPositionAndRotation(point + offset, facing * localRotation);
             transform.localScale = Vector3.one * extent;
+            session.AmmoArt.Brush.Contact(transform.position, 0f, kind == TwinEvent.Resonance);
             if (receiver)
             {
                 receiverGeneration = receiver.SpawnVersion;
@@ -162,6 +163,7 @@ namespace S.Battle
             if (t >= 1) { session.InstrumentImpacts.Release(this); return; }
             if (twin)
             {
+                session.AmmoArt.Brush.Contact(transform.position, t, twinState.w == (float)TwinEvent.Resonance);
                 twinState.x = t;
                 twinProperties.SetVector(TwinHit, twinState);
                 flashRenderer.SetPropertyBlock(twinProperties);

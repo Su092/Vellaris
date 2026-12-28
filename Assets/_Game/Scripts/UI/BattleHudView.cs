@@ -34,7 +34,8 @@ namespace S.Battle.UI
         void SyncAttackMode(GunRuntime gun)
         {
             var key = GameSettings.Key(GameAction.AttackMode);
-            attackModeLabel.enabled = game.Playing && Time.time < modeUntil;
+            attackModeLabel.enabled = game.Playing && Time.time < modeUntil &&
+                !(game.AtWeaponRack && game.RoomRack.InspectedFrame.HasValue);
             if (shownMode == (gun.Mode, gun.ModeCount, key)) return;
             if (shownMode.count > 0) modeUntil = Time.time + 2.5f;
             shownMode = (gun.Mode, gun.ModeCount, key);
@@ -73,6 +74,9 @@ namespace S.Battle.UI
         [SerializeField] RectTransform practicePrefab;
         PracticeRangeHud rangeHud;
         CanvasGroup visibility;
+        const float RangeFadeIn = .45f, RangeFadeOut = .35f;
+        float rangeFade;
+        float RangeAlpha => Mathf.SmoothStep(0f, 1f, rangeFade);
         DamageNumbers damage;
 
         const float EnemyHealthDuration = .8f;
@@ -142,6 +146,11 @@ namespace S.Battle.UI
 
         internal void BindRange(PracticeRange range)
         {
+            if (game.InRoomRange)
+            {
+                map.gameObject.SetActive(false);
+                pauseButton.gameObject.SetActive(false);
+            }
             timerText.gameObject.SetActive(false);
             waterLabel.transform.parent.gameObject.SetActive(false);
             rangeHud = new PracticeRangeHud((RectTransform)transform, game, range, practicePrefab);
@@ -242,7 +251,8 @@ namespace S.Battle.UI
             bool hidden = value && GameSettings.Current.immersive;
             if (visibility)
             {
-                visibility.alpha = hidden ? 0f : 1f;
+                float alpha = value && game.InRoomRange ? RangeAlpha : 1f;
+                visibility.alpha = hidden ? 0f : alpha;
                 visibility.blocksRaycasts = !hidden;
                 visibility.interactable = !hidden;
             }
@@ -259,7 +269,7 @@ namespace S.Battle.UI
                 balance.gameObject.SetActive(!clearCorners);
             }
             // The loadout has its own resume button inside the safe area.
-            pauseButton.gameObject.SetActive(game.Screen != ScreenState.Bag);
+            pauseButton.gameObject.SetActive(!game.InRoomRange && game.Screen != ScreenState.Bag);
             if (!value)
             {
                 damage?.Clear();
@@ -399,6 +409,23 @@ namespace S.Battle.UI
                 }
             }
 
+            if (game.InRoomRange)
+            {
+                var cross = reticle.rectTransform;
+                Vector2 area = ((RectTransform)cross.parent).rect.size;
+                Vector2 point = new Vector2(.5f, .5f) + game.RackGaze;
+                cross.anchorMin = cross.anchorMax = point;
+                if (interactionPromptLabel && interactionPromptLabel.gameObject.activeSelf)
+                {
+                    var label = interactionPromptLabel.rectTransform;
+                    float halfWidth = .5f * interactionPromptLabel.preferredWidth + 16f;
+                    float margin = Mathf.Min(.5f, halfWidth / Mathf.Max(1f, area.x));
+                    point.x = Mathf.Clamp(point.x, margin, 1f - margin);
+                    label.anchorMin = label.anchorMax = point;
+                    label.anchoredPosition = Vector2.up * (point.y * area.y < 132f ? 86f : -86f);
+                }
+            }
+
             var run = game.Run;
             int visibleWater = Mathf.Min(run.WaterPoints, 9999);
             if (shownWater != visibleWater)
@@ -424,6 +451,7 @@ namespace S.Battle.UI
                 shownSeconds = seconds;
             }
             var gun = game.Gun;
+            if (gun == null) return; // The tavern preloads its HUD before selecting the first weapon.
             SyncAttackMode(gun);
             var weapon = (gun.Ammo, gun.Capacity, reloading: gun.ReloadLeft > 0f);
             if (weapon != shownWeapon)
@@ -691,10 +719,28 @@ namespace S.Battle.UI
             iconStyleUntil = Time.unscaledTime + 1.5f;
         }
 
+        // The session stops at the threshold. Keep the last HUD frame during the fade,
+        // and reverse from the current opacity if the player immediately steps back in.
+        void UpdateRangeFade()
+        {
+            bool inside = game.enabled;
+            if (!inside) visibility.blocksRaycasts = visibility.interactable = false;
+            float dt = Time.timeScale == 0f && !inside ? Time.unscaledDeltaTime : Time.deltaTime;
+            float duration = inside ? RangeFadeIn : RangeFadeOut;
+            rangeFade = Mathf.MoveTowards(rangeFade, inside ? 1f : 0f, Mathf.Min(dt, .05f) / duration);
+            visibility.alpha = GameSettings.Current.immersive ? 0f : RangeAlpha;
+            if (!inside && rangeFade == 0f) gameObject.SetActive(false);
+        }
+
         void LateUpdate()
         {
             if (game)
             {
+                if (game.InRoomRange && game.Playing)
+                {
+                    UpdateRangeFade();
+                    if (!game.enabled) return;
+                }
                 // BattleMenus is disabled during live combat, while the HUD stays active.
                 if (PartVisualLibrary.IconShortcutPressed && game.Screen != ScreenState.Loading &&
                     !GetComponentInChildren<S.UI.MenuSettingsPanel>())

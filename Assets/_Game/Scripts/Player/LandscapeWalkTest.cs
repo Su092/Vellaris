@@ -26,7 +26,12 @@ namespace S.Player
         internal float SprintRemaining { get; private set; }
         internal float LookPitch => pitch;
 
-        public void BindBattle(BattleSession session) => battle = session;
+        internal BattleSession ActiveBattle => battle;
+        public void BindBattle(BattleSession session)
+        {
+            battle = session;
+            if (!battle) sprintLeft = sprintCooldown = SprintRemaining = 0f;
+        }
 
         [System.Serializable]
         internal struct Snapshot
@@ -99,15 +104,21 @@ namespace S.Player
                 float sensitivity = settings.sensitivity * .0002f;
                 float yaw = Input.GetAxisRaw("Mouse X") * sensitivity * settings.horizontal * (settings.invertX ? -1 : 1);
                 float dy = Input.GetAxisRaw("Mouse Y") * sensitivity * settings.vertical * (settings.invertY ? -1 : 1);
-                pitch = Mathf.Clamp(pitch - dy, -85f, 85f);
-                transform.Rotate(0f, yaw, 0f);
-                if (!battle) eyes.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+                Look(yaw, dy);
                 movement = new Vector2(
                     Axis("Horizontal", GameAction.Right, GameAction.Left, KeyCode.D, KeyCode.A, KeyCode.RightArrow, KeyCode.LeftArrow),
                     Axis("Vertical", GameAction.Forward, GameAction.Backward, KeyCode.W, KeyCode.S, KeyCode.UpArrow, KeyCode.DownArrow));
             }
             bool captured = Cursor.lockState == CursorLockMode.Locked && (!battle || !battle.UIPointer);
             Walk(movement, Time.deltaTime, captured && frame.SprintDown, captured && frame.JumpDown);
+        }
+
+        void Look(float yaw, float dy)
+        {
+            if (battle && battle.TryMoveRackGaze(yaw, dy)) return;
+            pitch = Mathf.Clamp(pitch - dy, -85f, 85f);
+            transform.Rotate(0f, yaw, 0f);
+            if (!battle) eyes.localRotation = Quaternion.Euler(pitch, 0f, 0f);
         }
 
         // Keep legacy joystick and arrow input unless a bound key overrides the axis.

@@ -181,6 +181,8 @@ namespace S.AppServices.SpecialAmmoServices
                     if (!a.shot.Positive) offset = -offset;
                     DrawTurningFish(a, skinA, pivot + offset, spin, scale, beat, drive);
                     DrawTurningFish(b, skinB, pivot - offset, spin, scale, beat, drive);
+                    game.AmmoArt.Brush.Fish(pivot, offset, t, a.shot.Positive);
+                    game.AmmoArt.Brush.Fish(pivot, -offset, t, b.shot.Positive);
                 }
                 else
                 {
@@ -203,6 +205,8 @@ namespace S.AppServices.SpecialAmmoServices
                         pose.SetPositionAndRotation(position, facing * Quaternion.Euler(11f, turn, 7f));
                         float size = Mathf.Lerp(.18f, .60f, Mathf.Sin(charge * Mathf.PI * .5f));
                         pose.localScale = new Vector3(1f - .12f * fall, 1f + .19f * fall, 1f - .12f * fall) * size;
+                        game.AmmoArt.Brush.Drop(position, pose.localScale.y * .53f,
+                            (phase - mergeTime) / (ignitionTime + dropTime), fall);
                     }
                 }
                 yield return null;
@@ -213,6 +217,7 @@ namespace S.AppServices.SpecialAmmoServices
             if (b.marker) b.marker.SetActive(false);
             if (Finished || !a.Alive || !b.Alive) yield break;
 
+            game.AmmoArt.Gusts?.Wave(crown.Position, 2.6f, 1.08f);
             Shards(crown.Position, Vector3.up, true, true);
             game.InstrumentImpacts.Get().PlayTwin(game, TwinEvent.Resonance, crown.Position,
                 Vector3.up, a.enemy, crown.Bone, a.shot.Positive, b.shot.Positive);
@@ -469,6 +474,11 @@ namespace S.AppServices.SpecialAmmoServices
                 }
                 else if (!pole.marker.activeSelf) pole.marker.SetActive(true);
                 DrawPole(pole);
+                bool linked = pole.activeLink != null;
+                var pose = pole.marker.transform;
+                float size = linked ? pose.localScale.x : pose.localScale.x / FishScale;
+                game.AmmoArt.Brush.Marker(pose.position, pole.shot.Positive,
+                    Time.time - (linked ? pole.activeLink.started : pole.fishSince), size, linked);
             }
             foreach (var link in links) DrawLink(link);
         }

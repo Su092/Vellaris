@@ -58,14 +58,19 @@ Shader "S/Battle/Horn Pressure Wave"
             #ifndef UNITY_COLORSPACE_GAMMA
                 pigment = GammaToLinearSpace(pigment);
             #endif
-            float arc = .88+.12*cos(3*a-phase);
+            // Split the reflections, not the occlusion mask. The front stays continuous.
+            float crest = smoothstep(.25,.94,cos(3*a-phase*1.21+layer*1.4));
+            float arc = lerp(layer < .5 ? .80 : .46,1,crest);
+            pigment = lerp(pigment,ivory,.65*crest);
+            pigment = lerp(pigment, jade*.84, .42*(1-crest)*(1-ridge));
+            opacity = min(.96, opacity+.23*crest);
             if (layer>1.5) arc *= smoothstep(-.9,-.18,cos(4*a+phase*.7));
             o.color = half4(pigment,opacity*weight*entry*fade*arc);
             return o;
         }
-        WaveVertex tail(appdata_base v) { return band(v,2,.916,.031,.30); }
-        WaveVertex echo(appdata_base v) { return band(v,1,.713,.039,.55); }
-        WaveVertex front(appdata_base v) { return band(v,0,.495,.063,1); }
+        WaveVertex tail(appdata_base v) { return band(v,2,.916,.046,.51); }
+        WaveVertex echo(appdata_base v) { return band(v,1,.713,.051,.74); }
+        WaveVertex front(appdata_base v) { return band(v,0,.495,.074,1); }
 
         half4 frag(WaveVertex i) : SV_Target
         {

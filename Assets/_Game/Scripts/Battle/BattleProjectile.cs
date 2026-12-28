@@ -22,14 +22,13 @@ namespace S.Battle
         readonly HashSet<Collider> contacts = new HashSet<Collider>();
         readonly PartFlight flight = new PartFlight();
         WaterDropRound payload;
-        LineRenderer dewTail;
+        ProjectileWake wake;
         bool dew;
         Renderer wings;
         LanceEffects.Wake lanceWake;
         ButterflyFlight butterfly;
         bool searching;
         GravityFieldParticles gravityTrail;
-        Vector3 tailEnd;
         Vector3 arcVelocity;
         float arcGravity;
         bool twinBall;
@@ -55,45 +54,6 @@ namespace S.Battle
             var step = (arcVelocity + .5f * delta) * dt;
             arcVelocity += delta;
             return step;
-        }
-
-        // Follow only the distance already flown. No detached trail survives a pool release.
-        void StartDewTail(Vector3 start)
-        {
-            if (!dewTail)
-            {
-                var node = new GameObject("Dew wake");
-                node.transform.SetParent(transform, false);
-                dewTail = node.AddComponent<LineRenderer>();
-                dewTail.useWorldSpace = true;
-                dewTail.shadowCastingMode = ShadowCastingMode.Off;
-                dewTail.receiveShadows = false;
-                dewTail.sharedMaterial = session.AmmoArt.EnergyStroke;
-                dewTail.startWidth = .043f;
-                dewTail.endWidth = 0f;
-                dewTail.startColor = new Color(1, 1, 1, .86f);
-                dewTail.endColor = new Color(1, 1, 1, 0f);
-            }
-            dewTail.sharedMaterial = twinBall ? session.AmmoArt.ParticleBrush : session.AmmoArt.EnergyStroke;
-            Color tint = twinBall && !shot.Positive ? new Color(.21f,.14f,.26f,.9f) : new Color(1,.97f,.87f,.86f);
-            dewTail.startColor = tint;
-            tint.a = 0f;
-            dewTail.endColor = tint;
-            dewTail.startWidth = (twinBall ? .031f : .043f) * (1f + .14f * shot.VisualVariant);
-            dewTail.enabled = false;
-            dewTail.positionCount = 2;
-            tailEnd = start;
-        }
-
-        void UpdateDewTail(Vector3 head, Vector3 direction)
-        {
-            var delta = head - tailEnd;
-            float length = 1.1f + .24f * shot.VisualVariant;
-            if (delta.sqrMagnitude > length * length) tailEnd = head - delta.normalized * length;
-            var root = head - direction * (shot.Radius * (twinBall ? .40f : 1.7f));
-            dewTail.enabled = Vector3.Dot(root - tailEnd, direction) > .001f;
-            dewTail.SetPosition(0, root);
-            dewTail.SetPosition(1, tailEnd);
         }
 
         Quaternion LeafOrbit(out Vector3 radial)
@@ -178,8 +138,11 @@ namespace S.Battle
             if (p.dew) p.transform.localScale = Vector3.Scale(p.transform.localScale,
                 new Vector3(1f, 1f, 1f + .14f * shot.VisualVariant));
             if (p.twinBall) p.transform.localScale *= .5f;
-            if (p.dew || p.twinBall || p.searching) p.StartDewTail(start);
-            if (p.searching) p.dewTail.startWidth = .026f;
+            if (friendly && (!shot.Fragment || p.searching) && ProjectileWake.UsesRibbon(shot.Kind))
+            {
+                p.wake ??= new ProjectileWake(p.transform, session.AmmoArt.EnergyStroke);
+                p.wake.Begin(start, shot, p.searching);
+            }
             if (friendly && shot.SummonCore != null ||
                 p.twinBall && shot.Trajectory != Part.Orbit && shot.Trajectory != Part.Homing && shot.Trajectory != Part.Split)
                 p.StartArc(start);
@@ -249,11 +212,7 @@ namespace S.Battle
                 wings = null;
             }
             if (searching) butterfly.Clear();
-            if (dewTail && (dew || twinBall || searching))
-            {
-                dewTail.enabled = false;
-                dewTail.positionCount = 0;
-            }
+            wake?.End();
             if (friendly && shot.Kind == Part.Gravity) gravityTrail?.Deactivate();
             searching = false;
             dew = false;
@@ -294,6 +253,7 @@ namespace S.Battle
                     transform.rotation = Quaternion.LookRotation(dir);
                     if (Sweep(start, dir, step.magnitude)) { Retire(); return; }
                     transform.position = start + step;
+                    PartGrass(start, transform.position);
                     lanceWake?.Follow(transform.position, dir, shot.Radius, age);
                     if (leafWake != null)
                     {
@@ -304,22 +264,19 @@ namespace S.Battle
                     if (friendly && shot.Kind == Part.SeedCore)
                         PearPetalEffects.Pose(transform, shot.ChildIndex, shot.Radius, age, lifetime - dt, shot.VisualVariant);
                     if (wings) session.AmmoArt.Butterflies.Fly(wings, searching, shot.ChildIndex, age, lifetime - dt, shot.VisualVariant);
-                    if (searching)
-                    {
-                        tailEnd = Vector3.MoveTowards(transform.position, tailEnd, .21f);
-                        dewTail.SetPosition(0, transform.position);
-                        dewTail.SetPosition(1, tailEnd);
-                        dewTail.startWidth = .026f * Mathf.Clamp01((lifetime - dt) / .15f);
-                        dewTail.enabled = true;
-                    }
-                    if (dew || twinBall) UpdateDewTail(transform.position, dir);
+                    wake?.Follow(transform.position, dt, searching ? Mathf.Clamp01((lifetime - dt) / .15f) : 1f);
                     if (friendly && shot.Kind == Part.Gravity) gravityTrail?.Fly(age);
                     if (friendly) session.Combat.LeaveTrail(shot, start, transform.position);
                 }
             }
             if (shot.Trajectory != Part.Orbit) remaining -= travel;
             lifetime -= dt;
-            if (remaining > 0f && lifetime > 0f) return;
+            if (remaining > 0f && lifetime > 0f)
+            {
+                if (friendly && shot.Kind == Part.Gravity)
+                    session.AmmoArt.Brush.GravityShot(transform.position, transform.localScale.x, age);
+                return;
+            }
             if (friendly)
             {
                 if (lanceWake != null)
@@ -329,6 +286,13 @@ namespace S.Battle
                 else session.Combat.ReturnOnce(shot, transform.position, -forward);
             }
             Retire();
+        }
+
+        void PartGrass(Vector3 start, Vector3 end)
+        {
+            bool light = shot.Fragment || shot.Kind == Part.SeedCore;
+            float width = light ? .38f : .51f + Mathf.Min(.44f, shot.Radius * 2.1f);
+            session.AmmoArt.Gusts?.Sweep(this, start, end, width, light ? .52f : .97f, Time.deltaTime);
         }
 
         bool Sweep(Vector3 start, Vector3 dir, float travel)
@@ -341,6 +305,8 @@ namespace S.Battle
                     return true;
                 if (!blocked)
                     return false;
+                PartGrass(start, first.point);
+                if (!friendly) session.AmmoArt.Gusts?.Wave(first.point, .86f, .69f, .1f);
                 Contact(first, dir);
                 if (friendly) session.Combat.LeaveTrail(shot, start, first.point);
                 return true;
@@ -373,6 +339,7 @@ namespace S.Battle
                         continue;
                     }
                 }
+                PartGrass(start, hit.point);
                 session.Combat.LeaveTrail(shot, start, hit.point);
                 return true;
             }

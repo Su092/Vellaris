@@ -24,6 +24,8 @@ battle.bell	守夜铃  ·  已抵挡伤害	守夜鈴  ·  已抵擋傷害	Night 
 battle.magnet	磁铁  ·  吸取全图掉落物	磁鐵  ·  吸取全圖掉落物	Magnet  ·  All drops collected
 battle.unlock	解锁魔法物品  ·  {0}	解鎖魔法物品  ·  {0}	Magic item unlocked  ·  {0}
 battle.contractDone	合约完成  ·  {0}	合約完成  ·  {0}	Contract complete  ·  {0}
+practice.equip	[{0}] 装备	[{0}] 裝備	[{0}] Equip
+practice.replace	[{0}] 替换 {1}	[{0}] 替換 {1}	[{0}] Replace {1}
 practice.keys	{0} 装配     {1} 换枪     {2} 清零	{0} 裝配     {1} 換槍     {2} 歸零	{0} Equip    {1} Swap    {2} Reset
 practice.weapon	靶场   /   {0}	靶場   /   {0}	Range   /   {0}
 practice.total	总秒伤   {0:0.#}	總秒傷   {0:0.#}	Total DPS   {0:0.#}

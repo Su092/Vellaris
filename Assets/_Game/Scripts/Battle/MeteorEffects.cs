@@ -54,7 +54,7 @@ namespace S.Battle
             readonly LineRenderer ring, trail;
             readonly Vector3[] circle = new Vector3[Steps+1];
             Vector3 centre;
-            float size, radius, timer, distance, spin, tilt;
+            float size, radius, timer, distance, spin, tilt, lastHeight;
             bool bursting;
             internal bool Idle => !root.activeSelf;
 
@@ -122,7 +122,7 @@ namespace S.Battle
             {
                 centre = point;
                 radius = extent;
-                distance = height;
+                distance = lastHeight = height;
                 size = .26f * radius * (1f + .085f * variant);
                 spin = variant < 0 ? -205f : variant > 0 ? 275f : 150f;
                 tilt = 19f * variant;
@@ -144,7 +144,7 @@ namespace S.Battle
                 }
                 circle[Steps] = circle[0];
                 ring.SetPositions(circle);
-                trail.widthMultiplier = size * .72f;
+                trail.widthMultiplier = size * .91f;
                 Move(point + Vector3.up * height);
             }
 
@@ -160,6 +160,16 @@ namespace S.Battle
                 trail.SetPosition(1, cap + Vector3.up * (size * Mathf.Lerp(.3f, 3.75f, Mathf.SmoothStep(0f, 1f, t * 3f))));
                 ring.widthMultiplier = .175f + .073f * t * t;
                 Paint(ring, 0, t);
+                Paint(trail, 1, t);
+                if (h > .001f && lastHeight > h)
+                {
+                    float speed = (lastHeight - h) / Mathf.Max(.00001f, Time.deltaTime);
+                    owner.game.AmmoArt.Brush.MeteorFront(position, size, speed, distance - h);
+                    float approach = Mathf.Clamp01(1f - h / (3.2f * size));
+                    if (approach > 0)
+                        owner.game.AmmoArt.Gusts?.Hold(this, centre, radius*.58f, .70f*approach*approach);
+                }
+                lastHeight = h;
                 dot.transform.localScale = new Vector3(.52f, .19f, .52f) * (1f - .5f*t);
             }
 
@@ -189,6 +199,7 @@ namespace S.Battle
                 float span = radius * Mathf.Lerp(.22f, 1.62f, 1f - (1f-pulse)*(1f-pulse));
                 flash.transform.localScale = new Vector3(span, .32f * (1f-pulse), span);
                 Paint(flash, 3, pulse);
+                owner.game.AmmoArt.Brush.Burst(centre, radius, timer / .31f);
                 for (int i = 0; i < pieces.Length; i++)
                 {
                     bool leaf = i >= 3;

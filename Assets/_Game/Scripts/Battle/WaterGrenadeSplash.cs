@@ -92,6 +92,7 @@ namespace S.Battle
             {
                 dryAt = ground.RandomRange(1.8f, 3.2f);
                 ground.Stamp(point, size, 0f, dryAt, true);
+                owner.AmmoArt.Gusts?.Wave(center.point, size, 1.26f, .36f);
             }
             var surface = Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
             transform.SetPositionAndRotation(point + normal * .012f, Quaternion.identity);
@@ -168,7 +169,7 @@ namespace S.Battle
                 lastLanding = Mathf.Max(lastLanding, land);
                 dryAt = Mathf.Max(dryAt, land + life);
             }
-            marks.Commit(round.waterMarks);
+            marks.Commit(round.waterMarks, owner.white);
             SetPose();
         }
 
@@ -187,7 +188,18 @@ namespace S.Battle
         void Update()
         {
             if (!session) { Destroy(gameObject); return; }
+            float previousAge = age;
             age += session.EffectDeltaTime;
+            if (previousAge < lastLanding && session.AmmoArt.Gusts != null)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    ref var d = ref drops[i];
+                    float landed = d.delay + d.flight;
+                    if (previousAge < landed && age >= landed)
+                        session.AmmoArt.Gusts.Wave(d.end, Mathf.Clamp(d.radius*3.4f, .38f, .90f), .61f, .15f);
+                }
+            }
             if (age >= dryAt)
             {
                 session.GrenadeSplashes.Release(this);

@@ -216,6 +216,7 @@ namespace S.Battle
                 session.Contact(shot, null, wall.point, wall.normal, forward, shot.Damage);
                 BreakAt(wall, true);
             }
+            session.AmmoArt.Gusts?.Sweep(this, center, center + delta, Mathf.Min(1.65f, radius+.42f), .86f, nextTime-age);
             session.Combat.LeaveTrail(shot, center, center + delta);
             center += delta;
             age = nextTime;

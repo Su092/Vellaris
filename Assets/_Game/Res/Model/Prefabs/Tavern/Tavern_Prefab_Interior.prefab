@@ -6666,6 +6666,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1494171347430696118}
   - component: {fileID: 7667437014455675694}
+  - component: {fileID: 1161075983044423512}
   m_Layer: 0
   m_Name: Range floor
   m_TagString: Untagged
@@ -16879,7 +16880,7 @@ Transform:
   m_GameObject: {fileID: 3176160241530872829}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 3.1, z: 9.92}
+  m_LocalPosition: {x: 0, y: 6.6, z: 9.92}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -16904,7 +16905,7 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 17.1, y: 6.2, z: 0.55999947}
+  m_Size: {x: 17.1, y: 13.2, z: 0.55999947}
   m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &3185554856774125787
 GameObject:
@@ -20739,7 +20740,7 @@ Transform:
   m_GameObject: {fileID: 3873261838016973117}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 3.1, z: -10.035}
+  m_LocalPosition: {x: 0, y: 6.6, z: -10.035}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -20764,7 +20765,7 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 17.1, y: 6.2, z: 0.32999992}
+  m_Size: {x: 17.1, y: 13.2, z: 0.32999992}
   m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &3891341008250609451
 GameObject:
@@ -31766,8 +31767,116 @@ Transform:
   - {fileID: 8018948620514177970}
   - {fileID: 2435579999164528446}
   - {fileID: 6153139273446379720}
+  - {fileID: 6312958730219101211}
+  - {fileID: 6312958730219101191}
   m_Father: {fileID: 810007179408734638}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &6312958730219101210
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6312958730219101211}
+  - component: {fileID: 6312958730219101212}
+  m_Layer: 0
+  m_Name: Hall roof east
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6312958730219101211
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6312958730219101210}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: -0.33949872, w: 0.94060652}
+  m_LocalPosition: {x: 4.2, y: 9.625, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 7726132927769264617}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: -39.69267}
+--- !u!65 &6312958730219101212
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6312958730219101210}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 11.2, y: 0.4, z: 20.4}
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!1 &6312958730219101190
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6312958730219101191}
+  - component: {fileID: 6312958730219101192}
+  m_Layer: 0
+  m_Name: Hall roof west
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6312958730219101191
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6312958730219101190}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0.33949872, w: 0.94060652}
+  m_LocalPosition: {x: -4.2, y: 9.625, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 7726132927769264617}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 39.69267}
+--- !u!65 &6312958730219101192
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6312958730219101190}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 11.2, y: 0.4, z: 20.4}
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &6122355933892943401
 GameObject:
   m_ObjectHideFlags: 0
@@ -49381,3 +49490,33 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6478945732324348929, guid: 87225d49a2573754fabf5737f9989184, type: 3}
   m_PrefabInstance: {fileID: 7223789657352680097}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1161075983044423512
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1260686460285783786}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8701bade0b0e25746bf9913704c6acc1, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::S.World.TavernRange
+  targets:
+  - {fileID: 7600959673713961402}
+  - {fileID: 8389899803002027598}
+  - {fileID: 7859495767144565923}
+  - {fileID: 6688522844755193535}
+  - {fileID: 1936234816658575129}
+  - {fileID: 706108954291089711}
+  - {fileID: 5015558022521441638}
+  - {fileID: 394359462327000003}
+  - {fileID: 44689764361414855}
+  fallback: {fileID: 8676316713657851108, guid: 93333366d0235654ebdb7410bbdf63d4, type: 3}
+  hud: {fileID: 2579169881399812669, guid: 031c807757cf08b49aaa8b38691ec574, type: 3}
+  waterDrop: {fileID: 11400000, guid: d48728ec58b948e198e2e99b2d218410, type: 2}
+  white: {fileID: 2100000, guid: 1611e07d2d3f4ab4c92e5d1150d15035, type: 2}
+  black: {fileID: 2100000, guid: ee1dab3c875e8e0498f88394ad51a3ef, type: 2}
+  crystal: {fileID: 2100000, guid: 1e68281efe124a81afa5eaf74be92533, type: 2}
+  ink: {fileID: 2100000, guid: e43b13fef9324698bf866953c4687e53, type: 2}
+  pearl: {fileID: -2432090755550338912, guid: 37fad911e413db148b5b9738264f526b, type: 3}

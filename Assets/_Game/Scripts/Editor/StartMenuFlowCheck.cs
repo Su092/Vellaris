@@ -469,13 +469,18 @@ public static class StartMenuFlowCheck
             waitingFor = "start room";
             while (SceneManager.GetActiveScene().path != Room) yield return null;
             var portal = Object.FindFirstObjectByType<StartRoomPortal>();
-            Check(portal && !GameObject.Find("Qingci") && !Object.FindFirstObjectByType<BattleSession>(), "Room contents");
+            Check(portal && !GameObject.Find("Qingci"), "Room contents");
             yield return null;
+            var training = Object.FindFirstObjectByType<BattleSession>();
+            Check(training && training.InRoomRange && !training.enabled && training.Gun == null &&
+                !training.GetComponent<S.Player.LandscapeWalkTest>().ActiveBattle &&
+                training.Hud && !training.Hud.gameObject.activeSelf &&
+                training.Range.Targets.All(target => !target.enabled), "Range must be preloaded and idle");
             var roomClock = Camera.main.GetComponent<StartMenuDayNightCycle>();
             Check(roomClock && Mathf.Abs(roomClock.NightAmount - expectedNight) < .12f, "Room lost menu time of day");
-            Check(RenderSettings.skybox && RenderSettings.skybox.shader.name == "S/StartRoom/Tavern Skybox"
+            Check(!RenderSettings.skybox && Camera.main.clearFlags == CameraClearFlags.SolidColor
                 && !Object.FindAnyObjectByType<LandscapeGrassField>() && !Object.FindAnyObjectByType<LandscapeDayNight>()
-                && !GameObject.Find("Window groves"), "Room must use the indoor skybox without outdoor scenery");
+                && !GameObject.Find("Window groves"), "Room must have a solid background without a skybox or outdoor scenery");
             var walker = Camera.main.GetComponentInParent<CharacterController>();
             Check(walker && !GameObject.Find("Portal caption") && !GameObject.Find("Enter arena"), "Room interaction");
             Check(Camera.main.transform.localPosition.z < -1f, "Tavern did not start in third person");
@@ -488,6 +493,14 @@ public static class StartMenuFlowCheck
                 foreach (var direction in new[] { Vector3.forward, Vector3.back, Vector3.left, Vector3.right })
                     Check(Physics.Raycast(Vector3.up * 5.8f, direction, out var wall, 10.2f, BattleSession.MapMask,
                         QueryTriggerInteraction.Ignore) && wall.distance > 8f, "Missing upper perimeter " + direction);
+                // A jump from a gallery bench clears the old 6.2 m wall. Check the gables and both roof slopes.
+                float jumpPeak = 5.51f + PlayerDef.JumpHeight;
+                foreach (var direction in new[] { Vector3.forward, Vector3.back, Vector3.left, Vector3.right })
+                    Check(Physics.Raycast(Vector3.up * jumpPeak, direction, 10.2f, BattleSession.MapMask,
+                        QueryTriggerInteraction.Ignore), "Open hall at bench jump height " + direction);
+                foreach (float x in new[] { -7f, 7f })
+                    Check(Physics.Raycast(new Vector3(x, 5.8f, 0), Vector3.up, 1.5f, BattleSession.MapMask,
+                        QueryTriggerInteraction.Ignore), "Missing sloped roof above gallery at " + x);
                 waitingFor = "room jump";
                 while (!walker.isGrounded) yield return null;
                 var movement = walker.GetComponent<S.Player.LandscapeWalkTest>();
@@ -539,14 +552,16 @@ public static class StartMenuFlowCheck
             }
             waitingFor = "walking to portal";
             var approach = portal.InteractionPoint - Vector3.forward * .9f;
-            approach.y = walker.transform.position.y;
-            while (Vector2.Distance(new Vector2(walker.transform.position.x, walker.transform.position.z),
-                                    new Vector2(approach.x, approach.z)) > .15f)
+            // Follow the parlor doorway and center aisle around the dining booths.
+            foreach (var point in new[] { new Vector2(9.9f, .45f), new Vector2(approach.x, .45f), new Vector2(approach.x, approach.z) })
             {
-                var step = approach - walker.transform.position;
-                step.y = 0;
-                walker.Move(Vector3.ClampMagnitude(step, 3f * Time.deltaTime));
-                yield return null;
+                while (true)
+                {
+                    var step = new Vector3(point.x, walker.transform.position.y, point.y) - walker.transform.position;
+                    if (step.sqrMagnitude <= .15f * .15f) break;
+                    walker.Move(Vector3.ClampMagnitude(step, 3f * Time.deltaTime));
+                    yield return null;
+                }
             }
             Check(portal.TryInteract() && !portal.TryInteract(), "Nearby portal interaction");
             waitingFor = "random battle";
