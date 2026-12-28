@@ -3533,19 +3533,19 @@ MonoBehaviour:
     icon: {fileID: 21300000, guid: 396f1bb81c831584d879bfe6d10675de, type: 3}
     crayonIcon: {fileID: 21300000, guid: 9aed9cfe2823a354fa2934e453b62d03, type: 3}
   - part: 10
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 3a8f7b0f9770a0c46abf34676f7565f2, type: 3}
     crayonIcon: {fileID: 0}
   - part: 11
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: a922010fba7d0534e88ad6a4a37456ba, type: 3}
     crayonIcon: {fileID: 0}
   - part: 12
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 9c554147154386949b4ef937466fc7c6, type: 3}
     crayonIcon: {fileID: 0}
   - part: 13
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 9f02387c97da4d04e9847ea4eda23d6a, type: 3}
     crayonIcon: {fileID: 0}
   - part: 14
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 1f3333840a72d69448fe6c96d3539359, type: 3}
     crayonIcon: {fileID: 0}
   - part: 16
     icon: {fileID: 0}
@@ -3581,7 +3581,7 @@ MonoBehaviour:
     icon: {fileID: 21300000, guid: 5cb38261f3eb9d84bb85ff327e348ec6, type: 3}
     crayonIcon: {fileID: 21300000, guid: 0c9651e1076fd4b45ae006cfacbd2b47, type: 3}
   - part: 30
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 6e87ef5bab0327a43913181aeef76173, type: 3}
     crayonIcon: {fileID: 0}
   - part: 31
     icon: {fileID: 21300000, guid: 838fcfc238f1cd34ea0f699058793af6, type: 3}
@@ -3608,25 +3608,25 @@ MonoBehaviour:
     icon: {fileID: 21300000, guid: 8b73a187c2d4dcf47ac92b024e1a9f27, type: 3}
     crayonIcon: {fileID: 21300000, guid: 384b8e5cb1cde4e4380997d198a39953, type: 3}
   - part: 43
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: c6db2d6a3cb73104681fb52155a7a107, type: 3}
     crayonIcon: {fileID: 0}
   - part: 44
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: b13aa1fcd88358641a3ff15a708fe6a0, type: 3}
     crayonIcon: {fileID: 0}
   - part: 55
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: b0b6e49fc85346f4f945da9ab3cab923, type: 3}
     crayonIcon: {fileID: 0}
   - part: 57
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 6d15e326b8161fa4dae88708ea4b69eb, type: 3}
     crayonIcon: {fileID: 0}
   - part: 58
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 8250b473acda53f4c925c8ca262c61c8, type: 3}
     crayonIcon: {fileID: 0}
   - part: 59
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 87b96b5f34eef474184646db0559971e, type: 3}
     crayonIcon: {fileID: 0}
   - part: 60
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: d20ae97e755925d4ab0bad96f40b3148, type: 3}
     crayonIcon: {fileID: 0}
   - part: 61
     icon: {fileID: 21300000, guid: 7400cc74d8fbc1c45bc242f6f9294f0e, type: 3}
@@ -3698,13 +3698,13 @@ MonoBehaviour:
     icon: {fileID: 21300000, guid: 16b2c38db64eb7f4db6f7dd4a0490654, type: 3}
     crayonIcon: {fileID: 21300000, guid: 002cfa3dbeab3d9479fcbb17696e5463, type: 3}
   - part: 84
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: f8124cec795167743b57dadb0a454b45, type: 3}
     crayonIcon: {fileID: 0}
   - part: 85
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: 06215d0c470a1c348bb3f90b7206c386, type: 3}
     crayonIcon: {fileID: 0}
   - part: 86
-    icon: {fileID: 0}
+    icon: {fileID: 21300000, guid: e1188aafb21d97d4e90b086917d125b2, type: 3}
     crayonIcon: {fileID: 0}
   enterDuration: 0.7
   enterStagger: 0.09
