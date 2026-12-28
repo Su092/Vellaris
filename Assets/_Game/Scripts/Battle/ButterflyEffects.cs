@@ -40,11 +40,11 @@ namespace S.Battle
             surface.SetPropertyBlock(pose);
         }
 
-        internal void Fly(Renderer surface, bool child, int index, float time, float left)
+        internal void Fly(Renderer surface, bool child, int index, float time, float left, int variant)
         {
-            float phase = time * (child ? 35f + index * .8f : 43f) + index * 2.4f;
-            float beat = Mathf.Sin(phase + .26f * Mathf.Sin(phase));
-            float bank = Mathf.Sin(time * 11f + index * 2.4f) * (child ? .29f : .14f);
+            float phase = variant * .85f + time * (1f + .09f * variant) * (child ? 35f + index * .8f : 43f) + index * 2.4f;
+            float beat = (1f + variant * .19f) * Mathf.Sin(phase + .26f * Mathf.Sin(phase));
+            float bank = Mathf.Sin(time * 11f + variant * .65f + index * 2.4f) * (child ? .29f : .14f);
             float angle = child ? .32f + .79f * beat : .1f + .13f * beat;
             float growth = Mathf.SmoothStep(0f, 1f, (time - ButterflyFlight.RiseTime) / .12f);
             if (child) angle = Mathf.Lerp(.96f, angle, growth);

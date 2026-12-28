@@ -48,6 +48,7 @@ namespace S.Battle
             readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
             Vector3 axis, groundNormal;
             float touch, landing, phase, groundStrength, impactStrength;
+            internal float elasticity;
             bool grounded;
 
             // Sample once per impulse, independently of frame rate and gameplay RNG.
@@ -95,7 +96,7 @@ namespace S.Battle
                 // One visible impulse even if two colliders are hit in this simulation step.
                 if (touch == time) return;
                 touch = time;
-                impactStrength = Variation();
+                impactStrength = Mathf.Clamp01(Variation() + elasticity);
                 axis = direction.normalized;
             }
 
@@ -106,7 +107,7 @@ namespace S.Battle
                 if (resting && !grounded && time - landing > .25f)
                 {
                     landing = time;
-                    groundStrength = Variation();
+                    groundStrength = Mathf.Clamp01(Variation() + elasticity);
                 }
                 grounded = resting;
                 if (resting) groundNormal = new Vector3(contact.x, contact.y, contact.z);
@@ -121,10 +122,11 @@ namespace S.Battle
             }
         }
 
-        internal Body Acquire(Vector3 point, float radius)
+        internal Body Acquire(Vector3 point, float radius, int variant)
         {
             var body = spare.Count == 0 ? new Body(this) : spare.Pop();
-            body.Begin(point, radius, shotIndex++ & 1023);
+            body.elasticity = variant * .36f;
+            body.Begin(point, radius * (1f + .045f * variant), shotIndex++ & 1023);
             return body;
         }
 

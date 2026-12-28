@@ -10,6 +10,15 @@ namespace S.Battle
     // Runtime mesh catalogue and pooled presentation. Assets resolved once via ContentCatalog.
     internal sealed class SpecialAmmoPresentation : MonoBehaviour
     {
+        // One visual sequence per core and battle. No draws from the gameplay random stream.
+        readonly Dictionary<Part, int> variants = new Dictionary<Part, int>();
+        internal int NextVariant(Part kind)
+        {
+            variants.TryGetValue(kind, out int value);
+            variants[kind] = value == 0 ? -1 : value == -1 ? 1 : 0;
+            return value;
+        }
+
         const int MaxTransientEffects = 96;
         static readonly int LightGlaze = Shader.PropertyToID("_LightGlaze");
         readonly Stack<GameObject> idle = new Stack<GameObject>();

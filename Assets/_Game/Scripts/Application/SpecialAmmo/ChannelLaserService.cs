@@ -77,6 +77,7 @@ namespace S.AppServices.SpecialAmmoServices
 
             float tickInterval = GameDataCatalog.Current.TryGetSpecialAmmo(Part.ChargeLaser, shot.Level, out var sp) && sp.TickInterval > 0f
                 ? sp.TickInterval : .2f;
+            int variant = game.AmmoArt.NextVariant(Part.ChargeLaser);
             float elapsed = 0f, visualAge = 0f;
             bool ignited = false;
             float charge = Mathf.Clamp01(shot.BeamFraction);
@@ -119,12 +120,12 @@ namespace S.AppServices.SpecialAmmoServices
                 lastOrigin = origin;
                 lastAxis = Direction(0);
                 sincePulse += Time.deltaTime;
-                float width = shot.Radius * BaseWidthScale * Mathf.Lerp(1f, 2.5f, charge)
+                float width = shot.Radius * BaseWidthScale * (1f + variant * .10f) * Mathf.Lerp(1f, 2.5f, charge)
                     * Mathf.Lerp(.22f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(visualAge / .085f)));
                 if (!ignited)
                 {
                     ignited = true;
-                    LaserFlash(origin, lastAxis, shot.Radius * 2.9f, muzzle);
+                    LaserFlash(origin, lastAxis, shot.Radius * (2.9f + .35f * variant), muzzle);
                 }
 
                 if (dry && payer.Ammo >= lastCost) dry = false;
@@ -145,7 +146,7 @@ namespace S.AppServices.SpecialAmmoServices
                     if (hitMap)
                     {
                         var face = SpecialAmmoPresentation.OnSurface(wall.normal);
-                        float size = Mathf.Max(shot.Radius * 3.9f, .11f) * (1f + .10f * Mathf.Sin(visualAge * 18f));
+                        float size = Mathf.Max(shot.Radius * 3.9f, .11f) * (1f + .10f * Mathf.Sin(visualAge * (18f + variant * 3f)));
                         var loc = end + wall.normal * .018f;
                         if (!endings[i])
                             endings[i] = factory.AcquirePooledModel(game.AmmoArt, game.ground.transform, "LaserSurfaceEnd", "激光墙面终点", loc, face, size);
@@ -180,7 +181,7 @@ namespace S.AppServices.SpecialAmmoServices
 
                 float pulse = 1f - Mathf.SmoothStep(0f, 1f, sincePulse / .115f);
                 float collapse = dry ? Mathf.Clamp01(1f - sincePulse / CloseDuration) : 1f;
-                float breathing = visualAge < .085f ? .085f * Mathf.Sin(visualAge * 29f) : .085f * pulse;
+                float breathing = visualAge < .085f ? .085f * Mathf.Sin(visualAge * (29f + variant * 5f)) : (.085f + variant * .035f) * pulse;
                 for (int i = 0; i < count; i++)
                 {
                     var line = lines[i];

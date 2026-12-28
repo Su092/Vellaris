@@ -16,16 +16,17 @@ namespace S.Battle
         readonly Vector3[] rest;
         readonly EnemyCharacterPose pose;
         readonly Part kind;
-        readonly float seed, cadence;
+        readonly float seed, cadence, entry;
         Vector3 follow, followRate;
         float age, yaw, bank, bankRate, side, look, lookRate, glanceIn, glance;
         float release = 10f, hit = 10f, swim, dash, fill, pulse, pulseRate;
         bool returning, disposed;
 
-        internal SummonMotion(BattleSession session, Transform root, Transform models, Part kind, int id)
+        internal SummonMotion(BattleSession session, Transform root, Transform models, Part kind, int id, int variant)
         {
             this.root = root;
             this.kind = kind;
+            entry = variant;
             seed = Mathf.Repeat(id * .618034f, 1f);
             cadence = Mathf.Lerp(.92f, 1.08f, seed);
             side = seed < .5f ? -1f : 1f;
@@ -113,7 +114,8 @@ namespace S.Battle
             float bounce = Mathf.Clamp((pose.Scale - 1) * .82f + .009f * breath, -.13f, .13f);
             float appear = .36f + .64f * Ease(0, .145f, age) + .096f * Ease(.05f, .15f, age) * (1 - Ease(.15f, .30f, age));
             float landing = Ease(.05f, .17f, age) * (1 - Ease(.17f, .32f, age));
-            bounce -= .125f * landing + .105f * flinch;
+            bounce -= (.125f + entry * .058f) * landing + .105f * flinch;
+            appear += .064f * entry * landing;
             var balance = pose.Hips + pose.Chest * .72f;
             float phase = pose.StridePhase * Mathf.PI * 2;
             if (kind == Part.RamCore)
@@ -204,7 +206,7 @@ namespace S.Battle
             appear *= 1f + swell;
             float pitch = -42f * rear + 6f * set + 5f * strike - 4f * rebound + 10f * dash - 6f * flinch;
             pitch += Mathf.Clamp(balance.x * .17f, -3f, 4f) + 1.6f * crouch + 9f * tired + 2.5f * pant - (32f - 14f * plant) * flex;
-            float tilt = bank * .41f + Mathf.Sin(phase) * pose.Run * 3f + side * (3f * rear - 6f * flinch);
+            float tilt = entry * 13f * (1f - Ease(.09f, .46f, age)) + bank * .41f + Mathf.Sin(phase) * pose.Run * 3f + side * (3f * rear - 6f * flinch);
             var rotation = Quaternion.Euler(pitch, balance.y * .42f + 3f * side * rear, tilt);
             var scale = Volume(1 + bounce - .13f * set + .087f * rear - .21f * strike + .07f * rebound - .105f * dash
                 - .105f * crouch - .14f * tired + .055f * pant + flex);
@@ -251,7 +253,7 @@ namespace S.Battle
             float step = Mathf.Abs(sway);
             float rise = .079f * step * (1 - .7f * load) + Mathf.Max(0, pose.Offset.y) * .25f;
             float impulse = strike - .72f * load - .24f * rebound;
-            float roll = -6f * sway + bank * .56f + 6f * side * flinch;
+            float roll = entry * 16f * (1f - Ease(.08f, .48f, age)) - 6f * sway + bank * .56f + 6f * side * flinch;
             float pitch = Mathf.Clamp(balance.x * .54f, -10, 10) + 10f * impulse - 6f * flinch;
             var turn = Quaternion.Euler(pitch, balance.y * .42f, roll);
             var scale = Volume(1 + bounce + .07f * step - .205f * load + .152f * strike - .074f * rebound);
@@ -281,7 +283,7 @@ namespace S.Battle
             float quiver = tense * Mathf.Sin(40f * age);
             float pitch = 5f * Mathf.Sin(swim * .5f + seed) + balance.x * .28f + 8f * pulse - 6f * flinch;
             var rot = Quaternion.Euler(pitch, look + beat * (3 + gain * 5) + bank * .43f,
-                6f * beat + bank * .87f + 10f * flinch + 4f * quiver);
+                entry * 17f * (1f - Ease(.1f, .58f, age)) + 6f * beat + bank * .87f + 10f * flinch + 4f * quiver);
             var pos = new Vector3(.028f * beat, .61f + .063f * Mathf.Sin(age * 4f * cadence + seed * 6f)
                 + .019f * beat - .045f * pulse, .069f * pulse - .038f * flinch);
             var scale = Volume(1 + bounce * .62f - .092f * pulse + .034f * quiver)

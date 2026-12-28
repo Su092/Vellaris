@@ -79,7 +79,7 @@ namespace S.Battle
             dewTail.startColor = tint;
             tint.a = 0f;
             dewTail.endColor = tint;
-            dewTail.startWidth = twinBall ? .031f : .043f;
+            dewTail.startWidth = (twinBall ? .031f : .043f) * (1f + .14f * shot.VisualVariant);
             dewTail.enabled = false;
             dewTail.positionCount = 2;
             tailEnd = start;
@@ -88,11 +88,24 @@ namespace S.Battle
         void UpdateDewTail(Vector3 head, Vector3 direction)
         {
             var delta = head - tailEnd;
-            if (delta.sqrMagnitude > 1.1f * 1.1f) tailEnd = head - delta.normalized * 1.1f;
+            float length = 1.1f + .24f * shot.VisualVariant;
+            if (delta.sqrMagnitude > length * length) tailEnd = head - delta.normalized * length;
             var root = head - direction * (shot.Radius * (twinBall ? .40f : 1.7f));
             dewTail.enabled = Vector3.Dot(root - tailEnd, direction) > .001f;
             dewTail.SetPosition(0, root);
             dewTail.SetPosition(1, tailEnd);
+        }
+
+        Quaternion LeafOrbit(out Vector3 radial)
+        {
+            // Returning leaves keep their orientation without a second muzzle offset.
+            float phase = shot.ChildIndex * 180f;
+            if (twins != null) phase += twins.LaunchPhase + age * spec.SecondaryRatio * 360f;
+            var frame = Quaternion.LookRotation(forward) * Quaternion.AngleAxis(phase, Vector3.forward);
+            const float launchFraction = .1f, spreadSeconds = .3f;
+            float spread = Mathf.Lerp(launchFraction, 1f, age / spreadSeconds);
+            radial = twins == null ? Vector3.zero : frame * Vector3.right * (spec.EffectRadius * shot.Area * spread);
+            return frame;
         }
 
         public static void Launch(BattleSession session, Vector3 start, Vector3 direction, Shot shot, bool friendly, WaterDropRound payload = null, TwinContacts twins = null, BattleEnemy initialTarget = null,
@@ -104,7 +117,9 @@ namespace S.Battle
             var pool = friendly ? session.FriendlyShots : session.EnemyShots;
             var p = pool.Get();
             p.transform.SetPositionAndRotation(start, Quaternion.LookRotation(direction));
-            p.transform.localScale = Vector3.one * (shot.Radius * 2f);
+            // This transform carries only the mesh. Sweep and contact always use shot.Radius.
+            float visualScale = friendly ? 1f + .075f * shot.VisualVariant : 1f;
+            p.transform.localScale = Vector3.one * (shot.Radius * 2f * visualScale);
             p.session = session;
             p.shot = shot;
             p.payload = payload ? payload : session.WaterDrop;
@@ -122,13 +137,13 @@ namespace S.Battle
             var surface = p.GetComponent<Renderer>();
             p.searching = butterflyRange > 0f;
             if (friendly && shot.Kind == Part.Lance)
-                p.lanceWake = session.AmmoArt.Lances.Begin(filter, surface, start, shot.Radius);
+                p.lanceWake = session.AmmoArt.Lances.Begin(filter, surface, start, shot.Radius, shot.VisualVariant);
             else if (friendly && shot.Kind == Part.Butterfly)
             {
                 p.wings = surface;
                 var art = session.AmmoArt.Butterflies;
                 art.Bind(filter, surface, p.searching);
-                art.Fly(surface, p.searching, shot.ChildIndex, 0f, shot.Life);
+                art.Fly(surface, p.searching, shot.ChildIndex, 0f, shot.Life, shot.VisualVariant);
                 if (p.searching)
                 {
                     p.butterfly ??= new ButterflyFlight();
@@ -150,13 +165,18 @@ namespace S.Battle
             if (friendly && shot.Kind == Part.TwinLeaf)
             {
                 p.transform.localScale *= 1.16f;
-                p.leafWake = session.AmmoArt.Leaves.Begin(start, shot.ChildIndex);
-                p.leafWake.Bind(surface);
+                var orbit = p.LeafOrbit(out p.offset);
+                p.transform.position = start + p.offset;
+                p.leafWake = session.AmmoArt.Leaves.Begin(p.transform.position, shot.ChildIndex);
+                p.leafWake.Bind(surface, orbit, shot.VisualVariant);
             }
             if (friendly && shot.Kind == Part.SeedCore)
-                PearPetalEffects.Pose(p.transform, shot.ChildIndex, shot.Radius, 0f, shot.Life);
+                PearPetalEffects.Pose(p.transform, shot.ChildIndex, shot.Radius, 0f, shot.Life, shot.VisualVariant);
             p.dew = friendly && shot.Kind == Part.DewCore && !shot.Fragment;
             p.twinBall = friendly && shot.Kind == Part.Magnet;
+            // Vary only the visible drop length, keeping the existing sweep and launch axis.
+            if (p.dew) p.transform.localScale = Vector3.Scale(p.transform.localScale,
+                new Vector3(1f, 1f, 1f + .14f * shot.VisualVariant));
             if (p.twinBall) p.transform.localScale *= .5f;
             if (p.dew || p.twinBall || p.searching) p.StartDewTail(start);
             if (p.searching) p.dewTail.startWidth = .026f;
@@ -264,9 +284,7 @@ namespace S.Battle
                 Quaternion orbit = Quaternion.identity;
                 if (twins != null)
                 {
-                    float phase = age * spec.SecondaryRatio * 360f + shot.ChildIndex * 180f;
-                    orbit = Quaternion.LookRotation(forward) * Quaternion.Euler(0f, 0f, phase);
-                    Vector3 next = orbit * Vector3.right * (spec.EffectRadius * shot.Area);
+                    orbit = LeafOrbit(out var next);
                     step += next - offset;
                     offset = next;
                 }
@@ -279,13 +297,13 @@ namespace S.Battle
                     lanceWake?.Follow(transform.position, dir, shot.Radius, age);
                     if (leafWake != null)
                     {
-                        // The orbit frame points +X outward, even if the other leaf has retired.
+                        if (twins == null) orbit = LeafOrbit(out _);
                         leafWake.Pose(age, orbit);
                         leafWake.SampleRoot(transform);
                     }
                     if (friendly && shot.Kind == Part.SeedCore)
-                        PearPetalEffects.Pose(transform, shot.ChildIndex, shot.Radius, age, lifetime - dt);
-                    if (wings) session.AmmoArt.Butterflies.Fly(wings, searching, shot.ChildIndex, age, lifetime - dt);
+                        PearPetalEffects.Pose(transform, shot.ChildIndex, shot.Radius, age, lifetime - dt, shot.VisualVariant);
+                    if (wings) session.AmmoArt.Butterflies.Fly(wings, searching, shot.ChildIndex, age, lifetime - dt, shot.VisualVariant);
                     if (searching)
                     {
                         tailEnd = Vector3.MoveTowards(transform.position, tailEnd, .21f);

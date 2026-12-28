@@ -21,14 +21,15 @@ namespace S.Battle
         }
 
         // Mesh local XY is the glazed face. Tilt it without steering the collision sweep.
-        internal static void Pose(Transform pose, int index, float radius, float age, float left)
+        internal static void Pose(Transform pose, int index, float radius, float age, float left, int variant)
         {
-            float phase = index * 2.4f;
-            float turn = age * ((index & 1) == 0 ? 255f : -215f);
+            float phase = index * 2.4f + variant * .74f;
+            float turn = variant * 24f + age * (1f + .16f * variant) * ((index & 1) == 0 ? 255f : -215f);
             pose.rotation *= Quaternion.AngleAxis(index * 137.5f + turn, Vector3.forward)
                 * Quaternion.Euler(22f * Mathf.Cos(phase + 13f * age), 32f + 26f * Mathf.Sin(phase + 17f * age), 0f);
             float end = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(left / .066f));
-            pose.localScale = Vector3.one * (radius * 1.92f * end);
+            float aspect = 1f + .14f * variant;
+            pose.localScale = new Vector3(aspect, 1f / aspect, 1f) * (radius * (1.92f + .14f * variant) * end);
         }
 
         internal static void Flash(SpecialAmmoPresentation art, Vector3 point, Quaternion aim)

@@ -78,6 +78,7 @@ namespace S.Battle
                 line.enabled = false;
             }
 
+            internal int variant;
             internal void Bind(MeshFilter mesh, Renderer surface, Vector3 origin, float radius)
             {
                 filter = mesh;
@@ -86,7 +87,7 @@ namespace S.Battle
                 points[0] = origin;
                 defeats = 0;
                 fade = 0f;
-                width = radius * .56f;
+                width = radius * (.56f + .08f * variant);
                 line.positionCount = 0;
                 line.enabled = false;
                 Pose();
@@ -121,9 +122,9 @@ namespace S.Battle
                     return Vector3.zero;
                 }
                 float envelope = 1f - age / duration;
-                float phase = 2f * Mathf.PI * 10.5f * age;
+                float phase = 2f * Mathf.PI * (10.5f + variant * 1.6f) * age;
                 var deflection = new Vector3(.31f * Mathf.Sin(phase), .18f * Mathf.Sin(phase * 1.08f), 0f)
-                    * (envelope * envelope);
+                    * (envelope * envelope * (1f + .22f * variant));
                 for (int i = 0; i < vertices.Length; i++)
                 {
                     var shape = owner.flex[i];
@@ -200,7 +201,7 @@ namespace S.Battle
             }
         }
 
-        internal Wake Begin(MeshFilter filter, Renderer surface, Vector3 origin, float radius)
+        internal Wake Begin(MeshFilter filter, Renderer surface, Vector3 origin, float radius, int variant)
         {
             filter.sharedMesh = nail;
             surface.sharedMaterial = glaze;
@@ -213,6 +214,7 @@ namespace S.Battle
                 item = new Wake(this);
                 wakes.Add(item);
             }
+            item.variant = variant;
             item.Bind(filter, surface, origin, radius);
             return item;
         }

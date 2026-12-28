@@ -504,7 +504,10 @@ public static class WeaponCyclePlayCheck
             host.Hit(host.Hp);
             yield return null;
             yield return null;
-            Check(!mixedArc || !mixedArc.activeSelf, "Mixed link retires with its enemy");
+            Check(mixedArc && mixedArc.activeSelf, "Mixed link survives its enemy");
+            float linkDeadline = Time.time + 2.6f;
+            while (mixedArc && mixedArc.activeSelf && Time.time < linkDeadline) yield return null;
+            Check(!mixedArc || !mixedArc.activeSelf, "Mixed link retires on its own timer");
             end = Time.time + 5f;
             while (Time.time < end) yield return null;
         }

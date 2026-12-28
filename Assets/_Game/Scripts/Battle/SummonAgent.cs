@@ -58,7 +58,7 @@ namespace S.Battle
             root.position = point;
             root.localScale = Vector3.one * Size;
             root.rotation = session.transform.rotation;
-            motion = new SummonMotion(session, root, models, kind, id);
+            motion = new SummonMotion(session, root, models, kind, id, shot.VisualVariant);
             attackIn = interval;
             dashIn = cfg.Duration;
             if (kind == Part.RamCore) dashHits = new List<BattleEnemy>();

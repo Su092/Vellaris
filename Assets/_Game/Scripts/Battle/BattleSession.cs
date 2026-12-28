@@ -477,6 +477,8 @@ namespace S.Battle
 
         void Volley(Shot shot, Vector3 origin, Vector3 dir, bool muzzle, bool sustain)
         {
+            // Scatter pellets share one look. Scheduled bursts advance on their own volley.
+            shot.VisualVariant = AmmoArt.NextVariant(shot.Kind);
             Launch(shot.ForPellet(0), origin, dir, muzzle, sustain);
             if (shot.Pellets != 3) return;
             var side = shot.ForPellet(1);
@@ -485,8 +487,11 @@ namespace S.Battle
             Launch(side, origin, Quaternion.AngleAxis(angle, Vector3.up) * dir, muzzle, false);
         }
 
-        internal void LaunchProjectile(Shot shot, Vector3 origin, Vector3 direction, bool muzzle, bool sustain) =>
+        internal void LaunchProjectile(Shot shot, Vector3 origin, Vector3 direction, bool muzzle, bool sustain)
+        {
+            shot.VisualVariant = AmmoArt.NextVariant(shot.Kind);
             Launch(shot, origin, direction, muzzle, sustain);
+        }
 
         void Launch(Shot shot, Vector3 origin, Vector3 direction, bool muzzle, bool sustain)
         {

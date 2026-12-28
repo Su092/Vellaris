@@ -33,22 +33,22 @@ namespace S.AppServices.SpecialAmmoServices
             public BoxCollider body;
             public Link activeLink;
             public float fishSince;
-            public Vector3 Rest
-            {
-                get
-                {
-                    if (!body) return LinkAnchor(this) + Vector3.up * .235f;
-                    var bounds = body.bounds;
-                    return new Vector3(bounds.center.x, bounds.max.y + .55f, bounds.center.z);
-                }
-            }
-            public Vector3 normal, anchor;
             public float expires;
-            public bool spent, resonating, attachedToEnemy;
-            public Vector3 Point => enemy ? enemy.transform.TransformPoint(anchor) : anchor;
+            public bool resonating, attachedToEnemy;
             public bool HostAlive => !attachedToEnemy || (enemy && enemy.SpawnVersion == generation && enemy.Hp > 0f && enemy.isActiveAndEnabled);
             public bool Alive => marker && HostAlive;
-            public Vector3 LinePoint => attachedToEnemy ? enemy.Aim : anchor + normal * .12f;
+            public bool Spent => resonating || activeLink != null || shot.Progress?.MagnetPaired == true;
+            public Vector3 LinePoint, Rest;
+
+            // Keep separate damage and visual anchors. Never follow a dead or recycled host.
+            public void Refresh()
+            {
+                if (!attachedToEnemy || !HostAlive) return;
+                LinePoint = enemy.Aim;
+                if (!body) { Rest = LinePoint + Vector3.up * .235f; return; }
+                var bounds = body.bounds;
+                Rest = new Vector3(bounds.center.x, bounds.max.y + .55f, bounds.center.z);
+            }
         }
 
         sealed class Link
@@ -87,7 +87,7 @@ namespace S.AppServices.SpecialAmmoServices
             game.InstrumentImpacts.Get().PlayTwin(game, TwinEvent.Direct, point, normal, target, null,
                 shot.Positive, shot.Positive);
             Shards(point, normal, shot.Positive, false);
-            if (target && target.Hp <= 0f) return;
+            if ((target && target.Hp <= 0f) || shot.Progress?.MagnetPaired == true) return;
             GameDataCatalog.Current.TryGetSpecialAmmo(Part.Magnet, shot.Level, out var sp);
 
             string label = shot.Positive ? "正极" : "负极";
@@ -103,35 +103,42 @@ namespace S.AppServices.SpecialAmmoServices
             {
                 shot = shot, modelKey = key, enemy = target,
                 generation = target ? target.SpawnVersion : 0,
-                anchor = target ? target.transform.InverseTransformPoint(point) : point,
+                LinePoint = point + normal * .12f,
+                Rest = point + normal * .40f + Vector3.up * .235f,
                 marker = mark, fishSince = Time.time, attachedToEnemy = target,
                 body = target ? target.GetComponent<BoxCollider>() : null,
-                normal = normal,
                 expires = Time.time + sp.Duration * shot.Duration
             };
+            pole.Refresh();
             DrawPole(pole);
             poles.Add(pole);
 
-            // Same-host resonance consumes one opposite mark. Nearby hosts can connect regardless of polarity.
-            Pole resonance = null;
-            float reach = sp.EffectRadius * shot.Area;
+            // Prefer an opposite mark on this host, then the closest free opposite mark.
+            Pole partner = null;
+            float best = sp.EffectRadius * shot.Area;
             for (int i = poles.Count - 2; i >= 0; i--)
             {
                 var other = poles[i];
-                if (!other.Alive || other.spent || other.expires <= Time.time) continue;
-                if (target && other.enemy == target)
-                {
-                    if (resonance == null && other.shot.Positive != shot.Positive) resonance = other;
-                    continue;
-                }
+                if (!other.Alive || other.Spent || other.expires <= Time.time || other.shot.Positive == shot.Positive) continue;
+                if (target && other.enemy == target) { partner = other; break; }
+                other.Refresh();
                 float distance = Vector3.Distance(pole.LinePoint, other.LinePoint);
-                if (distance > .05f && distance <= reach)
-                    coroutineHost.StartCoroutine(RunMagneticLine(pole, other, sp));
+                if (distance <= .05f || distance > best || (distance == best && partner != null)) continue;
+                best = distance;
+                partner = other;
             }
-            if (resonance == null || !pole.Alive) return;
-            pole.spent = resonance.spent = true;
-            pole.resonating = resonance.resonating = true;
-            coroutineHost.StartCoroutine(RunDualPole(pole, resonance, sp));
+            if (partner == null) return;
+
+            // A piercing shot can leave more than one mark. Consume the whole flight before
+            // the first damage tick can synchronously create another contact.
+            if (shot.Progress != null) shot.Progress.MagnetPaired = true;
+            if (partner.shot.Progress != null) partner.shot.Progress.MagnetPaired = true;
+            if (target && partner.enemy == target)
+            {
+                pole.resonating = partner.resonating = true;
+                coroutineHost.StartCoroutine(RunDualPole(pole, partner, sp));
+            }
+            else coroutineHost.StartCoroutine(RunMagneticLine(pole, partner, sp));
         }
 
         IEnumerator RunDualPole(Pole a, Pole b, SpecialAmmoRow sp)
@@ -141,12 +148,11 @@ namespace S.AppServices.SpecialAmmoServices
             const float sequenceTime = mergeTime + ignitionTime + dropTime;
             double landing = start + sequenceTime;
             // The pair has already been consumed. Keep it alive through landing, even on a last-frame hit.
-            // Existing lines have their own fixed deadlines.
             a.expires = b.expires = (float)landing;
             var crown = contacts.Sample(a.enemy, Vector3.up, a.enemy.Aim);
             SetLinkedForm(a, false);
             SetLinkedForm(b, false);
-            float initialAngle = SwimAngle(Time.time - b.fishSince);
+            float initialAngle = SwimAngle(Time.time - b.fishSince) + 18f * b.shot.VisualVariant;
             a.marker.SetActive(true);
             b.marker.SetActive(true);
             var skinA = a.marker.GetComponent<MeshRenderer>();
@@ -158,6 +164,7 @@ namespace S.AppServices.SpecialAmmoServices
                 float phase = (float)(Time.timeAsDouble - start);
                 // Keep the orbit above the collider. Only the descent follows the animated contact.
                 var head = crown.Position;
+                b.Refresh();
                 var pivot = b.Rest;
                 if (phase < mergeTime)
                 {
@@ -191,7 +198,7 @@ namespace S.AppServices.SpecialAmmoServices
                         float charge = Mathf.Clamp01((phase - mergeTime) / ignitionTime);
                         var apex = pivot + Vector3.up * Mathf.SmoothStep(0f, .30f, charge);
                         var position = Vector3.Lerp(apex, head + Vector3.up * .19f, fall * fall);
-                        float turn = 22f + (phase - mergeTime) * 650f;
+                        float turn = 22f + (phase - mergeTime) * (650f + 95f * a.shot.VisualVariant);
                         var pose = orb.transform;
                         pose.SetPositionAndRotation(position, facing * Quaternion.Euler(11f, turn, 7f));
                         float size = Mathf.Lerp(.18f, .60f, Mathf.Sin(charge * Mathf.PI * .5f));
@@ -281,9 +288,11 @@ namespace S.AppServices.SpecialAmmoServices
             float started = Time.time;
             var line = game.ObjectFactory.AcquirePooledLine(coroutineHost.transform, "磁力线", RibbonWidth * a.shot.Area, game.AmmoArt.TwinLink);
             line.positionCount = Mathf.Max(25, sp.MaxCount);
-            float until = Mathf.Min(started + sp.ExtraParam * a.shot.Duration, Mathf.Min(a.expires, b.expires));
+            float until = started + sp.ExtraParam * a.shot.Duration;
+            a.expires = b.expires = until;
             float interval = sp.TickInterval;
             var link = new Link { a = a, b = b, line = line, started = started, until = until, interval = interval };
+            a.activeLink = b.activeLink = link;
             links.Add(link);
             float damage = a.shot.FromBase(sp.SecondaryRatio);
             var ready = cooldownMapPool.Count > 0 ? cooldownMapPool.Pop() : new Dictionary<BattleEnemy, float>(8);
@@ -291,11 +300,12 @@ namespace S.AppServices.SpecialAmmoServices
 
             try
             {
-                while (Time.time < until && !Finished && a.HostAlive && b.HostAlive)
+                while (Time.time < until && !Finished)
                 {
+                    a.Refresh();
+                    b.Refresh();
                     Vector3 from = a.LinePoint, to = b.LinePoint;
                     float span = Vector3.Distance(from, to);
-                    if (span > sp.EffectRadius * a.shot.Area) break;
                     Vector3 axis = (to - from).normalized;
                     if (game.Playing)
                     {
@@ -303,7 +313,7 @@ namespace S.AppServices.SpecialAmmoServices
                         for (int i = 0; i < scope.Count; i++)
                         {
                             var c = scope.Buffer[i];
-                            if (!c.TryGetComponent<BattleEnemy>(out var e)) continue;
+                            if (!c.TryGetComponent<BattleEnemy>(out var e) || e.Hp <= 0f) continue;
                             if (ready.TryGetValue(e, out float nextReady) && nextReady > Time.time) continue;
                             ready[e] = Time.time + interval;
                             float along = Mathf.Clamp(Vector3.Dot(c.bounds.center - from, axis), 0f, span);
@@ -332,13 +342,8 @@ namespace S.AppServices.SpecialAmmoServices
             }
         }
 
-        // Ground markers sit clear of short grass.
-        static Vector3 LinkAnchor(Pole pole) =>
-            pole.attachedToEnemy ? pole.LinePoint : pole.Point + pole.normal * .40f;
-
-        // A spent pair may finish its resonance while its existing damage link is still live.
         static Vector3 RibbonEnd(Pole pole) =>
-            !pole.resonating && pole.marker && pole.marker.activeSelf ? pole.marker.transform.position : pole.Rest;
+            pole.marker && pole.marker.activeSelf ? pole.marker.transform.position : pole.Rest;
 
         static float FoldEnd(float start, float until) => start + Mathf.Min(FoldTime, (until - start) * .5f);
 
@@ -350,14 +355,12 @@ namespace S.AppServices.SpecialAmmoServices
 
         void DrawLink(Link link)
         {
-            if (!link.a.HostAlive || !link.b.HostAlive) return;
             Vector3 from = RibbonEnd(link.a), to = RibbonEnd(link.b);
             float span = Vector3.Distance(from, to);
             float age = Time.time - link.started;
             float fade = Mathf.SmoothStep(.3f, 1f, age / .09f) * Mathf.SmoothStep(0f, 1f, (link.until - Time.time) / .12f);
             var line = link.line;
             currentProperties.SetVector(Current, new Vector4(age, Mathf.Max(.01f, link.interval), span, fade));
-            // Each link shrinks on its own clock, even when another link shares a pole.
             float widthScale = PearlDiameter(FoldEnd(link.started, link.until), link.until) / FullPearlDiameter;
             currentProperties.SetVector(Poles, new Vector4(link.a.shot.Positive ? 1f : 0f, link.b.shot.Positive ? 1f : 0f, RibbonWidth, widthScale));
             line.SetPropertyBlock(currentProperties);
@@ -365,7 +368,7 @@ namespace S.AppServices.SpecialAmmoServices
             float spanFactor = Mathf.SmoothStep(0f, 1f, span / 2.4f);
             float sag = spanFactor * (link.a.attachedToEnemy && link.b.attachedToEnemy ? .205f : .105f);
             float amplitude = .105f * spanFactor;
-            float phase = age * 6.4f + .32f * Mathf.Sin(age * 4.5f);
+            float phase = age * (6.4f + .9f * link.a.shot.VisualVariant) + .32f * Mathf.Sin(age * 4.5f);
             for (int i = 0; i < line.positionCount; i++)
             {
                 float t = (float)i / (line.positionCount - 1);
@@ -403,7 +406,7 @@ namespace S.AppServices.SpecialAmmoServices
                 fish = pole.foldingFish;
                 if (!fish) return;
             }
-            float angle = SwimAngle(age) + 135f * fold * fold;
+            float angle = SwimAngle(age) + 18f * pole.shot.VisualVariant + 135f * fold * fold;
             var spin = game.eyes.transform.rotation * Quaternion.AngleAxis(-angle, Vector3.forward);
             float tuck = Mathf.SmoothStep(0f, 1f, fold);
             float lift = .024f * Mathf.Sin(age * (4f * Mathf.PI / 3f)) * (1f - tuck);
@@ -419,20 +422,15 @@ namespace S.AppServices.SpecialAmmoServices
         public void TickLateUpdate()
         {
             visiblePoles.Clear();
-            foreach (var pole in poles) pole.activeLink = null;
-            // One marker can belong to several connections. Show the longest remaining timer.
-            foreach (var link in links)
-            {
-                if (!link.a.Alive || !link.b.Alive || link.until <= Time.time) continue;
-                if (link.a.activeLink == null || link.until > link.a.activeLink.until) link.a.activeLink = link;
-                if (link.b.activeLink == null || link.until > link.b.activeLink.until) link.b.activeLink = link;
-            }
             for (int i = poles.Count - 1; i >= 0; i--)
             {
                 var pole = poles[i];
-                if (pole.Alive && Time.time <= pole.expires && !Finished)
+                bool linked = pole.activeLink != null;
+                bool unusedCopy = !linked && !pole.resonating && pole.Spent;
+                if (pole.marker && (linked || pole.HostAlive) && !unusedCopy && Time.time <= pole.expires && !Finished)
                 {
-                    if (pole.enemy && !pole.resonating)
+                    pole.Refresh();
+                    if (pole.enemy && pole.HostAlive && !pole.resonating)
                     {
                         visiblePoles.TryGetValue(pole.enemy, out int mask);
                         if (pole.activeLink != null) mask |= pole.shot.Positive ? 1 : 2;
@@ -455,7 +453,7 @@ namespace S.AppServices.SpecialAmmoServices
             {
                 var pole = poles[i];
                 if (pole.resonating) continue;
-                if (pole.enemy)
+                if (pole.enemy && pole.HostAlive)
                 {
                     int mask = visiblePoles[pole.enemy];
                     int drawn = pole.shot.Positive ? 4 : 8;
@@ -469,6 +467,7 @@ namespace S.AppServices.SpecialAmmoServices
                     }
                     visiblePoles[pole.enemy] = mask | drawn;
                 }
+                else if (!pole.marker.activeSelf) pole.marker.SetActive(true);
                 DrawPole(pole);
             }
             foreach (var link in links) DrawLink(link);

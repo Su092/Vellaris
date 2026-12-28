@@ -128,7 +128,7 @@ namespace S.Battle
                     if (pulse)
                     {
                         session.Contact(shot, actor, hit.point, hit.normal, dir, shot.Damage);
-                        session.InstrumentImpacts.Get().Play(session, round, hit.point, hit.normal, 1f, actor);
+                        session.InstrumentImpacts.Get().Play(session, round, hit.point, hit.normal, 1f + .16f * shot.VisualVariant, actor);
                     }
                     if (!actor || left-- <= 0)
                     {
@@ -145,7 +145,7 @@ namespace S.Battle
                 session.Combat.ReturnOnce(shot, end, -dir);
             }
             float baseSize = GameDataCatalog.Current.GetAmmo(Part.FocusCore, shot.Level).BaseRadius;
-            float width = round.size * shot.Radius / baseSize;
+            float width = round.size * shot.Radius / baseSize * (1f + .16f * shot.VisualVariant);
             transform.SetPositionAndRotation(origin, Quaternion.LookRotation(dir));
             transform.localScale = new Vector3(width, width, length);
         }

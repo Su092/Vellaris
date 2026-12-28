@@ -61,6 +61,7 @@ namespace S.Battle
             var meteor = Fragment(frame, weapon.BaseDamage * weapon.PassiveValue * Gun.Effects.DamageScale,
                 0f, spec.Duration, Gun.Effects.Area);
             meteor.Kind = Part.Meteor;
+            meteor.VisualVariant = AmmoArt.NextVariant(Part.Meteor);
             meteor.Radius = ammo.BaseRadius * meteor.Area;
             StartCoroutine(DropMeteor(meteor, spec, selected.Aim, Vector3.down, false, weapon.PassiveRadius));
         }

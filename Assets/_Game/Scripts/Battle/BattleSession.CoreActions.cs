@@ -212,7 +212,7 @@ namespace S.Battle
         {
             var flight = new PartFlight();
             var next = new Dictionary<BattleEnemy, float>();
-            var bubble = AmmoArt.Dew.Acquire(origin, shot.Radius);
+            var bubble = AmmoArt.Dew.Acquire(origin, shot.Radius, shot.VisualVariant);
             direction = BubbleFlight.Heading(direction, transform.forward);
             var point = origin;
             float time = 0f;
@@ -319,7 +319,12 @@ namespace S.Battle
             float initialSpeed = spec.SecondaryRatio;
             // Solve h = v0*t + a*t*t/2 once. Evaluate from elapsed game time to avoid integration drift.
             float acceleration = 2f * (height - initialSpeed * duration) / (duration * duration);
-            var cast = AmmoArt.Meteors.Begin(target, radius, height);
+            // Vary only the visible fruit. Trail modifiers still sample the original trajectory.
+            int variant = shot.VisualVariant;
+            float shownHeight = height * (1f + .10f * variant);
+            float shownSpeed = initialSpeed * (1f + .15f * variant);
+            float shownAcceleration = 2f * (shownHeight - shownSpeed * duration) / (duration * duration);
+            var cast = AmmoArt.Meteors.Begin(target, radius, shownHeight, variant);
             double elapsed = 0;
             var last = target + Vector3.up * height;
             while (elapsed < duration && !BattleFinished)
@@ -332,7 +337,8 @@ namespace S.Battle
                 float t = (float)elapsed;
                 float remaining = t >= duration ? 0f : height - (initialSpeed + .5f * acceleration * t) * t;
                 var next = target + Vector3.up * Mathf.Max(0f, remaining);
-                cast.Move(next);
+                float shown = t >= duration ? 0f : shownHeight - (shownSpeed + .5f * shownAcceleration * t) * t;
+                cast.Move(target + Vector3.up * Mathf.Max(0f, shown));
                 Combat.LeaveTrail(shot, last, next);
                 last = next;
             }
@@ -347,6 +353,10 @@ namespace S.Battle
     public sealed class TwinContacts
     {
         readonly Dictionary<BattleEnemy, int> hits = new Dictionary<BattleEnemy, int>();
+        // Both leaves sample the slower muzzle once, then orbit at the ammo's own rate.
+        const double MuzzlePeriodSeconds = 1.4;
+        internal readonly float LaunchPhase = (float)((Time.timeAsDouble / MuzzlePeriodSeconds % 1.0) * 360.0);
+
         internal bool Pair(BattleEnemy target, int leaf)
         {
             hits.TryGetValue(target, out int mask);

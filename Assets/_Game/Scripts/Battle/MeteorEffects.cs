@@ -20,12 +20,12 @@ namespace S.Battle
             ink = new Material(shader) { name = "Meteor accents" };
         }
 
-        internal Cast Begin(Vector3 point, float radius, float height)
+        internal Cast Begin(Vector3 point, float radius, float height, int variant)
         {
             Cast item = null;
             foreach (var c in pool) if (c.Idle) { item = c; break; }
             if (item == null) { item = new Cast(this); pool.Add(item); }
-            item.Start(point, radius, height);
+            item.Start(point, radius, height, variant);
             return item;
         }
 
@@ -54,7 +54,7 @@ namespace S.Battle
             readonly LineRenderer ring, trail;
             readonly Vector3[] circle = new Vector3[Steps+1];
             Vector3 centre;
-            float size, radius, timer, distance;
+            float size, radius, timer, distance, spin, tilt;
             bool bursting;
             internal bool Idle => !root.activeSelf;
 
@@ -118,12 +118,14 @@ namespace S.Battle
                 Paint(trail, 1, 0f);
             }
 
-            internal void Start(Vector3 point, float extent, float height)
+            internal void Start(Vector3 point, float extent, float height, int variant)
             {
                 centre = point;
                 radius = extent;
                 distance = height;
-                size = .26f * radius;
+                size = .26f * radius * (1f + .085f * variant);
+                spin = variant < 0 ? -205f : variant > 0 ? 275f : 150f;
+                tilt = 19f * variant;
                 timer = 0f;
                 bursting = false;
                 root.SetActive(true);
@@ -150,7 +152,9 @@ namespace S.Battle
             {
                 float h = position.y - centre.y;
                 float t = 1f - Mathf.Clamp01(h / Mathf.Max(distance, .001f));
-                fruit.transform.position = position;
+                fruit.transform.SetPositionAndRotation(position,
+                    Quaternion.Euler(tilt * Mathf.Sin(t * Mathf.PI),
+                        spin * (t + tilt * .016f * t * (1f - t)), tilt * (1f - .6f * t)));
                 var cap = position + Vector3.up * (.73f * size);
                 trail.SetPosition(0, cap);
                 trail.SetPosition(1, cap + Vector3.up * (size * Mathf.Lerp(.3f, 3.75f, Mathf.SmoothStep(0f, 1f, t * 3f))));

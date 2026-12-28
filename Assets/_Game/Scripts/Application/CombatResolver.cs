@@ -321,6 +321,7 @@ namespace S.AppServices
                 "GravityWellCore", "引力黑洞", point, Quaternion.identity, .64f * shot.Area);
             float age = 0f;
             int next = 1;
+            field.Variant = shot.VisualVariant;
             var orb = core.transform;
             try
             {

@@ -33,9 +33,9 @@ Lance_L1	Lance	0	0	0	0.1	0	0	0
 Lance_L2	Lance	0	0	0	0.15	0	0	0
 Lance_L3	Lance	0	0	0	0.2	0	0	0
 # B08 双旋叶　螺旋半径、同敌追加基础倍率、转速（每秒圈数）、叶片数
-TwinLeaf_L1	TwinLeaf	0	0	0.27	0.4	1.4285714	2	0
-TwinLeaf_L2	TwinLeaf	0	0	0.27	0.6	1.4285714	2	0
-TwinLeaf_L3	TwinLeaf	0	0	0.27	0.9	1.4285714	2	0
+TwinLeaf_L1	TwinLeaf	0	0	0.216	0.4	1.4285714	2	0
+TwinLeaf_L2	TwinLeaf	0	0	0.216	0.6	1.4285714	2	0
+TwinLeaf_L3	TwinLeaf	0	0	0.216	0.9	1.4285714	2	0
 # B11 蝶舞曲　子蝶寿命、索敌半径（effectRadius）、单蝶基础倍率、子蝶速度、数量、展开角度
 Butterfly_L1	Butterfly	2	0	2	0.25	3	3	110
 Butterfly_L2	Butterfly	2	0	2	0.28	3	4	110

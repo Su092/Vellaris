@@ -33,11 +33,13 @@ namespace S.Battle
             float now, end;
             bool finished;
             Vector3 root;
-            const float TurnsPerSecond = 3f;
+            const float FlexCyclesPerSecond = 3f;
+            static readonly Quaternion FlightFrame = Quaternion.LookRotation(Vector3.forward, Vector3.left);
             static readonly int Flex = Shader.PropertyToID("_LeafFlex");
             readonly MaterialPropertyBlock flex = new MaterialPropertyBlock();
             Renderer blade;
             Vector3 tip;
+            float flexPhase, flexRate;
 
             internal Wake(Material material)
             {
@@ -72,33 +74,35 @@ namespace S.Battle
                 Sample(start);
             }
 
-            internal void Bind(Renderer surface)
+            internal void Bind(Renderer surface, Quaternion orbit, int variant)
             {
                 blade = surface;
+                flexPhase = variant * 40f;
+                flexRate = FlexCyclesPerSecond * (1f + .12f * variant);
                 // Allow for the tip's lateral sweep without changing the shot's collision radius.
                 blade.localBounds = new Bounds(Vector3.zero, new Vector3(2.15f, 1.60f, 1.60f));
-                Pose(0f, surface.transform.rotation * Quaternion.Euler(0f, 0f, index * 180f));
+                Pose(0f, orbit);
             }
 
             internal void Pose(float age, Quaternion orbit)
             {
-                // Opposite rolls about the imported long axis. Use flight age, never global time.
+                // Keep the original flex timing without spinning the tips outward.
                 float sign = index == 0 ? 1f : -1f;
-                float roll = sign * age * TurnsPerSecond * 360f + (index == 0 ? -24f : 82f);
-                float phase = roll * Mathf.Deg2Rad;
+                float phase = (flexPhase + sign * age * flexRate * 360f + (index == 0 ? -24f : 82f)) * Mathf.Deg2Rad;
                 float onset = Mathf.SmoothStep(0f, 1f, age * 18f);
                 float twist = -sign * (.59f + .31f * Mathf.Cos(phase));
                 float tipBend = .16f * Mathf.Sin(phase - sign * .8f);
                 float tipSweep = -.13f * sign * Mathf.Cos(phase - sign * .5f);
                 float cup = .115f * Mathf.Sin(phase);
                 var state = new Vector4(twist, tipBend, tipSweep, cup) * onset;
-                // Match LeafFlex at the tip so bending and rolling cannot swing it off the inward radius.
+                // Match LeafFlex in the plane perpendicular to the mesh's long axis (-X).
                 float w = Mathf.SmoothStep(0f, 1f, (.74f - tip.x) / 1.80f);
                 float s = Mathf.Sin(state.x * w), c = Mathf.Cos(state.x * w);
-                var bentTip = new Vector3(tip.x, c * tip.y - s * tip.z + w * state.y,
+                var tipCurve = new Vector3(0f, c * tip.y - s * tip.z + w * state.y,
                     s * tip.y + c * tip.z + w * (state.z + (1f - w) * 4f * state.w));
-                blade.transform.rotation = orbit * Quaternion.AngleAxis(roll, Vector3.right)
-                    * Quaternion.FromToRotation(bentTip, Vector3.left);
+                // Map -X to orbital +Z (flight) and the curved side to orbital -X (inward).
+                var meshFrame = Quaternion.LookRotation(Vector3.left, tipCurve);
+                blade.transform.rotation = orbit * FlightFrame * Quaternion.Inverse(meshFrame);
                 flex.SetVector(Flex, state);
                 blade.SetPropertyBlock(flex);
             }

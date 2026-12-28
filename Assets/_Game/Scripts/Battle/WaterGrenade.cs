@@ -60,7 +60,7 @@ namespace S.Battle
             shell.radius = radius;
             shell.sharedMaterial = round.contactMaterial;
             visual.sharedMesh = round.flight;
-            visual.transform.localScale = Vector3.one * radius;
+            visual.transform.localScale = Vector3.one * (radius * (1f + .06f * shot.VisualVariant));
             // A larger shell can overlap the ground at a low muzzle. Lift it before
             // testing cover so the sweep still stops it at intervening walls.
             // PhysX generates contacts at the sum of both contact offsets, even
@@ -169,12 +169,12 @@ namespace S.Battle
             {
                 reboundTime = Mathf.Max(0f, reboundTime - Time.deltaTime);
                 float t = 1f - reboundTime / ReboundDuration;
-                float press = 1f - Mathf.SmoothStep(0f, 1f, t / .48f);
+                float press = 1f - Mathf.SmoothStep(0f, 1f, t / (.48f + .065f * fired.VisualVariant));
                 float spring = Mathf.SmoothStep(0f, 1f, (t - .35f) / .27f) * (1f - Mathf.SmoothStep(0f, 1f, (t - .62f) / .38f));
-                float squash = 1f + compression * (.12f * spring - .48f * press);
+                float squash = 1f + compression * (1f + .21f * fired.VisualVariant) * (.12f * spring - .48f * press);
                 float widen = 1f / Mathf.Sqrt(squash);
                 visual.transform.rotation = Quaternion.Slerp(body.rotation, Quaternion.FromToRotation(Vector3.forward, reboundNormal), 1f - Mathf.SmoothStep(0f, 1f, (t - .6f) / .4f));
-                visual.transform.localScale = shell.radius * new Vector3(widen, widen, squash);
+                visual.transform.localScale = shell.radius * (1f + .06f * fired.VisualVariant) * new Vector3(widen, widen, squash);
             }
             if (armed && session.Playing && Time.time >= expiresAt)
                 Detonate(body.position, Vector3.up, body.linearVelocity.normalized);

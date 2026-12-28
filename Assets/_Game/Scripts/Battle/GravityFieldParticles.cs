@@ -14,6 +14,7 @@ namespace S.Battle
         readonly ParticleSystem.Particle[] dabs;
         readonly Vector3[] hits;
         float radius, detailRadius, lastPulse, seed;
+        internal int Variant { private get; set; }
         int count, hitCount;
         Vector3 view;
         static readonly int RimState = Shader.PropertyToID("_RimState");
@@ -249,7 +250,7 @@ namespace S.Battle
             float since = age - lastPulse + tail;
             float end = Mathf.Clamp01(tail / CollapseTime);
             float collapse = Mathf.SmoothStep(0f, 1f, end);
-            float size = .196f * detailRadius;
+            float size = (.196f + .016f * Variant) * detailRadius;
             float scale = 1f + .033f * Mathf.Sin(age * 4.5f);
             if (first)
                 scale *= .16f + 1.06f * Mathf.SmoothStep(0, 1, age / .175f)
@@ -283,13 +284,13 @@ namespace S.Battle
             for (int arm = 0; arm < 4; arm++)
             {
                 float k = arm * (Tau / 4f) + seed;
-                float spin = 1.68f + .30f * Mathf.Cos(k * 3f);
+                float spin = 1.68f + .42f * Variant + .30f * Mathf.Cos(k * 3f);
                 float phase = age * (.67f + .085f * Mathf.Sin(k)) + arm * .37f;
                 for (int i = 0; i < 6; i++)
                 {
                     float t = Mathf.Repeat(phase + (i + .21f * Mathf.Sin(4f * i + k)) / 6f, 1f);
                     float reach = (.93f - .46f * t - .39f * t * t) * radius * spread;
-                    float a = k + t * (.84f + spin * t) + age * .45f + .7f * collapse;
+                    float a = k + t * (.84f + spin * t) + age * (.45f + .11f * Variant) + .7f * collapse;
                     var radial = Radial(a);
                     float lift = .035f + (.13f + .09f * Mathf.Cos(k + i)) * Mathf.Sin(t * Mathf.PI);
                     var pos = radial * reach + Vector3.up * (lift * detailRadius + center.y * t);

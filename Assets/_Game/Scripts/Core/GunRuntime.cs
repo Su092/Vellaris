@@ -33,10 +33,11 @@ namespace S.Core
         internal ShotEffects Effects;
         internal bool Fragment, Returned, Prepaid, FixedAim, PassiveButterfly;
         internal ShotProgress Progress;
+        internal int VisualVariant;
         internal object TrailKey;
         internal void StartFlight()
         {
-            Progress = ReturnDamage > 0f || Links?.Length > 0 ? new ShotProgress() : null;
+            Progress = Kind == Part.Magnet || ReturnDamage > 0f || Links?.Length > 0 ? new ShotProgress() : null;
             TrailKey = Effects?.TrailRatio > 0f ? new object() : null;
         }
 
@@ -137,7 +138,7 @@ namespace S.Core
     internal sealed class ShotProgress
     {
         public int Impacts;
-        public bool Returned;
+        public bool Returned, MagnetPaired;
     }
 
     public sealed class ShotLink

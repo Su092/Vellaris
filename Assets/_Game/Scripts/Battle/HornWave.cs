@@ -169,7 +169,7 @@ namespace S.Battle
             properties.SetTexture(Mask, activeMask);
             properties.SetFloat(Progress, age / lifetime);
             properties.SetFloat(WaveAge, age);
-            properties.SetFloat(WavePhase, phase + age * 5.2f);
+            properties.SetFloat(WavePhase, phase + age * (5.2f + shot.VisualVariant * 1.55f));
             renderer.SetPropertyBlock(properties);
         }
 
