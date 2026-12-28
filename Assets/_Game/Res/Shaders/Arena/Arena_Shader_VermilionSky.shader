@@ -11,6 +11,7 @@ Shader "S/Outdoor/Vermilion Sky"
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 3.0
+            #include "Shared/Arena_Shader_Clouds.cginc"
             #include "Arena_Shader_Palette.cginc"
             float3 _ToneZenith, _ToneHorizon, _ToneCloud, _ToneFarHills, _ToneCliffLight, _ToneCliffShade;
             struct Varyings { float4 pos : SV_POSITION; float3 ray : TEXCOORD0; };
@@ -46,15 +47,8 @@ Shader "S/Outdoor/Vermilion Sky"
                 float3 haze = palette(_ToneHorizon,_MoonHorizon,float3(.83,.87,.64));
                 float3 top = palette(_ToneZenith,_MoonZenith,float3(.36,.68,.55));
                 float3 col = lerp(haze,top,smoothstep(.035,.48,y));
-                float wind = .286+.11*ridge(t+.083,11,3)+.036*ridge(t,36,6);
-                float d = .086*ridge(t+.008,9,18)+.018*ridge(t,56,36)-.045;
-                float cloud = below(d-abs(y-wind)) * smoothstep(.0,.007,d)*smoothstep(.07,.135,abs(frac(t-.079+.5)-.5));
-                float along = frac(t-.079+.5)-.5;
-                float width = saturate(1.-abs(along)*14.);
-                float ribbon = .31+along*.405+.027*ridge(t,45,31)+.022*ridge(t,15,11);
-                float rim = width*(.014+.033*ridge(t,44,29))+.014*ridge(t,119,8)-.009;
-                cloud = max(cloud,below(rim-abs(y-ribbon))*smoothstep(0.,.004,rim));
-                col = lerp(col,palette(_ToneCloud,_MoonCloud,float3(.92,.91,.74)),cloud*.93);
+                float cloud = CloudLayers(t,y,r,.021,.313,1.03);
+                col = lerp(col,palette(_ToneCloud,_MoonCloud,float3(.92,.91,.74)),cloud);
                 float rearHeight = .069+.149*ridge(t+.045,15,4)+.038*ridge(t,49,8)+.012*ridge(t,173,7);
                 float frontHeight = .004+.092*ridge(t+.014,23,7)+.029*ridge(t,61,8);
                 float3 peaks = palette(_ToneFarHills,_MoonFarHills,float3(.60,.75,.56));

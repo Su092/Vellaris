@@ -307,7 +307,7 @@ namespace S.Battle
         bool TryGround(Vector2 p, out Vector3 point)
         {
             point = default;
-            if ((p - area.Centre).magnitude > area.Radius - 2f) return false;
+            if (!area.Contains(p, 2f)) return false;
             Bounds bounds = game.ground.bounds;
             var ray = new Ray(new Vector3(p.x, bounds.max.y + 1f, p.y), Vector3.down);
             if (!game.ground.Raycast(ray, out var hit, bounds.size.y + 2f) || hit.normal.y < .8f) return false;

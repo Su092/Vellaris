@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Arena_Material_Map01ReliefBasin
+  m_Shader: {fileID: 4800000, guid: f2113dd5acd5dd74ea6d7537884f7726, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _LAYER_BASIN
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: 2800
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Shore:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SnowCover:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _DepthWrite: 0
+    - _Dst: 10
+    - _Layer: 2
+    - _Map: 1
+    - _Night: 0
+    - _Src: 5
+    m_Colors:
+    - _Deep: {r: 0.7529412, g: 0.45490196, b: 0.53333336, a: 1}
+    - _Moon: {r: 0.48, g: 0.16, b: 0.52, a: 0}
+    - _PlayCircle: {r: 0, g: 0, b: 0, a: 0}
+    - _SnowMap: {r: 0, g: 0, b: 0, a: 0}
+    - _Tint: {r: 1, g: 0.8509804, b: 0.7176471, a: 1}
+    - _Water: {r: 0.972549, g: 0.7176471, b: 0.627451, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

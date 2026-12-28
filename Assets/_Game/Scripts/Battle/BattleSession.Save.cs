@@ -58,6 +58,7 @@ namespace S.Battle
         internal sealed class Snapshot
         {
             public string[] maps;
+            public string arenaLayout;
             public int seed, index, kills, bosses, level, xp, pending, water, fusion, attempts;
             public float hp, shield, grace, previousElapsed;
             public double regen;
@@ -103,6 +104,7 @@ namespace S.Battle
 
             return new Snapshot
             {
+                arenaLayout = ArenaLayout,
                 maps = order, seed = context.Route.Seed, index = context.Index, previousElapsed = context.Elapsed,
                 player = GetComponent<LandscapeWalkTest>().Capture(), hp = Hp, shield = Shield, grace = grace, regen = TimeUntilRegen,
                 thirdPerson = playerView.ThirdPerson,
@@ -119,8 +121,65 @@ namespace S.Battle
             };
         }
 
+        // A battle suspended on the former circular ground can now be over open water
+        // or inside a cliff. Convert positions only when the footprint has changed.
+        string ArenaLayout => area && area.Boundary != null ? ground.sharedMesh.name : null;
+
+        void AlignTerrain(Snapshot saved)
+        {
+            string layout = ArenaLayout;
+            if (layout == null || saved.arenaLayout == layout) return;
+
+            var taken = new List<Vector2>();
+            var contacts = new Collider[12];
+            var bounds = ground.bounds;
+            Vector3 Locate(Vector3 old, float clearance, float lift = 0f)
+            {
+                var centre = area.ClampPosition(new Vector2(old.x, old.z), clearance);
+                for (int attempt = 0; attempt < 144; attempt++)
+                {
+                    float angle = attempt * 2.399963f;
+                    var p = centre + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (1.14f * Mathf.Sqrt(attempt));
+                    if (!area.Contains(p, clearance)) continue;
+                    var ray = new Ray(new Vector3(p.x, bounds.max.y + 1f, p.y), Vector3.down);
+                    if (!ground.Raycast(ray, out var hit, bounds.size.y + 2f) || hit.normal.y < .73f) continue;
+                    bool blocked = false;
+                    foreach (var other in taken)
+                        if ((other - p).sqrMagnitude < 1.3f) { blocked = true; break; }
+                    if (blocked) continue;
+                    float r = Mathf.Min(.9f, clearance * .68f);
+                    int count = Physics.OverlapCapsuleNonAlloc(hit.point + Vector3.up * (r + .08f),
+                        hit.point + Vector3.up * (r + .96f), r, contacts, MapMask, QueryTriggerInteraction.Ignore);
+                    for (int k = 0; k < count; k++)
+                        if (contacts[k] != ground) { blocked = true; break; }
+                    if (blocked) continue;
+                    taken.Add(p);
+                    return hit.point + Vector3.up * lift;
+                }
+                return GroundBelow(transform.position) + Vector3.up * lift;
+            }
+
+            saved.player.position = Locate(saved.player.position, .65f, .035f);
+            saved.player.vertical = 0;
+            if (saved.world.exit) saved.world.portal = Locate(saved.world.portal, 2f, .024f);
+            void GroundSites(Vector3[] sites)
+            {
+                if (sites == null) return;
+                for (int i = 0; i < sites.Length; i++) sites[i] = Locate(sites[i], 1.5f);
+            }
+            GroundSites(saved.world.stations);
+            GroundSites(saved.world.shops);
+            GroundSites(saved.world.chests);
+            for (int i = 0; i < saved.enemies.Length; i++)
+                saved.enemies[i].position = Locate(saved.enemies[i].position, saved.enemies[i].boss ? 2f : 1.1f);
+            for (int i = 0; i < saved.drops.Length; i++)
+                saved.drops[i].position = Locate(saved.drops[i].position, .5f, .24f);
+            saved.arenaLayout = layout;
+        }
+
         void RestoreBattle(Snapshot saved)
         {
+            AlignTerrain(saved);
             GetComponent<LandscapeWalkTest>().Restore(saved.player);
             playerView.RestoreView(saved.thirdPerson);
             foreach (var weapon in saved.weapons) weaponConfigs[weapon.frame].gun.Restore(weapon.state);

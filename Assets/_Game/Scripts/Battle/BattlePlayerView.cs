@@ -138,6 +138,9 @@ namespace S.Battle
             UpdateCamera(0f);
         }
 
+        internal void ObserveGuests(float distance, bool talking) =>
+            locomotion?.Performance?.Observe(distance, talking);
+
         internal void SwitchRoomCharacter(PlayerRoster.Character next)
         {
             if (battle || Character == next) return;
@@ -178,8 +181,9 @@ namespace S.Battle
             body.transform.localRotation = Quaternion.identity;
             body.transform.localScale = Vector3.one * ModelScale;
             skin = body.GetComponentInChildren<SkinnedMeshRenderer>();
-            fullBody = skin.sharedMesh;
             locomotion = CreateLocomotion(bodyRoot, character, armed, terrain);
+            // Tavern motion installs elbow weights and volume corrections on the visible mesh.
+            fullBody = skin.sharedMesh;
             // The same animated skeleton drives Qingci's hands and the third-person retarget.
             handsSkin = locomotion.Source.GetComponentInChildren<SkinnedMeshRenderer>();
             if (handsSkin != skin) handsSkin.sharedMesh = firstPersonHands;
@@ -205,7 +209,7 @@ namespace S.Battle
         QingciLocomotion CreateLocomotion(Transform body, PlayerRoster.Character character, bool armed,
             MeshCollider terrain, bool includeSkin = true, float offset = 0f) =>
             new QingciLocomotion(body, character.model == model ? null : model, idle, run,
-                terrain, elasticMotion, armed, includeSkin, offset);
+                terrain, elasticMotion, armed, includeSkin, offset, armed ? null : character.id);
 
         internal QingciLocomotion CreateGuestMotion(Transform body, PlayerRoster.Character character, float offset) =>
             CreateLocomotion(body, character, false, movement.Terrain, includeSkin: false, offset: offset);

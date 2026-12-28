@@ -15,6 +15,7 @@ Shader "S/Outdoor/Dream Horizon"
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 3.0
+            #include "Shared/Arena_Shader_Clouds.cginc"
             #pragma multi_compile_local _SKYLINE_MOON _SKYLINE_OCEAN _SKYLINE_SPROUT
             #include "Arena_Shader_Palette.cginc"
             float3 _ToneZenith, _ToneHorizon, _ToneCloud, _ToneFarHills, _ToneCliffLight, _ToneCliffShade;
@@ -185,26 +186,15 @@ Shader "S/Outdoor/Dream Horizon"
                 float3 ink = tone(_ToneNearShade,model,lerp(float3(.191,.042,.30),_MoonNearShade,_ArenaDaylight),float3(.30,.55,.42));
                 float3 meadow = tone(_ToneGroundLight,float3(.91,.74,.89),lerp(float3(.54,.207,.56),_MoonGroundLight,_ArenaDaylight),float3(.88,.832,.54));
                 float3 col = lerp(horizon,zenith,smoothstep(-.018,.50,y));
-                float windY, width;
-
                 #if defined(_SKYLINE_MOON)
-                    windY = .282 + .062*sin(2*a-1.32) + .017*cos(4*a+.7);
-                    width = .004+.0035*cos(3*a+.5);
-                    float second = .355+.091*sin(2*a+.42);
-                    float trails = mask(width-abs(y-windY),aa)*smoothstep(.001,.005,width);
-                    trails += mask(.004-abs(y-second),aa)*saturate(.44+.58*cos(3*a-.37));
-                    col = lerp(col,cloud,trails*.30);
+                    col = lerp(col,cloud,.73*CloudLayers(turns,y,ray,.047,.328,1.49));
                     float back = .081+.042*cos(9*a+2)+.018*sin(16*a-.8);
                     col = lerp(col,lerp(distant,horizon,.33),mask(back-y,aa));
                     col = moonRidge(col,turns,y,aa,lerp(light,distant,.5),ink,meadow);
                     float front = .042+.025*sin(10*a-.9)+.012*cos(18*a);
                     col = lerp(col,shade,mask(front-y,aa));
                 #elif defined(_SKYLINE_OCEAN)
-                    windY = .331+.055*sin(3*a-1.10)+.019*sin(9*a+.15);
-                    width = .009+.007*sin(5*a+.8);
-                    float wake = mask(width-abs(y-windY),aa);
-                    wake += .82*mask(width*.65-abs(y-windY+.031+.012*sin(7*a)),aa);
-                    col = lerp(col,cloud,.38*wake*smoothstep(-.7,.2,sin(2*a-.8)));
+                    col = lerp(col,cloud,.78*CloudLayers(turns,y,ray,.056,.366,1.22));
                     float back = .082+.025*sin(8*a-.7)+.012*sin(17*a)+.007*cos(29*a);
                     float front = .043+.018*cos(13*a+.5)+.012*sin(23*a);
                     col = lerp(col,distant,mask(back-y,aa));
@@ -212,9 +202,7 @@ Shader "S/Outdoor/Dream Horizon"
                     float3 highlight = tone(_ToneNearLight,float3(.52,.72,.88),lerp(float3(.36,.137,.46),_MoonNearLight,_ArenaDaylight),float3(.57,.728,.47));
                     col = whale(col,ray,aa,highlight,ink,meadow);
                 #else
-                    windY = .292+.056*sin(3*a-.65)+.014*sin(6*a+1.2);
-                    width = .024+.022*cos(4*a-1.52);
-                    col = lerp(col,cloud,.32*mask(width-abs(y-windY),aa)*smoothstep(.001,.011,width));
+                    col = lerp(col,cloud,CloudLayers(turns,y,ray,.107,.288,.90));
                     float back = .065+.024*cos(10*a)+.019*sin(19*a);
                     col = lerp(col,distant,mask(back-y,aa));
                     col = sproutHills(col,turns,y,aa,lerp(light,shade,.56),lerp(shade,ink,.32));

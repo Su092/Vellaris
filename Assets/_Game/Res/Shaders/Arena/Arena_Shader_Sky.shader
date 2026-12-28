@@ -11,6 +11,7 @@ Shader "S/Outdoor/Procedural Sky"
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 3.0
+            #include "Shared/Arena_Shader_Clouds.cginc"
             #include "UnityCG.cginc"
             float _Night, _ArenaGreenBlend;
             float _ArenaTonePreview, _ArenaDaylight;
@@ -63,11 +64,9 @@ Shader "S/Outdoor/Procedural Sky"
                 float3 zenith = SkyTone(float3(211,133,121),float3(.22,.047,.33),float3(101,175,144),_ToneZenith);
                 float3 col = lerp(horizon,zenith,smoothstep(-.035,.73,y));
 
-                // One broad wind-swept bank dissolves at its ends like a flat painted shape.
-                float wind = .37 + .032*sin(3*a+.4) + .022*cos(5*a);
-                float depth = .014 + .020*cos(2*a-.7) + .011*sin(7*a);
-                float cloud = cover(abs(y-wind), depth) * smoothstep(.002,.015,depth);
-                col = lerp(col,SkyTone(float3(217,167,152),float3(.45,.17,.47),float3(184,211,161),_ToneCloud),cloud*.36);
+                float cloud = CloudLayers(turns,y,ray,.048,.322,1.);
+                float3 pigment = SkyTone(float3(235,192,169),float3(.49,.195,.51),float3(196,215,167),_ToneCloud);
+                col = lerp(col,pigment,cloud);
 
                 float face;
                 float farHeight = .069 + .028*sin(3*a-.4) + .016*cos(7*a)

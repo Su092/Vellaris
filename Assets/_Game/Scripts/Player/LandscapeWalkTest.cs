@@ -171,7 +171,12 @@ namespace S.Player
             var horizontal = new Vector2(resolved.x, resolved.z);
             var clamped = playArea.ClampPosition(horizontal, inset);
             if ((clamped - horizontal).sqrMagnitude > 1e-10f)
+            {
                 transform.position = new Vector3(clamped.x, resolved.y, clamped.y);
+                // Keep the controller's next sweep at the corrected edge even if two
+                // movement updates occur before the next physics step.
+                if (playArea.Boundary != null) Physics.SyncTransforms();
+            }
             if (grass && grass.isActiveAndEnabled && capsule.isGrounded)
                 grass.Brush(position, transform.position, dt);
         }

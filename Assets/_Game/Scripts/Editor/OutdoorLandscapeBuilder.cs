@@ -10,8 +10,8 @@ namespace S.EditorTools
     public static class OutdoorLandscapeBuilder
     {
         const string Res = "Assets/_Game/Res/";
-        const string Terrain = Res + "Model/Arena/Arena_Mesh_Ground.asset";
-        const string Materials = Res + "Material/Arena/Arena_Material_";
+        const string Terrain = Res + "Model/Arena/Shared/Arena_Mesh_Ground.asset";
+        const string Materials = Res + "Material/Arena/Shared/Arena_Material_";
         const string Scenes = Res + "Scene/Arena/Arena_Scene_";
         const string Preview = "workspace/refs/Landscape/";
         const int Segments = 120;
@@ -98,7 +98,7 @@ namespace S.EditorTools
             foreach (var family in new[] { TreeNames, StoneNames, PillarNames })
             foreach (var name in family)
             {
-                string path = Res + "Model/Arena/Arena_Model_" + name + ".fbx";
+                string path = Res + "Model/Arena/Map01/Arena_Model_" + name + ".fbx";
                 var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 if (!asset) throw new FileNotFoundException(path);
                 models.Add(name, asset);
@@ -188,7 +188,7 @@ namespace S.EditorTools
 
         public static S.World.LandscapeGrassField AddGrass(GameObject ground)
         {
-            const string modelPath = Res + "Model/Arena/Arena_Model_RoundGrass.fbx";
+            const string modelPath = Res + "Model/Arena/Shared/Arena_Model_RoundGrass.fbx";
             const string materialPath = Materials + "Grass.mat";
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
             var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);

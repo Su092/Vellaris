@@ -14,6 +14,8 @@ namespace S.World
         [SerializeField] int seed = 307;
         [SerializeField, Min(0f), Tooltip("Grass beyond the movement boundary, in metres.")]
         float outerExtension = 16f;
+        [SerializeField, Range(0f, 1f)] float coverage = 1f;
+        [SerializeField, Range(.1f, 1f)] float bladeScale = 1f;
         const float TileSize = 12f;
         const int BatchSize = 511;
         static readonly int Night = Shader.PropertyToID("_Night");
@@ -151,8 +153,9 @@ namespace S.World
             var sizeRandom = new System.Random(seed);
             var sizeOffset = new Vector2(sizeRandom.Next(100, 1000), sizeRandom.Next(100, 1000));
             // The fringe has its own random stream so adjusting it preserves the original field.
+            var boundary = area.Boundary;
             PlantBand(false, lastRadius, seed);
-            if (outerExtension > 0f)
+            if (boundary == null && outerExtension > 0f)
                 PlantBand(true, lastRadius + outerExtension, unchecked(seed + 1));
 
             void PlantBand(bool outside, float outerRadius, int bandSeed)
@@ -170,7 +173,7 @@ namespace S.World
 
                     float slopeArea = .5f * Vector3.Cross(b-a, c-a).magnitude;
                     float noise = Mathf.PerlinNoise(mid.x * .09f, mid.z * .09f);
-                    float expected = slopeArea * Mathf.Lerp(1.1f, 2.5f, noise);
+                    float expected = slopeArea * Mathf.Lerp(1.1f, 2.5f, noise) * coverage;
                     int count = Mathf.FloorToInt(expected + Next());
                     int inside = 0;
                     for (int j = 0; j < count; j++)
@@ -187,12 +190,13 @@ namespace S.World
                             float fringe = (outerRadius - distance) / (outerRadius - lastRadius);
                             if (Next() > Mathf.SmoothStep(0f, 1f, fringe * 2f)) continue;
                         }
+                        if (boundary != null && !boundary.Contains(xz - centre, .16f)) continue;
                         inside++;
                         // Leave room for the billboard's maximum lateral sweep and the painted line.
                         float patch = Mathf.PerlinNoise(sizeOffset.x + xz.x * .10f, sizeOffset.y + xz.y * .10f);
                         float patchScale = Mathf.SmoothStep(.46f, 1.42f, Mathf.InverseLerp(.22f, .78f, patch));
                         float tuftScale = patchScale + Mathf.Lerp(-.018f, .018f, Next());
-                        float scale = Mathf.Min(tuftScale, (clearance - .10f) / .7f);
+                        float scale = Mathf.Min(tuftScale * bladeScale, (clearance - .10f) / .7f);
                         if (scale < .12f) continue;
                         var key = Vector2Int.FloorToInt((xz-centre) / TileSize);
                         if (!tiles.TryGetValue(key, out var tile))

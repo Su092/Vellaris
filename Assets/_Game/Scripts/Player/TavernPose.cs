@@ -2,14 +2,17 @@ using UnityEngine;
 
 namespace S.Player
 {
-    // The five rigs have different resting axes and one short arm bone per side.
-    // Pose the visible skeleton after retargeting, without moving the wrist joint.
+    // Set a base shoulder direction before applying elbow and wrist motion.
     internal sealed class TavernPose
     {
         readonly Transform body;
         readonly Arm left, right;
+        readonly TavernPerformance performance;
+        readonly bool visitor;
+        internal void Dispose() => performance?.Dispose();
+        internal TavernPerformance Performance => performance;
         readonly Transform chest, leftFoot, rightFoot;
-        float swing, airborne;
+        float swing, airborne, breathTime;
 
         sealed class Arm
         {
@@ -41,10 +44,24 @@ namespace S.Player
             }
         }
 
-        internal TavernPose(Transform body)
+        internal TavernPose(Transform body, string character = null, Transform npcBounce = null,
+            TavernRole npcRole = default, TavernProps props = null)
         {
             this.body = body;
+            breathTime = Time.time;
+            visitor = npcBounce;
+            if (visitor)
+            {
+                performance = new TavernPerformance(body, npcBounce, npcRole, props);
+                leftFoot = npcBounce.Find("Hips/Leg.L/Foot.L");
+                rightFoot = npcBounce.Find("Hips/Leg.R/Foot.R");
+                return;
+            }
             var hips = body.Find("Rig/Root/Bounce/Hips");
+            if (System.Enum.TryParse(character, out TavernRole role))
+            {
+                performance = new TavernPerformance(body, hips.parent, role);
+            }
             chest = hips.Find("Chest");
             left = new Arm(chest, "L", -1f);
             right = new Arm(chest, "R", 1f);
@@ -52,15 +69,23 @@ namespace S.Player
             rightFoot = hips.Find("Leg.R/Foot.R");
         }
 
+        internal void Restore() => performance?.Restore();
+
         internal void ResetForSpawn() => swing = airborne = 0f;
 
-        internal void Step(float dt, float runWeight, bool grounded, float greetingTime)
+        internal void Step(float dt, float runWeight, bool grounded, float greetingTime, Vector3 inertia)
         {
             // Opposite arm and foot advance together, including interrupted strides.
-            float phase = body.InverseTransformVector(leftFoot.position - rightFoot.position).z;
+            float phase = leftFoot && rightFoot
+                ? body.InverseTransformVector(leftFoot.position - rightFoot.position).z : 0f;
             airborne = Mathf.MoveTowards(airborne, grounded ? 0f : 1f, dt * 9f);
             float target = Mathf.Clamp(phase / .11f, -1f, 1f) * runWeight * (1f - airborne);
             swing = Mathf.Lerp(swing, target, 1f - Mathf.Exp(-22f * dt));
+            if (visitor)
+            {
+                performance.ApplyPose(swing, inertia);
+                return;
+            }
             // Nod above the hips so the greeting never displaces the planted feet.
             if (greetingTime > 0f && greetingTime < .54f)
             {
@@ -68,12 +93,14 @@ namespace S.Player
                 chest.rotation = Quaternion.AngleAxis(6f * nod, body.right) * chest.rotation;
             }
             float stride = swing * 31f;
-            float breath = Mathf.Sin(Time.time * 2.65f);
+            breathTime += dt;
+            float breath = Mathf.Sin(breathTime * 2.65f);
             float greet = Mathf.SmoothStep(0f, 1f, greetingTime / .32f)
                         * Mathf.SmoothStep(1f, 0f, (greetingTime - 1.12f) / .36f);
             float wave = Mathf.Sin((greetingTime - .32f) * 15f);
             left.Pose(body, breath, stride, airborne, 0f, 0f);
             right.Pose(body, breath, stride, airborne, greet, wave);
+            performance?.ApplyPose(0f);
         }
     }
 }

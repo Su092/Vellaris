@@ -17,6 +17,8 @@ namespace S.World.Editor
             var root = GameObject.Find("Tavern_Prefab_Interior");
             if (!root) throw new System.InvalidOperationException("Open StartRoom_Scene_Interior before baking.");
             var renderers = root.GetComponentsInChildren<MeshRenderer>();
+            var residents = GameObject.Find("Tavern residents");
+            var footprints = residents ? residents.GetComponentsInChildren<CapsuleCollider>() : System.Array.Empty<CapsuleCollider>();
             var pixels = new Color32[W * H];
             for (int floor = 0; floor < 2; floor++)
             {
@@ -36,6 +38,21 @@ namespace S.World.Editor
                     var indices = mesh.triangles;
                     for (int i = 0; i < indices.Length; i += 3)
                         Project(map, verts[indices[i]], verts[indices[i+1]], verts[indices[i+2]]);
+                }
+                // Only the two plinths are stationary. Actors receive live floor contacts.
+                foreach (var capsule in footprints)
+                {
+                    if (capsule.TryGetComponent<Animator>(out _)) continue;
+                    var p = capsule.bounds.center;
+                    if (Mathf.Abs(capsule.bounds.min.y - y) > .04f) continue;
+                    float cx = (p.x + 28) * Density - .5f, cy = (p.z + 12) * Density - .5f;
+                    float radius = capsule.bounds.extents.x * Density;
+                    for (int row = Mathf.Max(0, Mathf.CeilToInt(cy - radius)); row <= Mathf.Min(H - 1, cy + radius); row++)
+                    for (int col = Mathf.Max(0, Mathf.CeilToInt(cx - radius)); col <= Mathf.Min(W - 1, cx + radius); col++)
+                    {
+                        float dx = col - cx, dy = row - cy;
+                        if (dx * dx + dy * dy <= radius * radius) map[row * W + col] = 1f;
+                    }
                 }
                 var broad = (float[])map.Clone();
                 var scratch = new float[map.Length];

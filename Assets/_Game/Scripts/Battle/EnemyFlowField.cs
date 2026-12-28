@@ -26,12 +26,16 @@ namespace S.Battle
             origin = centre - Vector2.one * (width * Cell * .5f);
             open = new bool[width * width];
             slope = new byte[open.Length];
+            var area = ground ? ground.GetComponent<S.World.LandscapePlayArea>() : null;
+            var boundary = area ? area.Boundary : null;
             float limit = Mathf.Max(0f, radius - Clearance);
             for (int z = 0; z < width; z++)
             for (int x = 0; x < width; x++)
             {
                 Vector2 p = origin + new Vector2(x + .5f, z + .5f) * Cell;
-                open[z * width + x] = (p - centre).sqrMagnitude <= limit * limit;
+                open[z * width + x] = boundary != null
+                    ? boundary.Contains(p - centre, Clearance)
+                    : (p - centre).sqrMagnitude <= limit * limit;
             }
 
             // Only sample cells around scenery. Terrain and actors are not obstacles.

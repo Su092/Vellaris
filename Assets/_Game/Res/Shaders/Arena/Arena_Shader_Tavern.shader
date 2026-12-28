@@ -71,6 +71,7 @@ Shader "S/Arena/Tavern"
             float4 _MainTex_ST, _Color, _EmissionColor;
             float _ArenaNightBlend, _Floor, _TavernActive;
             float4 _TavernFeet[5];
+            float4 _TavernVisitors[11];
 
             struct Varyings
             {
@@ -110,14 +111,14 @@ Shader "S/Arena/Tavern"
                     paint = LinearToGammaSpace(paint);
                     lamp = LinearToGammaSpace(lamp);
                 #endif
-                // Muted indigo shade and mauve light. Keep the cut independent of the day cycle.
+                // Blue-indigo shade and cool periwinkle light. Keep the cut independent of the day cycle.
                 float luma = dot(paint, float3(.213,.715,.072));
                 float cool = smoothstep(-.025,.12,paint.b - paint.r);
                 float cyan = smoothstep(.035,.18,paint.g - paint.r) * cool;
                 paint = lerp(paint, luma.xxx, .08 * cool + .56 * cyan);
                 float lit = TavernLightBand(i.world, i.normal);
-                float3 shade = lerp(float3(.39,.435,.632),float3(.251,.257,.456),_ArenaNightBlend);
-                float3 light = lerp(float3(.692,.624,.79),float3(.498,.46,.689),_ArenaNightBlend);
+                float3 shade = lerp(float3(.356,.454,.67),float3(.222,.283,.489),_ArenaNightBlend);
+                float3 light = lerp(float3(.64,.652,.844),float3(.454,.49,.733),_ArenaNightBlend);
                 float3 colour = paint * lerp(shade, light, lit);
                 if (_Floor > .5)
                     colour *= float3(1, .989, .98);
@@ -141,6 +142,13 @@ Shader "S/Arena/Tavern"
                         float3 d = i.world - _TavernFeet[k].xyz;
                         float weight = saturate(1 - dot(d.xz,d.xz) * 4.5 - abs(d.y) * 1.4);
                         contact = max(contact, weight * _TavernFeet[k].w);
+                    }
+                    [unroll] for (int j = 0; j < 11; j++)
+                    {
+                        float4 visitor = _TavernVisitors[j];
+                        float3 d = i.world - visitor.xyz;
+                        float weight = 1 - dot(d.xz,d.xz) * visitor.w - abs(d.y) * 2;
+                        contact = max(contact, visitor.w > 0 ? weight : 0);
                     }
                     colour *= lerp(1, float3(.76,.78,.86), TavernBand(contact,.32));
                 }

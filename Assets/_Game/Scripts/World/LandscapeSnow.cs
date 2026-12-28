@@ -27,6 +27,7 @@ namespace S.World
         CharacterController capsule;
         BattleSession session;
         Vector2 bias;
+        float iceLevel;
         float scale, elapsed, refillCarry, sincePrint, stride, airborne;
         bool wasGrounded, left, sampled;
         Vector3 previous;
@@ -38,6 +39,10 @@ namespace S.World
             block = new MaterialPropertyBlock();
             terrain = GetComponent<MeshCollider>();
             surface = GetComponent<MeshRenderer>();
+            // Use the same shoreline as the snow shader. Other snow materials have no lake.
+            var material = surface.sharedMaterial;
+            iceLevel = material && material.HasProperty("_IceLevel")
+                ? material.GetFloat("_IceLevel") : float.NegativeInfinity;
             var area = GetComponent<LandscapePlayArea>();
             scale = .5f / (area.Radius + 4f);
             bias = Vector2.one * .5f - area.Centre * scale;
@@ -122,6 +127,7 @@ namespace S.World
 
         void Spray(Vector3 at, int amount, float speed)
         {
+            if (at.y < iceLevel) return;
             for (int j = 0; j < amount && flakes < 96; j++, flakes++)
             {
                 float a = Next() * 6.283185f;
@@ -139,7 +145,7 @@ namespace S.World
 
         void Print(Vector3 p, Vector2 axis, float width, float length, float depth, float halfSweep = 0f)
         {
-            if (count >= Capacity) return;
+            if (p.y < iceLevel || count >= Capacity) return;
             Vector2 c = new Vector2(p.x,p.z)*scale + bias;
             Vector2 f = axis*((length+halfSweep)*scale), s = new Vector2(axis.y,-axis.x)*(width*scale);
             int k = (count++)*4;
@@ -156,6 +162,7 @@ namespace S.World
             if (!isActiveAndEnabled || !terrain) return;
             float reach = blast ? Mathf.Clamp(radius, .5f, 3f) : .16f;
             if (!terrain.Raycast(new Ray(at+Vector3.up*reach, Vector3.down),out var hit,reach*2f)) return;
+            if (hit.point.y < iceLevel) return;
             float r = Mathf.Clamp(radius,.25f,3f);
             Print(hit.point,Vector2.up,r,r,1f);
             if (blast && r > .62f)

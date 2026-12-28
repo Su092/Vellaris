@@ -8,6 +8,8 @@ namespace S.UI
     public sealed class StartRoomKeyPrompt : MonoBehaviour
     {
         [SerializeField] Vector3[] guestPositions;
+        [SerializeField] Transform[] loungeSofas;
+        [SerializeField, Range(0, 1)] float secondSeatChance = .3f;
         RoomTestPanel tests;
         StartRoomCharacters characters;
         Text talkHint, confirmation, keyName;
@@ -31,7 +33,8 @@ namespace S.UI
             keyName = appearance.transform.Find("F").GetComponent<Text>();
             talkHint = appearance.transform.Find("Hint").GetComponent<Text>();
             confirmation = canvas.transform.Find("Confirmation").GetComponent<Text>();
-            characters = new StartRoomCharacters(walker, guestPositions, portal);
+            characters = new StartRoomCharacters(walker, guestPositions, loungeSofas, secondSeatChance,
+                FindAnyObjectByType<S.World.TavernVisitors>());
             UpdateKey();
             current = characters.Current;
         }

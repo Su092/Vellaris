@@ -49,6 +49,8 @@ namespace S.Player
         Vector3 sampledScale, previousVelocity, lean, leanRate, trail, trailRate;
         float stretch, stretchRate, yaw, twist, twistRate, air, offGround, fallSpeed, turnPhase;
         bool active, applied, airborne;
+        // Reuse the same velocity impulses and turn lag for visitor rigs.
+        internal Vector3 Inertia { get; private set; }
         public bool PosingArms => applied && armed && settings.armPose;
         // Retargeted soles need the same smoothed ground samples in model units.
         internal Vector2 FloorOffsets => applied && settings.directionalSteps
@@ -110,9 +112,11 @@ namespace S.Player
                 if (bones[i]) bones[i].SetLocalPositionAndRotation(sampled[i].position, sampled[i].rotation);
             bounce.localScale = sampledScale;
             applied = false;
+            Inertia = Vector3.zero;
         }
 
-        public void Apply(float dt, Vector3 velocity, bool grounded, bool hit, bool visible, Quaternion viewRotation, float readyWeight)
+        public void Apply(float dt, Vector3 velocity, bool grounded, bool hit, bool visible, Quaternion viewRotation, float readyWeight,
+            float gestureExtension = 0f, bool onSofa = false)
         {
             if (!visible || !settings.enabled || dt <= 0f || !left.foot || !right.foot)
             {
@@ -173,7 +177,7 @@ namespace S.Player
             }
             stretchRate = Mathf.Clamp(stretchRate, -10f, 8f);
             var target = planar * (1f - air * .55f);
-            float extension = air * Mathf.Clamp(velocity.y * .012f, -.045f, .09f);
+            float extension = air * Mathf.Clamp(velocity.y * .012f, -.045f, .09f) + gestureExtension;
             int steps = Mathf.CeilToInt(dt * 120f);
             float h = dt / steps;
             for (int i = 0; i < steps; ++i)
@@ -201,6 +205,7 @@ namespace S.Player
             float look = Mathf.Clamp(carryPitch * .24f, -13f, 11f);
             Rotate(chest, new Vector3(tilt.z + look, twist, -tilt.x));
             var lag = Vector3.ClampMagnitude(trail - lean, 1.3f) * (settings.hornFollow * 7f);
+            Inertia = new Vector3(lag.z, twist * .48f, -lag.x);
             Sway(leftHorn, lag, -1f);
             Sway(rightHorn, lag, 1f);
 
@@ -211,6 +216,14 @@ namespace S.Player
             moving = Mathf.Lerp(moving, Mathf.Min(speed, 1.45f), blend);
             if (PosingArms) PoseArms(viewRotation, gripRotation, l.z, readyWeight);
             if (!settings.directionalSteps) return;
+            // A cushion is above the floor. Do not plant the feet on its box collider.
+            if (onSofa)
+            {
+                left.floor = right.floor = 0;
+                left.planted = right.planted = false;
+                left.correction = right.correction = Vector3.zero;
+                return;
+            }
             Step(ref left, l, -1f, gait, grounded, blend);
             Step(ref right, r, 1f, gait, grounded, blend);
         }

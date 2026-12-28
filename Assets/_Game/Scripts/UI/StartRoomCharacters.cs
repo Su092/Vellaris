@@ -12,7 +12,16 @@ namespace S.UI
             internal readonly Transform slot;
             internal PlayerRoster.Character character;
             readonly BattlePlayerView player;
-            readonly Vector3 home, aisleEnd;
+            readonly Vector3 home;
+            readonly Transform seat;
+            readonly TavernProps props;
+            readonly TavernSeat seating;
+            internal bool Seated => seating?.Seated == true;
+            internal bool Changing => seating?.Changing == true;
+            internal bool FloorContact => seating?.FloorContact ?? true;
+            internal bool BlocksView(Transform hit) => hit != slot && (!seat || hit.name != seat.name);
+            // Walkable part of the fireplace lounge in world XZ, inset from the archway.
+            static readonly Rect Lounge = Rect.MinMaxRect(10.65f, -2.35f, 16.6f, 4.2f);
             readonly System.Random random;
             readonly float offset;
             Transform model;
@@ -36,17 +45,25 @@ namespace S.UI
                 }
             }
 
-            internal Guest(Transform parent, Vector3 position, PlayerRoster.Character occupant, BattlePlayerView player, int index, Vector3 aisleEnd)
+            internal Guest(Transform parent, Vector3 position, PlayerRoster.Character occupant, BattlePlayerView player, int index,
+                Transform seat, TavernProps props)
             {
                 this.player = player;
-                this.aisleEnd = aisleEnd;
-                home = destination = position;
+                this.seat = seat;
+                this.props = props;
                 offset = index * .73f;
                 random = new System.Random(System.Environment.TickCount + index * 7919);
-                wait = .35f + offset;
+                if (seat)
+                {
+                    seating = new TavernSeat(seat, random);
+                    position = seating.Position;
+                }
+                home = destination = position;
+                wait = 3.7f + offset;
                 slot = new GameObject("Guest").transform;
                 slot.SetParent(parent, false);
-                slot.SetPositionAndRotation(position, Quaternion.Euler(0f, (index % 2 == 0 ? 1 : -1) * (115f + index * 12f), 0f));
+                var facing = Vector3.ProjectOnPlane(player.transform.position - home, Vector3.up);
+                slot.SetPositionAndRotation(position, seat ? seat.rotation : Quaternion.LookRotation(facing));
                 var collider = slot.gameObject.AddComponent<CapsuleCollider>();
                 collider.center = Vector3.up * .55f;
                 collider.height = 1.1f;
@@ -69,6 +86,8 @@ namespace S.UI
                 model.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 model.localScale = Vector3.one * BattlePlayerView.ModelScale;
                 locomotion = player.CreateGuestMotion(model, character, Time.time + offset);
+                locomotion.Performance.SetGuest(seat, props);
+                seating?.Bind(locomotion.Performance);
                 locomotion.StepGuest(0f, Vector3.zero, 0f);
             }
 
@@ -80,13 +99,11 @@ namespace S.UI
                 for (int i = 0; i < 12; i++)
                 {
                     float angle = Range(0, 2f * Mathf.PI);
-                    var goal = home + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * Range(.8f, 2.5f);
-                    // Keep the entrance-to-portal aisle open on both sides.
-                    float aisle = Mathf.Lerp(-1.05f, aisleEnd.x, Mathf.InverseLerp(-5.65f, aisleEnd.z, goal.z));
-                    if ((goal.x - aisle) * Mathf.Sign(home.x) < 1.02f) continue;
+                    var goal = home + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * Range(.7f, 1.55f);
+                    if (!Lounge.Contains(new Vector2(goal.x, goal.z))) continue;
                     Vector3 path = goal - here;
                     float length = path.magnitude;
-                    if (length < 1.05f || length > 3.4f) continue;
+                    if (length < .75f || length > 2.4f) continue;
                     if (Blocked(path / length, length)) continue;
                     destination = goal;
                     pace = Range(.55f, .92f);
@@ -107,7 +124,7 @@ namespace S.UI
             {
                 destination = slot.position;
                 speed = greetingTime = 0f;
-                wait = Range(1.4f, 3.8f);
+                wait = Range(4.2f, 7.1f);
             }
 
             void Wander(float dt, Vector3 toPlayer)
@@ -115,7 +132,11 @@ namespace S.UI
                 if (wait > 0f)
                 {
                     wait -= dt;
-                    if (wait <= 0f) PickDestination();
+                    if (wait <= 0f)
+                    {
+                        if (locomotion.Performance.Busy) wait = .1f;
+                        else PickDestination();
+                    }
                     return;
                 }
                 var path = destination - slot.position;
@@ -139,17 +160,27 @@ namespace S.UI
             public float Tick(bool speaking)
             {
                 var toPlayer = Vector3.ProjectOnPlane(player.transform.position - slot.position, Vector3.up);
-                float dt = Time.deltaTime;
+                float dt = Mathf.Min(Time.deltaTime, .08f);
                 if (dt > 0f)
                 {
                     var previous = slot.position;
-                    if (speaking)
+                    var motion = locomotion.Performance;
+                    motion.Observe(Vector3.Distance(player.transform.position, slot.position), speaking);
+                    if (seating != null)
+                    {
+                        float vertical = seating.Tick(dt, slot, player.transform.position, speaking, motion);
+                        if (speaking && !motion.Busy) greetingTime += dt;
+                        locomotion.StepGuest(dt, Vector3.up * vertical, greetingTime, grounded: !seating.Airborne);
+                        return toPlayer.magnitude;
+                    }
+                    if (speaking || motion.Greeting)
                     {
                         var facing = toPlayer.sqrMagnitude > .0001f ? Quaternion.LookRotation(toPlayer) : slot.rotation;
                         slot.rotation = Quaternion.RotateTowards(slot.rotation, facing, 220f * dt);
-                        if (Quaternion.Angle(slot.rotation, facing) < 25f) greetingTime += dt;
+                        if (speaking && !motion.Busy && Quaternion.Angle(slot.rotation, facing) < 25f) greetingTime += dt;
                     }
                     else Wander(dt, toPlayer);
+                    motion.Walking = wait <= 0;
                     locomotion.StepGuest(dt, (slot.position - previous) / dt, greetingTime);
                 }
                 return toPlayer.magnitude;
@@ -163,6 +194,7 @@ namespace S.UI
         readonly Camera camera;
         readonly Transform root;
         readonly Guest[] guests;
+        readonly S.World.TavernVisitors visitors;
         // Five roster slots, including the controllable character. Only floor materials read these.
         static readonly int FootContacts = Shader.PropertyToID("_TavernFeet");
         readonly Vector4[] feet = new Vector4[5];
@@ -178,21 +210,34 @@ namespace S.UI
         internal bool Talking => speaker != null;
         internal PlayerRoster.Character Current => player.Character;
 
-        internal StartRoomCharacters(LandscapeWalkTest walker, Vector3[] positions, StartRoomPortal portal)
+        internal StartRoomCharacters(LandscapeWalkTest walker, Vector3[] positions,
+            Transform[] sofas, float secondSeatChance, S.World.TavernVisitors visitors)
         {
             this.walker = walker;
+            this.visitors = visitors;
             player = walker.GetComponent<BattlePlayerView>();
             camera = walker.GetComponentInChildren<Camera>();
             root = new GameObject("Room characters").transform;
             var roster = player.Roster;
             int count = Mathf.Min(positions.Length, roster.Characters.Length - 1);
             guests = new Guest[count];
-            var aisleEnd = portal ? portal.InteractionPoint : new Vector3(.65f, 0, 8.51f);
+            var random = new System.Random();
+            int seats = Mathf.Min(Mathf.Min(count, sofas.Length), random.NextDouble() < secondSeatChance ? 2 : 1);
+            var assigned = new Transform[count];
+            var choices = (Transform[])sofas.Clone();
+            for (int i = 0; i < seats; i++)
+            {
+                int chair = random.Next(i, choices.Length);
+                (choices[i], choices[chair]) = (choices[chair], choices[i]);
+                int guest;
+                do guest = random.Next(count); while (assigned[guest]);
+                assigned[guest] = choices[i];
+            }
             // Each alternate has a home slot. Qingci fills the selected one's slot on return.
             for (int i = 0; i < count; i++)
             {
                 var occupant = roster.Characters[i + 1];
-                guests[i] = new Guest(root, positions[i], occupant == player.Character ? roster.Default : occupant, player, i, aisleEnd);
+                guests[i] = new Guest(root, positions[i], occupant == player.Character ? roster.Default : occupant, player, i, assigned[i], visitors?.Props);
             }
 
             dialogue = Object.Instantiate(Resources.Load<GameObject>("Room_Prefab_Dialogue"), root, false);
@@ -217,19 +262,22 @@ namespace S.UI
             feet[0] = Talking ? Vector4.zero : (Vector4)player.transform.position + new Vector4(0, 0, 0, 1);
             Guest target = null;
             float best = .68f;
+            float closest = visitors ? visitors.Nearest : float.PositiveInfinity;
             for (int i = 0; i < guests.Length; i++)
             {
                 var guest = guests[i];
                 float distance = guest.Tick(guest == speaker);
-                if (i + 1 < feet.Length) feet[i + 1] = (Vector4)guest.Slot.position + new Vector4(0, 0, 0, 1);
-                if (Talking || !walker.isActiveAndEnabled || distance > 1.85f) continue;
+                closest = Mathf.Min(closest, distance);
+                if (i + 1 < feet.Length) feet[i + 1] = !guest.FloorContact ? Vector4.zero : (Vector4)guest.Slot.position + new Vector4(0, 0, 0, 1);
+                if (guest.Changing || Talking || !walker.isActiveAndEnabled || distance > (guest.Seated ? 2.15f : 1.85f)) continue;
                 var head = guest.Slot.position + Vector3.up * .72f;
                 float score = Vector3.Dot(eyes.forward, (head - playerEye).normalized) - .04f * distance;
                 if (score <= best) continue;
-                if (Physics.Linecast(playerEye, head, out var hit, BattleSession.MapMask, QueryTriggerInteraction.Ignore) && hit.transform != guest.Slot) continue;
+                if (Physics.Linecast(playerEye, head, out var hit, BattleSession.MapMask, QueryTriggerInteraction.Ignore) && guest.BlocksView(hit.transform)) continue;
                 target = guest;
                 best = score;
             }
+            player.ObserveGuests(closest, Talking);
             Shader.SetGlobalVectorArray(FootContacts, feet);
             if (Talking)
             {

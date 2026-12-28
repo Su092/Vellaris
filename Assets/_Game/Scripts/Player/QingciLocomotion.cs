@@ -20,6 +20,10 @@ namespace S.Player
             this.settings = settings;
         }
 
+        internal QingciLocomotion BindVisitor(Transform body, Transform bounce, TavernRole role, TavernProps props) =>
+            new QingciLocomotion(body, model, idle, run, null, settings, false, false,
+                npcBounce: bounce, npcRole: role, props: props);
+
         internal Transform CreateRig(Transform parent) => QingciRetarget.CreateSource(parent, model, false);
 
         internal QingciLocomotion Bind(Transform rig, MeshCollider ground) =>
@@ -43,13 +47,14 @@ namespace S.Player
         internal double StrideCycles => runMotion.GetTime() / runDuration;
 
         internal QingciLocomotion(Transform body, GameObject reference, AnimationClip idle, AnimationClip run,
-            MeshCollider terrain, ElasticMotionSettings settings, bool armed, bool includeSkin, float offset = 0f)
+            MeshCollider terrain, ElasticMotionSettings settings, bool armed, bool includeSkin, float offset = 0f, string tavernCharacter = null,
+            Transform npcBounce = null, TavernRole npcRole = default, TavernProps props = null)
         {
-            if (!armed) unarmed = new TavernPose(body);
+            if (!armed) unarmed = new TavernPose(body, tavernCharacter, npcBounce, npcRole, props);
             Source = body;
             if (reference)
             {
-                Retarget = new QingciRetarget(body, reference, includeSkin);
+                Retarget = new QingciRetarget(body, reference, includeSkin, npcBounce);
                 Source = Retarget.Source;
             }
             RightHand = Source.Find("Rig/Root/Bounce/Hips/Chest/Arm.R/Hand.R");
@@ -87,13 +92,16 @@ namespace S.Player
             Sample(0f);
         }
 
-        internal void StepGuest(float dt, Vector3 velocity, float greetingTime)
+        internal TavernPerformance Performance => unarmed?.Performance;
+
+        internal void StepGuest(float dt, Vector3 velocity, float greetingTime, float metresPerCycle = .68f,
+            bool grounded = true)
         {
             // Preserve the guests' short walking cycle at their slower world speed.
-            const float metresPerCycle = .68f;
             var gait = velocity * (PlayerDef.WalkSpeed * runDuration / metresPerCycle);
+            gait.y = velocity.y;
             Advance(dt, gait);
-            Apply(dt, Source.InverseTransformDirection(gait), true, true, Source.rotation, greetingTime: greetingTime);
+            Apply(dt, Source.InverseTransformDirection(gait), grounded, true, Source.rotation, greetingTime: greetingTime);
         }
 
         internal void Advance(float dt, Vector3 velocity)
@@ -109,6 +117,7 @@ namespace S.Player
 
         void AdvanceGait(float dt, float playbackRate, float amount)
         {
+            unarmed?.Restore();
             Elastic.Restore();
             RunWeight = Mathf.MoveTowards(RunWeight, amount, dt * 7f);
             runMotion.SetSpeed(playbackRate);
@@ -125,6 +134,7 @@ namespace S.Player
 #if UNITY_EDITOR
         internal void Seek(bool jogging, float idleTime, float runTime)
         {
+            unarmed?.Restore();
             Elastic.Restore();
             RunWeight = jogging ? 1f : 0f;
             mixer.GetInput(0).SetTime(idleTime);
@@ -136,13 +146,19 @@ namespace S.Player
         internal void Apply(float dt, Vector3 localVelocity, bool grounded, bool visible, Quaternion look,
             bool hit = false, float readyWeight = 0f, float greetingTime = 0f)
         {
-            Elastic.Apply(dt, localVelocity, grounded, hit, visible, look, readyWeight);
+            // Sample the gesture at the same point as the gait. Its impulse goes through
+            // the clip's volume compensation and foot solve, before posing the visible rig.
+            var gesture = visible ? Performance : null;
+            gesture?.Sample(dt, grounded && greetingTime <= 0f, RunWeight);
+            Elastic.Apply(dt, localVelocity, grounded, hit, visible, look, readyWeight,
+                gesture?.Extension ?? 0f, gesture?.OnSofa ?? false);
             Retarget?.Apply(dt, !visible, Elastic.FloorOffsets);
-            if (visible) unarmed?.Step(dt, RunWeight, grounded, greetingTime);
+            if (visible) unarmed?.Step(dt, RunWeight, grounded, greetingTime, Elastic.Inertia);
         }
 
         internal void Dispose()
         {
+            unarmed?.Dispose();
             if (graph.IsValid()) graph.Destroy();
         }
     }

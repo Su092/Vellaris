@@ -104,6 +104,7 @@ namespace S.AppServices
             for (int i = 0; i < 16; i++)
             {
                 var p = area.Centre + new Vector2(Mathf.Cos(i * .392699f), Mathf.Sin(i * .392699f)) * area.Radius * .5f;
+                if (!area.Contains(p, 1.5f)) continue;
                 var ray = new Ray(new Vector3(p.x, session.ground.bounds.max.y + 2, p.y), Vector3.down);
                 if ((p - new Vector2(session.transform.position.x, session.transform.position.z)).magnitude < 20 ||
                     !session.ground.Raycast(ray, out var hit, 120) || SpawnBlocked(bossSpec, hit.point, Quaternion.identity)) continue;

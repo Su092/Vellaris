@@ -127,7 +127,14 @@ namespace S.World
             float speed=w.speed*(1+.19f*Mathf.Sin(.66f*clock+w.phase));
             bool blocked=false;
             Vector3 normal=Vector3.zero;
-            if (fromCentre.magnitude>area.Radius-radius-1 && Vector2.Dot(fromCentre,new Vector2(heading.x,heading.z))>0)
+            var probe = new Vector2(p.x + heading.x, p.z + heading.z);
+            if (!area.Contains(probe, radius))
+            {
+                var inside = area.ClampPosition(probe, radius + .1f) - probe;
+                normal = new Vector3(inside.x, 0f, inside.y).normalized;
+                blocked = true;
+            }
+            else if (fromCentre.magnitude>area.Radius-radius-1 && Vector2.Dot(fromCentre,new Vector2(heading.x,heading.z))>0)
             {
                 normal=new Vector3(-fromCentre.x,0,-fromCentre.y).normalized;
                 blocked=true;
@@ -158,6 +165,9 @@ namespace S.World
             }
 
             var next=p+heading*(dt*speed);
+            var limited = area.ClampPosition(new Vector2(next.x, next.z), radius);
+            next.x = limited.x;
+            next.z = limited.y;
             if(!terrain.Raycast(new Ray(next+Vector3.up*6f,Vector3.down),out var floor,14f))return;
             var travel=Vector3.ProjectOnPlane(heading,floor.normal).normalized;
             var axis=Vector3.Cross(floor.normal,travel);

@@ -13,6 +13,7 @@ Shader "S/Outdoor/Map08 Sky"
             #pragma fragment frag
             #pragma target 3.0
             #include "Arena_Shader_Map08Palette.cginc"
+            #include "Shared/Arena_Shader_Clouds.cginc"
             struct Varyings { float4 pos : SV_POSITION; float3 ray : TEXCOORD0; };
             Varyings vert(float4 v : POSITION)
             {
@@ -43,15 +44,7 @@ Shader "S/Outdoor/Map08 Sky"
                 float3 haze=lerp(c.mist,c.gill,.42-.34*_Night);
                 float3 top=lerp(lerp(c.cap,c.gill,.47),c.stem,_Night);
                 float3 col = lerp(haze,top,smoothstep(.035,.405,y));
-                float wind = .252+.11*ridge(t+.083,11,3)+.036*ridge(t,36,6);
-                float d = .086*ridge(t+.008,9,18)+.018*ridge(t,56,36)-.045;
-                float cloud = below(d-abs(y-wind)) * smoothstep(.0,.007,d)*smoothstep(.07,.135,abs(frac(t-.079+.5)-.5));
-                float along = frac(t+.047+.5)-.5;
-                float width = saturate(1.-abs(along)*14.);
-                float ribbon = .257-along*.173+.027*ridge(t,45,31)+.022*ridge(t,15,11);
-                float rim = width*(.016+.031*ridge(t,44,29)+.011*ridge(t,119,8));
-                cloud = max(cloud,below(rim-abs(y-ribbon))*smoothstep(0.,.004,rim));
-                cloud *= smoothstep(.001,.011,cloud);
+                float cloud = CloudLayers(t,y,r,.063,.281,1.02);
                 col = lerp(col,lerp(c.gill,1.,.49-.44*_Night),cloud*.93);
                 float rearHeight=.038+.066*ridge(t,15,5)+.023*ridge(t,49,8);
                 float frontHeight=.002+.051*ridge(t,23,7)+.019*ridge(t,62,8);

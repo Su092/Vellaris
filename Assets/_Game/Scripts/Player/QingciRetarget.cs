@@ -12,6 +12,8 @@ namespace S.Player
         readonly Transform sourceBounce, sourceHips, sourceChest, sourceHead;
         readonly Limb left, right;
         readonly float stanceWidth;
+        readonly bool visitor;
+        readonly float motionScale;
         readonly Ornament crown;
         bool resetSway = true;
 
@@ -33,7 +35,7 @@ namespace S.Player
             return source;
         }
 
-        internal QingciRetarget(Transform body, GameObject qingci, bool includeSkin = false)
+        internal QingciRetarget(Transform body, GameObject qingci, bool includeSkin = false, Transform npcBounce = null)
         {
             Source = CreateSource(body, qingci, includeSkin);
             var rig = Source.Find("Rig");
@@ -41,10 +43,26 @@ namespace S.Player
             sourceHips = sourceBounce.Find("Hips");
             sourceChest = sourceHips.Find("Chest");
             sourceHead = sourceChest.Find("Head");
-            bounce = body.Find("Rig/Root/Bounce");
+            visitor = npcBounce;
+            bounce = visitor ? npcBounce : body.Find("Rig/Root/Bounce");
             hips = bounce.Find("Hips");
             chest = hips.Find("Chest");
             head = chest.Find("Head");
+            // Tavern rigs share the upright trunk, but some have neither feet nor hands.
+            // Their arms keep their authored rest axes and use the sampled stride in TavernPose.
+            if (visitor)
+            {
+                motionScale = Mathf.Clamp(hips.localPosition.y / .058f, .32f, 1.2f);
+                if (hips.Find("Leg.L/Foot.L") && hips.Find("Leg.R/Foot.R"))
+                {
+                    left = new Limb(this, "L", -1f);
+                    right = new Limb(this, "R", 1f);
+                    stanceWidth = right.HipX - left.HipX;
+                    motionScale = Mathf.Clamp(stanceWidth / .48f, .32f, 1.1f);
+                }
+                return;
+            }
+            motionScale = 1f;
             var plume = head.Find("Plume.Center");
             var hat = head.Find("Hat");
             var helmet = head.Find("Helmet");
@@ -64,8 +82,11 @@ namespace S.Player
             hips.localRotation = sourceHips.localRotation;
             chest.localRotation = sourceChest.localRotation;
             head.localRotation = sourceHead.localRotation;
-            left.SwingArm();
-            right.SwingArm();
+            if (!visitor)
+            {
+                left.SwingArm();
+                right.SwingArm();
+            }
 
             if (handsOnly)
             {
@@ -80,11 +101,23 @@ namespace S.Player
             // Both rigs have an upright Bounce. Keep the clip's volume compensation
             // and spring impulses here, above the unmodified joint lengths.
             bounce.localScale = sourceBounce.localScale;
-            var offset = sourceBounce.localPosition;
+            var offset = sourceBounce.localPosition * motionScale;
             offset.z = 0f; // Z is up in the parent FBX root.
             bounce.localPosition = offset;
+            if (left == null) return;
             var leftStep = left.Travel(Source);
             var rightStep = right.Travel(Source);
+            if (visitor)
+            {
+                // On the level tavern paths the authored floor is a lower bound.
+                // A ray beyond a raised floor edge can hit the subfloor instead.
+                leftStep.y -= Mathf.Min(floor.x, 0f);
+                rightStep.y -= Mathf.Min(floor.y, 0f);
+                floor = Vector2.Max(Vector2.zero, floor);
+                // Scale clip travel, keeping the ground samples in metres.
+                leftStep = leftStep * motionScale + Vector3.up * (floor.x * (1 - motionScale));
+                rightStep = rightStep * motionScale + Vector3.up * (floor.y * (1 - motionScale));
+            }
             float span = stanceWidth * bounce.localScale.y;
             float roll = Mathf.Asin(Mathf.Clamp((rightStep.y - leftStep.y) / span, -.16f, .16f));
             var tilt = Quaternion.AngleAxis(roll * Mathf.Rad2Deg, Vector3.forward);
@@ -100,6 +133,8 @@ namespace S.Player
             float lift = Mathf.Min(leftStep.y - floor.x, rightStep.y - floor.y);
             offset.z = Mathf.Clamp(lift, 0f, .008f) - Mathf.Min(leftHeight - floor.x, rightHeight - floor.y);
             bounce.localPosition = offset;
+
+            if (visitor) return;
 
             // Positive compression fans the side pieces out. The centre leaf
             // pitches forward, while the hat rocks across its slanted brim.
@@ -204,20 +239,24 @@ namespace S.Player
             internal Limb(QingciRetarget rig, string side, float sign)
             {
                 arm = rig.chest.Find("Arm." + side);
-                hand = arm.Find("Hand." + side);
+                hand = arm ? arm.Find("Hand." + side) : null;
                 leg = rig.hips.Find("Leg." + side);
                 foot = leg.Find("Foot." + side);
                 sourceArm = rig.sourceChest.Find("Arm." + side);
                 sourceHand = sourceArm.Find("Hand." + side);
                 sourceFoot = rig.sourceHips.Find("Leg." + side + "/Foot." + side);
-                armRest = arm.localRotation;
-                wristRest = hand.localRotation;
+                if (!rig.visitor)
+                {
+                    armRest = arm.localRotation;
+                    wristRest = hand.localRotation;
+                    palm = hand.localPosition * .48f;
+                }
                 legRest = leg.localRotation;
                 ankleRest = legRest * foot.localRotation;
                 stepOrigin = rig.Source.InverseTransformPoint(sourceFoot.position);
                 length = foot.localPosition.magnitude;
-                palm = hand.localPosition * .48f;
                 ankleOrigin = rig.Source.InverseTransformPoint(foot.position);
+                if (rig.visitor) return;
                 horn = rig.sourceHead.Find("Horn." + side);
                 hornInverse = Quaternion.Inverse(horn.localRotation);
                 var plume = rig.head.Find("Plume." + side);

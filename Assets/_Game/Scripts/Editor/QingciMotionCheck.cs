@@ -566,8 +566,8 @@ public static class QingciMotionCheck
 
         // Start just inside the play area and sprint directly out. Test only in play mode.
         var area = terrain.GetComponent<LandscapePlayArea>();
-        float limit = area.Radius - motor.radius - motor.skinWidth;
-        Vector2 edge = area.Centre + Vector2.up * (limit - .18f);
+        float edgeInset = motor.radius + motor.skinWidth;
+        Vector2 edge = area.ClampPosition(area.Centre + Vector2.up * area.Radius, edgeInset + .18f);
         var origin = new Vector3(edge.x, 150f, edge.y);
         Check(terrain.Raycast(new Ray(origin, Vector3.down), out var ground, 300f), "Missing boundary terrain");
         motor.enabled = false;
@@ -583,7 +583,7 @@ public static class QingciMotionCheck
             step(Vector2.up, 1f / 60f, i == 0, false);
             update();
             var pos = view.transform.position;
-            Check(Vector2.Distance(new Vector2(pos.x, pos.z), area.Centre) <= limit + .0001f,
+            Check(area.Contains(new Vector2(pos.x, pos.z), edgeInset - .0001f),
                 "Sprint escaped play area");
             Check(!ball.enabled && !skin.forceRenderingOff, "Roll toggle did not restore hands");
         }
