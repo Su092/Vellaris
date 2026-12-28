@@ -12,7 +12,7 @@ namespace S.UI
             internal readonly Transform slot;
             internal PlayerRoster.Character character;
             readonly BattlePlayerView player;
-            readonly Vector3 home;
+            readonly Vector3 home, aisleEnd;
             readonly System.Random random;
             readonly float offset;
             Transform model;
@@ -36,9 +36,10 @@ namespace S.UI
                 }
             }
 
-            internal Guest(Transform parent, Vector3 position, PlayerRoster.Character occupant, BattlePlayerView player, int index)
+            internal Guest(Transform parent, Vector3 position, PlayerRoster.Character occupant, BattlePlayerView player, int index, Vector3 aisleEnd)
             {
                 this.player = player;
+                this.aisleEnd = aisleEnd;
                 home = destination = position;
                 offset = index * .73f;
                 random = new System.Random(System.Environment.TickCount + index * 7919);
@@ -81,7 +82,7 @@ namespace S.UI
                     float angle = Range(0, 2f * Mathf.PI);
                     var goal = home + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * Range(.8f, 2.5f);
                     // Keep the entrance-to-portal aisle open on both sides.
-                    float aisle = Mathf.Lerp(-1.05f, 1.03f, Mathf.InverseLerp(-5.65f, 8.51f, goal.z));
+                    float aisle = Mathf.Lerp(-1.05f, aisleEnd.x, Mathf.InverseLerp(-5.65f, aisleEnd.z, goal.z));
                     if ((goal.x - aisle) * Mathf.Sign(home.x) < 1.02f) continue;
                     Vector3 path = goal - here;
                     float length = path.magnitude;
@@ -177,7 +178,7 @@ namespace S.UI
         internal bool Talking => speaker != null;
         internal PlayerRoster.Character Current => player.Character;
 
-        internal StartRoomCharacters(LandscapeWalkTest walker, Vector3[] positions)
+        internal StartRoomCharacters(LandscapeWalkTest walker, Vector3[] positions, StartRoomPortal portal)
         {
             this.walker = walker;
             player = walker.GetComponent<BattlePlayerView>();
@@ -186,11 +187,12 @@ namespace S.UI
             var roster = player.Roster;
             int count = Mathf.Min(positions.Length, roster.Characters.Length - 1);
             guests = new Guest[count];
+            var aisleEnd = portal ? portal.InteractionPoint : new Vector3(.65f, 0, 8.51f);
             // Each alternate has a home slot. Qingci fills the selected one's slot on return.
             for (int i = 0; i < count; i++)
             {
                 var occupant = roster.Characters[i + 1];
-                guests[i] = new Guest(root, positions[i], occupant == player.Character ? roster.Default : occupant, player, i);
+                guests[i] = new Guest(root, positions[i], occupant == player.Character ? roster.Default : occupant, player, i, aisleEnd);
             }
 
             dialogue = Object.Instantiate(Resources.Load<GameObject>("Room_Prefab_Dialogue"), root, false);

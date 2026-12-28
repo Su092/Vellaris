@@ -7,8 +7,8 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Tavern_Material_Dining_DiningTable_01_Palette
-    second: {fileID: 2100000, guid: 1366ef1c955a7914992cef3be1d8d88e, type: 2}
+      name: Tavern_Material_VioletKit
+    second: {fileID: 2100000, guid: 22ce0b6f785e5a07ae05e72b33e2b988, type: 2}
   materials:
     materialImportMode: 1
     materialName: 0
@@ -64,7 +64,7 @@ ModelImporter:
     maxBonesPerVertex: 4
     minBoneWeight: 0.001
     optimizeBones: 1
-    generateMeshLods: 0
+    generateMeshLods: 1
     meshLodGenerationFlags: 0
     maximumMeshLod: -1
     importUVs: -1

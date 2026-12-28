@@ -12,6 +12,52 @@ Shader "S/Arena/Tavern"
     SubShader
     {
         Tags { "RenderType"="Opaque" }
+        CGINCLUDE
+        #include "UnityCG.cginc"
+        float4 _TavernFire; // kind, world base height, clock, energy
+        float3 _TavernOrigin;
+        float4 _TavernWind; // tip offset and size
+        // UV islands distinguish the flame, its core and three sparks from the solid mesh.
+        float2 FlameMotion(inout float4 vertex, float2 uv)
+        {
+            if (_TavernFire.x < .5) return 0;
+            bool hearth = _TavernFire.x > 1.5;
+            bool core = hearth ? distance(uv, float2(.172,.0158)) < .004
+                               : distance(uv, float2(.9688,.0426)) < .009;
+            bool shell = hearth ? distance(uv, float2(.9533,.3908)) < .004
+                                : distance(uv, float2(.6563,.043)) < .009;
+            if (!core && !shell) return 0;
+            float3 w = mul(unity_ObjectToWorld, vertex).xyz;
+            float y = (w.y - _TavernFire.y) / max(.001, _TavernWind.w);
+            if (y > 1.15) return 0; // hearth crest
+            float time = _TavernFire.z;
+            float h = saturate(y / (hearth ? .77 : .103));
+            float3 move = _TavernWind.xyz * (h * h);
+            float kind = core ? 2 : 1;
+            if (hearth && core && y > .535)
+            {
+                float3 local = (w - _TavernOrigin) / _TavernWind.w;
+                float id = local.x < -.1 ? 0 : (local.x < .19 ? 1 : 2);
+                float life = frac(time * (.72 + .11 * id) + id * .317);
+                float mid = id < .5 ? .635 : (id < 1.5 ? .955 : .815);
+                float3 centre = float3(id < .5 ? -.31 : (id < 1.5 ? .13 : .25), mid, .065);
+                float scale = .83 * smoothstep(0, .16, life) * (1 - smoothstep(.65, 1, life));
+                float3 drift = float3(.066 * sin(6 * life + 5 * id), .28 + .86 * life - mid, 0);
+                move = (drift + (scale - 1) * (local - centre)) * _TavernWind.w;
+                move.xz += _TavernWind.xz * life;
+                h = life;
+                kind = 3;
+            }
+            else if (hearth)
+            {
+                float ripple = time * 7.4 + w.x * 11 + w.z * 3.5;
+                move.x += .062 * h * sin(ripple);
+                move.y += .113 * h * sin(ripple + 1.2);
+            }
+            vertex.xyz += mul((float3x3)unity_WorldToObject, move);
+            return float2(kind, h);
+        }
+        ENDCG
         Pass
         {
             Tags { "LightMode"="ForwardBase" }
@@ -21,7 +67,7 @@ Shader "S/Arena/Tavern"
             #pragma fragment frag
             #include "Arena_Shader_Palette.cginc"
             #include "Arena_Shader_TavernLighting.cginc"
-            sampler2D _MainTex, _EmissionMap;
+            sampler2D _MainTex, _EmissionMap, _TavernContacts;
             float4 _MainTex_ST, _Color, _EmissionColor;
             float _ArenaNightBlend, _Floor, _TavernActive;
             float4 _TavernFeet[5];
@@ -32,11 +78,13 @@ Shader "S/Arena/Tavern"
                 float2 uv : TEXCOORD0;
                 float3 world : TEXCOORD1;
                 float3 normal : TEXCOORD2;
+                float2 flame : TEXCOORD3;
             };
 
             Varyings vert(appdata_base v)
             {
                 Varyings o;
+                o.flame = FlameMotion(v.vertex,v.texcoord.xy);
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
@@ -46,19 +94,45 @@ Shader "S/Arena/Tavern"
 
             half4 frag(Varyings i) : SV_Target
             {
+                if (i.flame.x > .5)
+                {
+                    float h = i.flame.y;
+                    half3 hot = half3(1,.50,.10);
+                    if (i.flame.x > 1.5) hot = half3(1,.93,.50);
+                    if (_TavernFire.x < 1.5)
+                        hot = lerp(half3(1,.94,.57), half3(1,.55,.12), TavernBand(h,.46));
+                    if (i.flame.x > 2.5) hot = half3(1,.78,.29);
+                    return OutputColour(saturate(hot * (1 + .098 * _TavernFire.w)));
+                }
                 float3 paint = tex2D(_MainTex, i.uv).rgb * _Color.rgb;
                 float3 lamp = tex2D(_EmissionMap, i.uv).rgb * _EmissionColor.rgb;
                 #ifndef UNITY_COLORSPACE_GAMMA
                     paint = LinearToGammaSpace(paint);
                     lamp = LinearToGammaSpace(lamp);
                 #endif
-                // Preserve the atlas detail and pull cool, muted surfaces away from the warm porcelain.
+                // Muted indigo shade and mauve light. Keep the cut independent of the day cycle.
                 float luma = dot(paint, float3(.213,.715,.072));
-                paint = saturate(lerp(luma.xxx, paint, 1.27));
+                float cool = smoothstep(-.025,.12,paint.b - paint.r);
+                float cyan = smoothstep(.035,.18,paint.g - paint.r) * cool;
+                paint = lerp(paint, luma.xxx, .08 * cool + .56 * cyan);
                 float lit = TavernLightBand(i.world, i.normal);
-                float3 shade = lerp(float3(.61,.56,.70), float3(.28,.30,.52), _ArenaNightBlend);
-                float3 light = lerp(float3(.92,.80,.77), float3(.50,.45,.67), _ArenaNightBlend);
+                float3 shade = lerp(float3(.39,.435,.632),float3(.251,.257,.456),_ArenaNightBlend);
+                float3 light = lerp(float3(.692,.624,.79),float3(.498,.46,.689),_ArenaNightBlend);
                 float3 colour = paint * lerp(shade, light, lit);
+                if (_Floor > .5)
+                    colour *= float3(1, .989, .98);
+                if (_TavernActive > .5)
+                {
+                    // Use the baked masks as flat silhouettes, without soft AO or radial glows.
+                    float4 room = tex2D(_TavernContacts, (i.world.xz + float2(28,12)) / float2(48,24));
+                    float2 height = abs(i.world.y - float2(0,4.4));
+                    float2 floors = step(height, .037) * step(.65, i.normal.y);
+                    float contact = TavernBand(dot(room.rg, floors), .4);
+                    colour *= lerp(1, float3(.86,.88,.91), contact);
+                    float2 d = i.world.y - float2(2.32,5.68);
+                    float wall = TavernBand(dot(room.ba, saturate(1 - d*d)), .48);
+                    colour += wall * float3(.063,.035,.014) * lerp(.7,1,_ArenaNightBlend);
+                }
                 if (_Floor > .5 && _TavernActive > .5)
                 {
                     float contact = 0;
@@ -68,9 +142,9 @@ Shader "S/Arena/Tavern"
                         float weight = saturate(1 - dot(d.xz,d.xz) * 4.5 - abs(d.y) * 1.4);
                         contact = max(contact, weight * _TavernFeet[k].w);
                     }
-                    colour *= lerp(1, float3(.80,.69,.80), smoothstep(.24,.45,contact));
+                    colour *= lerp(1, float3(.76,.78,.86), TavernBand(contact,.32));
                 }
-                return OutputColour(saturate(colour + lamp * float3(1,.89,.64)));
+                return OutputColour(lerp(saturate(colour), float3(.952,.96,.737), saturate(max(lamp.r,max(lamp.g,lamp.b))*2)));
             }
             ENDCG
         }
@@ -101,11 +175,13 @@ Shader "S/Arena/Tavern"
                 float3 world : TEXCOORD1;
                 half3 normal : TEXCOORD2;
                 LIGHTING_COORDS(3,4)
+                float flame : TEXCOORD5;
             };
 
             LampVaryings vert(appdata_full v)
             {
                 LampVaryings o;
+                o.flame = FlameMotion(v.vertex,v.texcoord.xy).x;
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = TRANSFORM_TEX(v.texcoord, _MainTex);
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
@@ -116,6 +192,7 @@ Shader "S/Arena/Tavern"
 
             half4 frag(LampVaryings i) : SV_Target
             {
+                if (i.flame > .5) return 0;
                 UNITY_LIGHT_ATTENUATION(atten, i, i.world);
                 half3 lightDir = normalize(UnityWorldSpaceLightDir(i.world));
                 half incidence = dot(normalize(i.normal), lightDir);
@@ -127,12 +204,16 @@ Shader "S/Arena/Tavern"
                     half band = lerp(facing, smoothstep(.15, .54, facing), .45);
                     return half4(pigment * _LightColor0.rgb * (.065 + .52 * band) * sqrt(atten), 0);
                 }
-                // A lit pool and a smaller bright centre, with real-time shadow attenuation.
-                float energy = atten * saturate(incidence);
-                half pool = TavernBand(energy, .045);
-                half core = TavernBand(energy, .23);
-                half glow = (.12 * pool + .12 * core) * lerp(.75, 1.45, _ArenaNightBlend);
-                return half4(pigment * _LightColor0.rgb * glow * _TavernFill, 0);
+                // Keep a single cel cut per light. Small flames can reach the table,
+                // while large fixtures stay local instead of washing out the aisle.
+                half energy = atten * saturate(incidence);
+                half small = 0;
+                #if defined(POINT) || defined(POINT_COOKIE)
+                    small = step(.36, dot(unity_WorldToLight[0].xyz, unity_WorldToLight[0].xyz));
+                #endif
+                half pool = TavernBand(energy, lerp(.179, .112, small));
+                half glow = pool * lerp(.167,.135,small) * lerp(.91,1.28,_ArenaNightBlend);
+                return half4(pigment * lerp(_LightColor0.rgb, _LightColor0.rrr * half3(.99,.78,.7), .44 * (1-small)) * glow * _TavernFill, 0);
             }
             ENDCG
         }

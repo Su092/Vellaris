@@ -31,7 +31,7 @@ namespace S.UI
             keyName = appearance.transform.Find("F").GetComponent<Text>();
             talkHint = appearance.transform.Find("Hint").GetComponent<Text>();
             confirmation = canvas.transform.Find("Confirmation").GetComponent<Text>();
-            characters = new StartRoomCharacters(walker, guestPositions);
+            characters = new StartRoomCharacters(walker, guestPositions, portal);
             UpdateKey();
             current = characters.Current;
         }

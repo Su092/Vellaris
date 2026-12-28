@@ -72,8 +72,8 @@ Shader "S/Battle/Player Ink"
                 {
                     float3 world = _WorldSpaceCameraPos - i.viewAndCrease.xyz;
                     float key = TavernLightBand(world, i.normal);
-                    float3 shadow = lerp(float3(.80,.72,.80), float3(.59,.51,.70), _ArenaNightBlend);
-                    float3 cream = lerp(float3(1,.975,.94), float3(.95,.86,.90), _ArenaNightBlend);
+                    float3 shadow = lerp(float3(.692,.636,.765), float3(.533,.473,.64), _ArenaNightBlend);
+                    float3 cream = lerp(float3(.947,.897,.934), float3(.897,.823,.897), _ArenaNightBlend);
                     return OutputColour(pigment * lerp(shadow, cream, key));
                 }
                 pigment *= lerp(1.0, .90, porcelain * _ArenaNightBlend);

@@ -7,8 +7,8 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Tavern_Material_Magnolia_Tree_01_Palette
-    second: {fileID: 2100000, guid: c350ac502d795194bb19b0664dc69262, type: 2}
+      name: Tavern_Material_VioletKit
+    second: {fileID: 2100000, guid: 22ce0b6f785e5a07ae05e72b33e2b988, type: 2}
   materials:
     materialImportMode: 1
     materialName: 0
@@ -64,7 +64,7 @@ ModelImporter:
     maxBonesPerVertex: 4
     minBoneWeight: 0.001
     optimizeBones: 1
-    generateMeshLods: 0
+    generateMeshLods: 1
     meshLodGenerationFlags: 0
     maximumMeshLod: -1
     importUVs: -1
