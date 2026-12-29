@@ -7,6 +7,7 @@ Shader "S/Arena/Tavern"
         [NoScaleOffset] _EmissionMap ("Lamp mask", 2D) = "black" {}
         [HDR] _EmissionColor ("Lamp intensity", Color) = (0,0,0,0)
         _TavernFill ("Room lamp strength", Range(0,1)) = 1
+        _TavernLightBand ("Tavern key-light band", Range(0,1)) = 1
         [Toggle] _Floor ("Ground surface", Float) = 0
     }
     SubShader
@@ -249,7 +250,7 @@ Shader "S/Arena/Tavern"
                 }
                 // Keep a single cel cut per light. Small flames can reach the table,
                 // while large fixtures stay local instead of washing out the aisle.
-                half energy = atten * saturate(incidence);
+                half energy = atten * saturate(incidence) * _TavernLightBand;
                 half small = 0;
                 #if defined(POINT) || defined(POINT_COOKIE)
                     small = step(.36, dot(unity_WorldToLight[0].xyz, unity_WorldToLight[0].xyz));

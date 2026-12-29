@@ -2,6 +2,7 @@ Shader "Battle/Lake Ripples"
 {
     Properties
     {
+        [HideInInspector] _TavernLightBand ("Tavern key-light band", Range(0,1)) = 1
         [HideInInspector] _WaterAge("Seconds", Float) = 0
         [PerRendererData] _MainTex ("Porcelain atlas", 2D) = "white" {}
         [PerRendererData] _PorcelainGrey ("Porcelain grey mix", Range(0,1)) = 0

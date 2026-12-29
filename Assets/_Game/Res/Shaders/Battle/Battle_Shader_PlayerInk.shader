@@ -2,6 +2,7 @@ Shader "S/Battle/Player Ink"
 {
     Properties
     {
+        [HideInInspector] _TavernLightBand ("Tavern key-light band", Range(0,1)) = 1
         [PerRendererData] _ImpactTint ("Impact tint", Vector) = (1,1,1,1)
         _MainTex ("Body and eye atlas", 2D) = "white" {}
         [HideInInspector] _Color ("Lamp tint", Color) = (.57,.57,.60,1)

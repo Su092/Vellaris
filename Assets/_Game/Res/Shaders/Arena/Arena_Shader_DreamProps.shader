@@ -4,6 +4,7 @@ Shader "S/Outdoor/Dream Props"
     {
         _ShadowTint ("Shadow tint", Color) = (0.72,0.81,0.94,1)
         _Threshold ("Band threshold", Range(-1,1)) = 0.24
+        _TavernLightBand ("Tavern key-light band", Range(0,1)) = 1
     }
     SubShader
     {

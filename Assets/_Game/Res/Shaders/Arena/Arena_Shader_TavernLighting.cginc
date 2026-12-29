@@ -2,6 +2,7 @@
 #define ARENA_TAVERN_LIGHTING
 
 float4x4 _TavernKeyLights;
+float _TavernLightBand;
 
 // Use a pixel-wide transition like the arena's LightBand, even on small props.
 float TavernBand(float value, float threshold)
@@ -23,7 +24,7 @@ float TavernLightBand(float3 world, float3 normal)
         key += float3(delta.x, max(1.4, delta.y), delta.z) * weight * weight;
     }
     key.y += .01;
-    return TavernBand(dot(normalize(normal), normalize(key)), .23);
+    return TavernBand(dot(normalize(normal), normalize(key)), .23) * _TavernLightBand;
 }
 
 #endif

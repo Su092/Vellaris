@@ -31,6 +31,9 @@ namespace S.World
         Vector3 savedPosition;
         Color savedColor;
         float savedIntensity, savedRange;
+        float savedShadowStrength, savedShadowBias, savedShadowNormalBias;
+        LightShadows savedShadows;
+        LightRenderMode savedRenderMode;
         bool savedEnabled;
 
         void OnEnable()
@@ -41,7 +44,13 @@ namespace S.World
             savedColor = fireLight.color;
             savedIntensity = fireLight.intensity;
             savedRange = fireLight.range;
+            savedShadowStrength = fireLight.shadowStrength;
+            savedShadowBias = fireLight.shadowBias;
+            savedShadowNormalBias = fireLight.shadowNormalBias;
+            savedShadows = fireLight.shadows;
+            savedRenderMode = fireLight.renderMode;
             savedEnabled = fireLight.enabled;
+            ConfigureShadowLight(fireLight, .82f);
             sources = new Source[candles.Length + 1];
             sources[0] = Bind(fireplace, fireLight, true, 0);
             for (int i = 0; i < candles.Length; i++)
@@ -51,8 +60,8 @@ namespace S.World
                 var lamp = new GameObject("Candle light " + (i + 1)).AddComponent<Light>();
                 lamp.transform.SetParent(transform, false);
                 lamp.type = LightType.Point;
-                lamp.shadows = LightShadows.None;
                 lamp.renderMode = LightRenderMode.ForcePixel;
+                ConfigureShadowLight(lamp, .72f);
                 sources[i + 1] = Bind(renderer, lamp, false, (i + 1) * 2.39996f);
             }
             Evaluate(Time.time);
@@ -65,6 +74,14 @@ namespace S.World
                 : new Vector3(0, renderer.localBounds.max.y - .103f, 0);
             return new Source { mesh = renderer, lamp = lamp, properties = new MaterialPropertyBlock(),
                 anchor = anchor, phase = phase, hearth = hearth };
+        }
+
+        static void ConfigureShadowLight(Light lamp, float strength)
+        {
+            lamp.shadows = LightShadows.Soft;
+            lamp.shadowStrength = strength;
+            lamp.shadowBias = .04f;
+            lamp.shadowNormalBias = .15f;
         }
 
         void LateUpdate() => Evaluate(Time.time);
@@ -143,6 +160,11 @@ namespace S.World
             fireLight.intensity = savedIntensity;
             fireLight.range = savedRange;
             fireLight.color = savedColor;
+            fireLight.shadowStrength = savedShadowStrength;
+            fireLight.shadowBias = savedShadowBias;
+            fireLight.shadowNormalBias = savedShadowNormalBias;
+            fireLight.shadows = savedShadows;
+            fireLight.renderMode = savedRenderMode;
             fireLight.enabled = savedEnabled;
         }
     }

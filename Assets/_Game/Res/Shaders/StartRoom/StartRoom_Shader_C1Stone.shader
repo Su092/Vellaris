@@ -2,6 +2,7 @@ Shader "S/StartRoom/C1 Stone"
 {
     Properties
     {
+        [HideInInspector] _TavernLightBand ("Tavern key-light band", Range(0,1)) = 1
         _Lift ("Frame lift (metres)", Range(0,.06)) = .028
         _Drift ("Shard drift (metres)", Range(0,.10)) = .054
         _TimeOffset ("Time offset", Float) = 0

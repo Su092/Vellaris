@@ -2,6 +2,7 @@ Shader "Battle/Twin Leaf Glaze"
 {
     Properties
     {
+        [HideInInspector] _TavernLightBand ("Tavern key-light band", Range(0,1)) = 1
         _MainTex ("Glaze atlas", 2D) = "white" {}
         [PerRendererData] _LeafFlex ("Twist, bend, sweep, cup", Vector) = (0,0,0,0)
     }

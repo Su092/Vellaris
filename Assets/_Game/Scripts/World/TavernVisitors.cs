@@ -24,6 +24,7 @@ namespace S.World
         [SerializeField] Visitor[] pool;
         [SerializeField] TavernStation[] residents;
         [SerializeField] Transform viewer, globe, altar;
+        internal Transform ArchiveGlobe => globe;
         const int Capacity = 7 + MaxVisitors;
         readonly TavernNpc[] actors = new TavernNpc[Capacity];
         TavernRelics relics;
