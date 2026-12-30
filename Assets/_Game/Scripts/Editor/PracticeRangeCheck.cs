@@ -490,9 +490,25 @@ public static class PracticeRangeCheck
                 Check(Math.Abs(dummy.Meter.Total - firstHit - (14f + .4f * weapon.BaseDamage) * .4f) < .001, "Mushroom wave damage");
                 game.Gun.Tick(1f);
                 Check(game.Gun.TryFire(out var seed), "Additional summon carrier");
-                for (int j = 0; j < 6; j++)
-                    game.Summons.OnImpact(seed, dummy.Aim + Vector3.right * j, Vector3.up);
-                Check(game.Summons.Active.Count == 5, "Crescent Staff cap per core");
+                var summons = game.Summons;
+                var original = summons.Active[0];
+                for (int j = 0; j < 4; j++)
+                    summons.OnImpact(seed, dummy.Aim + Vector3.right * j, Vector3.up);
+                Check(summons.Active.Count == 5 && original.Alive, "Crescent Staff cap per core");
+                summons.OnImpact(seed, dummy.Aim + Vector3.right * 4, Vector3.up);
+                Check(!original.Alive && summons.Active.Count == 5 && summons.Active.All(a => a.Alive),
+                    "Full core should replace the expiring summon");
+
+                // Give a newer summon less time than the oldest to distinguish lifetime from spawn order.
+                var oldest = summons.Active[0];
+                var shortest = summons.Active[3];
+                shortest.Tick(.1f);
+                summons.OnImpact(seed, dummy.Aim + Vector3.right * 5, Vector3.up);
+                Check(!shortest.Alive && oldest.Alive && summons.Active.Count == 5 && !summons.Active.Contains(shortest),
+                    "Replace the shortest remaining lifetime regardless of spawn order");
+                summons.OnImpact(seed, dummy.Aim + Vector3.right * 6, Vector3.up);
+                Check(!oldest.Alive && summons.Active.Count == 5 && summons.Active.All(a => a.Alive),
+                    "Equal lifetimes should replace the oldest summon first");
                 Debug.Log($"CRESCENT SUMMON PASS {kind} initial={firstHit} withWave={dummy.Meter.Total}");
                 // Keep the persistent summon from scoring damage in the next weapon's test.
                 game.Summons.Clear();

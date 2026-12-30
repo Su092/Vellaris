@@ -34,6 +34,7 @@ namespace S.Battle
         bool bracing;
         internal ChainItem Core { get; }
         internal int Id { get; }
+        internal double RemainingLife => remainingLife;
         internal int Stacks { get; private set; }
         internal float Hp { get; private set; }
         internal bool Alive => Hp > 0f && root;

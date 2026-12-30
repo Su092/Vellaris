@@ -67,9 +67,17 @@ namespace S.Battle
             int limit = spec.MaxCount;
             if (shot.SourceFrame == Part.CrescentStaffFrame)
                 limit += game.Catalog.GetWeapon(shot.SourceFrame).PassiveCount;
-            int count = 0;
-            foreach (var a in agents)
-                if (a.Alive && a.Core == shot.SummonCore && ++count >= limit) return;
+            if (limit <= 0) return;
+            int count = 0, shortest = -1;
+            for (int i = 0; i < agents.Count; ++i)
+            {
+                var a = agents[i];
+                if (!a.Alive || a.Core != shot.SummonCore) continue;
+                ++count;
+                // Spawn order breaks ties in favor of replacing the oldest.
+                if (shortest < 0 || a.RemainingLife < agents[shortest].RemainingLife) shortest = i;
+            }
+            var replaced = count >= limit ? agents[shortest] : null;
 
             if (!models) models = Resources.Load<GameObject>("SpecialAmmo/Battle_Prefab_Summons");
             float size = shot.Area;
@@ -89,13 +97,20 @@ namespace S.Battle
                 bool free = true;
                 foreach (var a in agents)
                 {
+                    if (a == replaced) continue;
                     float spacing = .34f * (a.Size + size);
                     if (a.Alive && (at - a.Position).sqrMagnitude < spacing * spacing) { free = false; break; }
                 }
                 if (free) { valid = true; break; }
             }
             if (!valid) at = spawn;
-            agents.Add(new SummonAgent(game, models.transform, ++serial, shot, spec, at));
+            var next = new SummonAgent(game, models.transform, ++serial, shot, spec, at);
+            if (replaced != null)
+            {
+                replaced.Remove();
+                agents.RemoveAt(shortest);
+            }
+            agents.Add(next);
             game.ModifierArt.Ring(at + Vector3.up * .06f, Vector3.up, .48f * size, .22f);
         }
 
