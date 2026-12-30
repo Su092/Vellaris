@@ -36,6 +36,10 @@ namespace S.Battle.UI
         {
             game = session;
             library = visuals;
+            var palette = GetComponentInParent<BattleLiquidPreview>(true);
+            var jelly = mergePanel.GetComponentInChildren<MergePanelSurface>(true);
+            if (palette && jelly) palette.RegisterFill(jelly.GetComponent<Image>());
+
             LocalizedText.Bind(storefront.Find("Refresh").GetComponent<Text>(), "shop.refresh", buttonFont: true);
             LocalizedText.Button(leave, "shop.leave");
             LocalizedText.Button(mergeEntry, "shop.merge");
@@ -132,7 +136,7 @@ namespace S.Battle.UI
                 bool canPick = selectedCount < selected.Length && ItemFusion.CanUseInShop(item, first);
                 var button = bagButtons[i];
                 button.interactable = chosen || canPick;
-                button.image.color = chosen ? new Color(.45f, .96f, .74f, .67f) : new Color(1, 1, 1, .12f);
+                button.image.color = chosen ? new Color(.45f, .96f, .74f, .67f) : new Color(1, 1, 1, .31f);
                 slot.icon.color = slot.frame.color = slot.levelText.color =
                     button.interactable ? Color.white : new Color(1, 1, 1, .32f);
             }

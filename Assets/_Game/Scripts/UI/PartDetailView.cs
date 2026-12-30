@@ -15,10 +15,10 @@ namespace S.Battle.UI
         CanvasGroup ink;
         float revealAt, baseHeight;
         RectTransform quality;
-        Vector2 qualityHome;
+        Vector2 qualityHome, bodyHome, bodySize;
         GunRuntime gun, primaryGun, secondaryGun;
         BattlePauseView.Slot[] equipment, primary, secondary;
-        int descriptionSize;
+        int descriptionSize, effectSize;
 
         internal void BindEquipment(GunRuntime current, BattlePauseView.Slot[] slots,
             GunRuntime other = null, BattlePauseView.Slot[] otherSlots = null)
@@ -77,15 +77,38 @@ namespace S.Battle.UI
 
         void OnEnable()
         {
-            LanguageFonts.Apply(title);
-            LanguageFonts.Apply(tag);
-            LanguageFonts.Apply(description);
-            // Keep the lower bound independent of the player's text size. Long descriptions
-            // must still fit the fixed tooltip when a large accessibility scale is selected.
+            S.UI.BattleLiquidPreview.BeforeOpen(this);
+            ApplyFont(title);
+            ApplyFont(tag);
+            ApplyFont(description);
+            // The Latin font has a taller line box at the same point size.
+            description.lineSpacing = Loc.Current == GameLanguage.English ? .86f : 1.08f;
+            ApplyFont(weaponEffect);
             Fit(title, 17);
             Fit(tag, 15);
-            if (descriptionSize == 0) descriptionSize = description.fontSize;
-            description.verticalOverflow = VerticalWrapMode.Truncate;
+        }
+
+        static void ApplyFont(Text label)
+        {
+            if (Loc.Current == GameLanguage.Simplified) LanguageFonts.ApplyButton(label);
+            else LanguageFonts.Apply(label);
+        }
+
+        // Treat the name and Roman numeral as a single centered heading.
+        void SetHeading(string name, string level)
+        {
+            title.text = name;
+            tier.text = level;
+            float gap = level.Length == 0 ? 0f : 8f;
+            float suffix = gap + Mathf.Ceil(tier.preferredWidth);
+            float width = Mathf.Min(Mathf.Ceil(title.preferredWidth) + 2f, bodySize.x - suffix);
+            float center = bodyHome.x - suffix * .5f;
+            var heading = title.rectTransform;
+            heading.sizeDelta = new Vector2(width, heading.sizeDelta.y);
+            heading.anchoredPosition = new Vector2(center, heading.anchoredPosition.y);
+            var number = tier.rectTransform;
+            number.anchoredPosition = new Vector2(center + (width + number.sizeDelta.x) * .5f + gap,
+                number.anchoredPosition.y);
         }
 
         static void Fit(Text text, int minimum)
@@ -100,22 +123,38 @@ namespace S.Battle.UI
             if (!TryGetComponent(out ink)) ink = gameObject.AddComponent<CanvasGroup>();
             ink.blocksRaycasts = false;
             baseHeight = Rect.sizeDelta.y;
+            bodyHome = description.rectTransform.anchoredPosition;
+            bodySize = description.rectTransform.sizeDelta;
+            descriptionSize = description.fontSize;
+            effectSize = weaponEffect.fontSize;
             quality = Rect.Find("Quality") as RectTransform;
             if (quality) qualityHome = quality.anchoredPosition;
+
+            // Register only the glass and painted fill once, leaving rarity marks untouched.
+            if (GetComponentInParent<S.UI.BattleLiquidPreview>(true) is { } palette)
+            {
+                palette.RegisterFill(GetComponent<Image>());
+                if (Rect.Find("Gradient") is { } gradient)
+                    palette.RegisterFill(gradient.GetComponent<Image>());
+            }
         }
 
         RectTransform Rect => (RectTransform)transform;
 
+        void BeginHover(Component anchor, float delay)
+        {
+            bool entering = !gameObject.activeSelf || (owner != anchor && ink && ink.alpha == 0f);
+            owner = anchor;
+            gameObject.SetActive(true);
+            // Rebinding the same slot or crossing to another visible slot keeps the current motion.
+            if (!entering) return;
+            revealAt = Time.unscaledTime + delay;
+            ink.alpha = 0f;
+        }
+
         internal void Show(PartSlotTarget slot, ChainItem item)
         {
-            bool firstHover = !gameObject.activeSelf || (owner != slot && ink && ink.alpha == 0f);
-            owner = slot;
-            gameObject.SetActive(true);
-            if (firstHover)
-            {
-                revealAt = Time.unscaledTime + .1f;
-                ink.alpha = 0f;
-            }
+            BeginHover(slot, .1f);
             int index = slot.Index;
             bool onSecond = secondary != null && index >= 0 && index < secondary.Length &&
                 secondary[index].target == slot;
@@ -124,28 +163,27 @@ namespace S.Battle.UI
             equipment = slots;
             gun = onSecond ? secondaryGun : primaryGun;
             SetItem(item, index);
-            Place();
+            Place(Time.unscaledTime - revealAt);
         }
 
         void SetItem(ChainItem item, int index)
         {
             tag.enabled = true;
             weaponEffect.gameObject.SetActive(false);
-            description.rectTransform.sizeDelta = new Vector2(302f, 156f);
+            description.rectTransform.sizeDelta = bodySize;
             var info = PartVisualLibrary.GetInfo(item.Kind, item.Level);
-            title.text = GameText.PartName(item.Kind);
-            tier.text = PartVisualLibrary.TierLabel(item.Level);
+            SetHeading(GameText.PartName(item.Kind), PartVisualLibrary.TierLabel(item.Level));
             tag.text = info.Tag;
             int countAffected = HighlightTargets(index);
             bool equipped = equipment != null && index >= 0 && index < equipment.Length;
             string scope = RangeCaption(item.Kind, info.Scope, equipped, countAffected, index);
             description.text = scope + "\n" + info.Description;
-            PartCardBinder.FitDescription(description, description.text, descriptionSize, minimum: 17);
+            PartCardBinder.FitDescription(description, description.text, descriptionSize, minimum: 12);
             // Long descriptions need extra room below the tag without moving the heading.
-            float extra = Mathf.Max(0f, Mathf.Ceil(description.preferredHeight) - 148f);
+            float extra = Mathf.Max(0f, Mathf.Ceil(description.preferredHeight) - bodySize.y);
             Rect.sizeDelta = new Vector2(Rect.sizeDelta.x, baseHeight + extra);
-            description.rectTransform.sizeDelta = new Vector2(302f, 156f + extra);
-            description.rectTransform.anchoredPosition = new Vector2(187f, -225f - extra * .5f);
+            description.rectTransform.sizeDelta = bodySize + Vector2.up * extra;
+            description.rectTransform.anchoredPosition = bodyHome + Vector2.down * (extra * .5f);
             if (quality) quality.anchoredPosition = qualityHome + Vector2.down * extra;
             bool ammo = info.Rarity == PartRarity.Ammo;
             int count = ammo ? 1 : (int)info.Rarity + 1;
@@ -169,12 +207,9 @@ namespace S.Battle.UI
 
         internal void ShowGun(Component anchor, BattleHeldWeapon weapon)
         {
-            owner = anchor;
-            gameObject.SetActive(true);
-            revealAt = Time.unscaledTime;
-            title.text = BattlePauseView.WeaponName(weapon.Frame);
+            BeginHover(anchor, 0f);
+            SetHeading(BattlePauseView.WeaponName(weapon.Frame), string.Empty);
             var frame = weapon.Frame;
-            tier.text = "";
             tag.enabled = false;
             tag.text = string.Empty;
             description.fontSize = descriptionSize;
@@ -183,17 +218,14 @@ namespace S.Battle.UI
             description.horizontalOverflow = HorizontalWrapMode.Wrap;
             description.verticalOverflow = VerticalWrapMode.Truncate;
             description.text = GunDescription(frame);
-            description.rectTransform.anchoredPosition = new Vector2(187f, -163f);
-            description.rectTransform.sizeDelta = new Vector2(302f, 118f);
+            description.rectTransform.anchoredPosition = new Vector2(bodyHome.x, -170f);
+            description.rectTransform.sizeDelta = new Vector2(bodySize.x, 98f);
             weaponEffect.gameObject.SetActive(true);
-            LanguageFonts.Apply(weaponEffect);
-            weaponEffect.rectTransform.anchoredPosition = new Vector2(187f, -281f);
-            weaponEffect.rectTransform.sizeDelta = new Vector2(302f, 106f);
             weaponEffect.text = GameText.WeaponEffect(frame, true);
-            PartCardBinder.FitDescription(weaponEffect, weaponEffect.text, 22);
+            PartCardBinder.FitDescription(weaponEffect, weaponEffect.text, effectSize, minimum: 12);
             foreach (var mark in marks) mark.enabled = false;
             HighlightTargets(-1);
-            Place();
+            Place(Time.unscaledTime - revealAt);
         }
 
         void LateUpdate()
@@ -204,9 +236,7 @@ namespace S.Battle.UI
                 if (ink.alpha == 0f) gameObject.SetActive(false);
                 return;
             }
-            Place();
-            if (Time.unscaledTime >= revealAt)
-                ink.alpha = Mathf.MoveTowards(ink.alpha, 1f, Time.unscaledDeltaTime / .1f);
+            Place(Time.unscaledTime - revealAt);
         }
 
         void OnDisable()
@@ -216,7 +246,7 @@ namespace S.Battle.UI
             if (ink) ink.alpha = 0f;
         }
 
-        void Place()
+        void Place(float elapsed)
         {
             if (!owner) return;
             var anchor = (RectTransform)owner.transform;
@@ -224,11 +254,32 @@ namespace S.Battle.UI
             Vector3 top = parent.InverseTransformPoint(anchor.TransformPoint(new Vector3(0f, anchor.rect.yMax)));
             Vector3 bottom = parent.InverseTransformPoint(anchor.TransformPoint(new Vector3(0f, anchor.rect.yMin)));
             var bounds = parent.rect;
-            var half = Rect.rect.size * .5f;
+            var size = Rect.rect.size;
+            float scale = Mathf.Clamp01(Mathf.Min((bounds.width - 24f) / size.x, (bounds.height - 24f) / size.y));
+            var half = size * (scale * .5f);
+            float x = top.x;
             float y = bottom.y - 18f - half.y;
-            if (y - half.y < bounds.yMin + 12f) y = top.y + 18f + half.y;
-            Rect.anchoredPosition = new Vector2(Mathf.Clamp(top.x, bounds.xMin + half.x + 12f, bounds.xMax - half.x - 12f),
-                Mathf.Clamp(y, bounds.yMin + half.y + 12f, bounds.yMax - half.y - 12f));
+            if (y - half.y < bounds.yMin + 12f)
+            {
+                y = top.y + 18f + half.y;
+                if (y + half.y > bounds.yMax - 12f)
+                {
+                    // A tall card can fit only beside a slot near the middle of the screen.
+                    bool right = x < bounds.center.x;
+                    float edge = right ? anchor.rect.xMax : anchor.rect.xMin;
+                    x = parent.InverseTransformPoint(anchor.TransformPoint(new Vector3(edge, 0f))).x
+                        + (right ? 1f : -1f) * (half.x + 18f);
+                    y = (top.y + bottom.y) * .5f;
+                }
+            }
+            x = Mathf.Clamp(x, bounds.xMin + half.x + 12f, bounds.xMax - half.x - 12f);
+            y = Mathf.Clamp(y, bounds.yMin + half.y + 12f, bounds.yMax - half.y - 12f);
+
+            const float fadeDuration = .1f;
+            ink.alpha = Mathf.Clamp01(elapsed / fadeDuration);
+            float offset = elapsed > fadeDuration ? CardRevealMotion.FloatOffset(elapsed - fadeDuration) : 0f;
+            Rect.localScale = Vector3.one * scale;
+            Rect.anchoredPosition = new Vector2(x, y + offset);
         }
 
         internal void Leave(Component slot)

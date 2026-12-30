@@ -55,10 +55,10 @@ namespace S.Battle.UI
         [SerializeField] PartIconBinding[] iconBindings;
 
         [Header("Card Motion")]
-        [SerializeField, Min(0.1f)] float enterDuration = 0.7f;
+        [SerializeField, Min(0.1f)] float enterDuration = CardRevealMotion.Duration;
         [SerializeField, Min(0f)] float enterStagger = 0.09f;
-        [SerializeField, Min(0f)] float floatHeight = 7f;
-        [SerializeField, Min(0.1f)] float floatPeriod = 3.6f;
+        [SerializeField, Min(0f)] float floatHeight = CardRevealMotion.Height;
+        [SerializeField, Min(0.1f)] float floatPeriod = CardRevealMotion.Period;
         [SerializeField, Min(0.1f)] float selectDuration = 0.68f;
 
         enum MotionPhase { Hidden, Entering, Floating, Choosing, Complete }
@@ -527,21 +527,17 @@ namespace S.Battle.UI
                 float t = Mathf.Clamp01(elapsed / Mathf.Max(0.1f, enterDuration));
                 if (t < 1f)
                 {
-                    float eased = EaseOutBack(t);
+                    float eased = CardRevealMotion.EaseOutBack(t);
                     motion.Rect.anchoredPosition3D = Vector3.LerpUnclamped(
                         OffscreenPosition(motion), motion.Position, eased);
-                    motion.Rect.localScale = motion.Scale * Mathf.LerpUnclamped(0.24f, 1f, eased);
+                    motion.Rect.localScale = motion.Scale * CardRevealMotion.Scale(eased);
                     float tilt = (i - (visibleCount - 1) * 0.5f) * -9f;
                     motion.Rect.localRotation = motion.Rotation * Quaternion.Euler(0f, 0f, tilt * (1f - eased));
-                    motion.Group.alpha = motion.Alpha * EaseOutCubic(Mathf.Clamp01(t / 0.3f));
+                    motion.Group.alpha = motion.Alpha * CardRevealMotion.Opacity(t);
                     continue;
                 }
 
-                float idleTime = elapsed - enterDuration;
-                float blend = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(idleTime / 0.4f));
-                float wave = idleTime * Mathf.PI * 2f / Mathf.Max(0.1f, floatPeriod) + i * 1.7f;
-                // Preserve subpixel travel, especially near the turning points of the wave.
-                float offset = Mathf.Sin(wave) * floatHeight * blend;
+                float offset = CardRevealMotion.FloatOffset(elapsed - enterDuration, floatHeight, floatPeriod, i * 1.7f);
                 motion.Rect.anchoredPosition3D = motion.Position + Vector3.up * offset;
                 if (phase == MotionPhase.Entering)
                 {
@@ -632,18 +628,6 @@ namespace S.Battle.UI
                 motion.Position.z);
         }
 
-        static float EaseOutCubic(float t)
-        {
-            float remaining = 1f - t;
-            return 1f - remaining * remaining * remaining;
-        }
-
-        static float EaseOutBack(float t)
-        {
-            float shifted = t - 1f;
-            return 1f + 1.85f * shifted * shifted * shifted + 0.85f * shifted * shifted;
-        }
-
         internal void BindCard(CardSlot slot, Part part, bool interactable) =>
             PartCardBinder.Bind(slot, part, interactable, this, rarityFrames, ammoMark, starMark, detailed);
 
@@ -670,6 +654,33 @@ namespace S.Battle.UI
         {
             var data = PartVisualLibrary.GetInfo(part, level);
             return new PartDisplayInfo(data.Rarity, data.Scope, data.Tag, data.Description);
+        }
+    }
+
+    // Shared by the three-choice cards and the hover panel, with different travel distances.
+    internal static class CardRevealMotion
+    {
+        internal const float Duration = .7f, Height = 7f, Period = 3.6f;
+
+        internal static float EaseOutBack(float t)
+        {
+            float shifted = t - 1f;
+            return 1f + 1.85f * shifted * shifted * shifted + 0.85f * shifted * shifted;
+        }
+
+        internal static float Scale(float eased) => Mathf.LerpUnclamped(.24f, 1f, eased);
+
+        internal static float Opacity(float t)
+        {
+            float remaining = 1f - Mathf.Clamp01(t / .3f);
+            return 1f - remaining * remaining * remaining;
+        }
+
+        internal static float FloatOffset(float idleTime, float height = Height, float period = Period, float phase = 0f)
+        {
+            float blend = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(idleTime / .4f));
+            float wave = idleTime * Mathf.PI * 2f / Mathf.Max(.1f, period) + phase;
+            return Mathf.Sin(wave) * height * blend;
         }
     }
 }
