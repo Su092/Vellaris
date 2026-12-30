@@ -71,25 +71,35 @@ public static class EnemyRelocationCheck
         while (climb.MoveNext()) yield return climb.Current;
 
         var nearby = game.SpawnAt(normal, false, player.position - player.forward * 38f);
-        var far = game.SpawnAt(normal, false, player.position - player.right * 55f);
+        var far = game.SpawnAt(normal, false, player.position - player.right * 68f);
         far.Hit(3f);
-        far.SlowFor(5f);
+        far.SlowFor(.6f);
         int version = far.SpawnVersion, kills = game.Kills;
         float hp = far.Hp;
         var wall = new GameObject("Block the forward sector").AddComponent<BoxCollider>();
         wall.transform.SetPositionAndRotation(player.position + player.right * 17f, player.rotation);
         wall.size = new Vector3(24f, 80f, 60f);
         Physics.SyncTransforms();
-        walk.Walk(Vector2.right, .1f, false, false);
-        until = Time.time + .25f;
+        until = Time.time + .35f;
         while (Time.time < until) yield return null;
+        Require(far.HiddenSeconds == 0 && !far.CanRelocate, "Slowed actor accrued relocation time");
+        until = Time.time + 3.6f;
+        while (Time.time < until)
+        {
+            walk.Walk(Vector2.right, .005f, false, false);
+            yield return null;
+        }
         Require(Offset(far).magnitude > 42f, "Relocated through obstacle or outside travel sector");
         wall.enabled = false;
         until = Time.time + 1f;
-        while (Offset(far).magnitude > 30f && Time.time < until) yield return null;
+        while (Offset(far).magnitude > 30f && Time.time < until)
+        {
+            walk.Walk(Vector2.right, .005f, false, false);
+            yield return null;
+        }
         CheckLanding(far, player.right);
-        Require(far.Hp == hp && far.SpawnVersion == version && far.Capture(0).status.slow > 0f,
-            "Health, identity or slow reset");
+        Require(far.Hp == hp && far.SpawnVersion == version,
+            "Health or identity reset");
         Require(Offset(nearby).magnitude > 30f && game.Kills == kills, "Nearby enemy moved or kill counted");
 
         walk.Walk(Vector2.down, .1f, false, false);
@@ -97,14 +107,15 @@ public static class EnemyRelocationCheck
         while (Time.time < until) yield return null;
         var elite = game.SpawnAt(Array.Find(game.roster, e => e.elite && !e.boss), false, player.position + player.forward * 55f);
         var boss = game.SpawnAt(Array.Find(game.roster, e => e.boss), true, player.position + player.forward * 62f);
-        var wave = new System.Collections.Generic.List<BattleEnemy> { elite, boss };
+        var wave = new System.Collections.Generic.List<BattleEnemy>();
         for (int i = 0; i < 8; i++)
-            wave.Add(game.SpawnAt(normal, false, player.position + player.forward * 50f + player.right * (i * 3 - 10)));
+            wave.Add(game.SpawnAt(normal, false, player.position - player.forward * 70f + player.right * (i * 3 - 10)));
 
-        until = Time.time + 2f;
+        until = Time.time + 6f;
         while (wave.Count > 0)
         {
             Require(Time.time < until, "Distant wave stalled");
+            walk.Walk(Vector2.down, .005f, false, false);
             yield return null;
             for (int i = wave.Count - 1; i >= 0; i--)
             {
@@ -113,6 +124,8 @@ public static class EnemyRelocationCheck
                 wave.RemoveAt(i);
             }
         }
+        Require(!elite.CanRelocate && !boss.CanRelocate && Offset(elite).magnitude > 30f &&
+            Offset(boss).magnitude > 30f, "Elite or boss relocated");
         Require(game.Boss == boss && game.Kills == kills, "Boss identity or kills changed");
 
         void CheckLanding(BattleEnemy actor, Vector3 direction)

@@ -8,6 +8,7 @@ namespace S.Core.Balance
         ref readonly EconomyWorldRow Economy { get; }
         IReadOnlyList<Part> EnabledFrames { get; }
         IReadOnlyList<Part> AvailableParts { get; }
+        AdventureRules Adventure { get; }
         IReadOnlyList<string> MapPool { get; }
         IReadOnlyList<TrialRow> Trials { get; }
 

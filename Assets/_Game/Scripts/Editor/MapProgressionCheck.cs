@@ -59,6 +59,45 @@ public static class MapProgressionCheck
         }
     }
 
+    static void CheckAdventureCurve(string[] ids)
+    {
+        var db = S.Core.Balance.GameDataCatalog.Current;
+        foreach (string id in ids)
+        {
+            var rules = new SpawnRules();
+            rules.Apply(db.GetSpawnRule(id));
+            float lastHp = 0, lastBoss = 0;
+            for (int stage = 1; stage <= MapRoute.Length; stage++)
+            {
+                var director = new RunDirector(rules, stage: stage);
+                Check(director.SpawnHealth(false, false, false) >= lastHp, "HP reset on arrival");
+                var spec = db.Adventure[stage];
+                director.Tick(spec.Seconds * .5f, 0, out _, out _, out _);
+                var resumed = new RunDirector(rules, stage: stage);
+                resumed.Restore(director.Capture());
+                Check(Mathf.Approximately(resumed.Pressure, (stage - 1 + .325f) / MapRoute.Length) &&
+                    resumed.Cap == director.Cap && resumed.WaveSize == director.WaveSize &&
+                    resumed.SpawnHealth(true, true, false) == director.SpawnHealth(true, true, false),
+                    "saved pressure " + id);
+                resumed.Tick(spec.Seconds * .75f, 0, out _, out _, out bool due);
+                float hp = resumed.SpawnHealth(false, false, false);
+                float boss = resumed.SpawnHealth(true, true, false);
+                Check(due && hp > lastHp && boss > lastBoss && resumed.Cap == spec.BossCap &&
+                    Mathf.Approximately(hp, 84 * (1 + .8f * stage)), "difficulty curve " + id);
+                lastHp = hp;
+                lastBoss = boss;
+            }
+        }
+        var run = new RunState(1);
+        const int cost = 49196; // 40 * (1 + ... + 49) + 4 * 49
+        run.AddXp(cost - 1);
+        Check(run.Level == RunState.MaxLevel - 1 && run.Xp == run.Need - 1, "last upgrade threshold");
+        run.AddXp(1);
+        run.AddXp(db.Economy.NormalXp);
+        Check(run.Level == RunState.MaxLevel && run.Pending == RunState.MaxLevel - 1 && run.Xp == 0,
+            "adventure upgrade cap");
+    }
+
     public static void Rules()
     {
         PreparationCheck.Run();
@@ -67,6 +106,7 @@ public static class MapProgressionCheck
         var ids = S.Core.Balance.GameDataCatalog.Current.MapPool.ToArray();
         var required = Enumerable.Range(1, 8).Select(i => $"Map{i:00}").ToArray();
         Check(required.All(id => ids.Contains(id)), "missing official map");
+        CheckAdventureCurve(ids);
         var openings = new HashSet<string>();
         var orders = new HashSet<string>();
         for (int seed = 0; seed < 1000; seed++)
@@ -87,19 +127,33 @@ public static class MapProgressionCheck
             try { new MapRoute(invalid, 0); } catch (InvalidOperationException) { rejected = true; }
             Check(rejected,"invalid map pool accepted");
         }
-        var director = new RunDirector(new SpawnRules { EliteTarget = 3, RepeatSeconds = 180 });
-        director.Tick(479.9f,0,out _,out _,out bool boss);
-        Check(!boss,"premature boss");
-        for (int i = 0; i < 3; i++) director.RecordElite();
-        director.Tick(.2f,0,out _,out _,out boss);
-        Check(boss,"simultaneous triggers missed");
-        director.Tick(1,0,out _,out _,out boss);
-        Check(!boss,"duplicate boss");
-        director.StartNextRound();
-        director.Tick(179,0,out _,out _,out boss);
-        Check(!boss,"repeat early");
-        director.Tick(1,0,out _,out _,out boss);
-        Check(boss,"repeat missing");
+        for (int stage = 1; stage <= MapRoute.Length; stage++)
+        {
+            var director = new RunDirector(new SpawnRules(), stage: stage);
+            var t = director.Timeline;
+            t.RecordKill(10000);
+            director.Tick(1, 0, out _, out _, out _);
+            Check(t.Capture().released == 60 && t.Capture().queued > 0, "kill smoothing");
+            int count = 0;
+            bool boss = false;
+            while (!boss && director.Elapsed < t.Stage.Seconds)
+            {
+                director.Tick(1, 0, out _, out int elites, out boss);
+                count += elites;
+            }
+            Check(boss && count == t.Stage.Elites.Length && Mathf.Approximately(director.Elapsed, t.Stage.Seconds * .8f), $"fastest route {stage} {count} at {director.Elapsed}");
+            int cap = (int)(60 / t.Stage.BossInterval) * t.Stage.BossBatch;
+            int water = 0, xp = 0;
+            for (int i = 0; i <= cap; i++)
+            {
+                int w = 1, x = 8;
+                t.LimitLoot(ref w, ref x);
+                water += w;
+                xp += x;
+                if (i == 0) t.Restore(t.Capture());
+            }
+            Check(water == cap / 2 && xp == cap * 4, "boss loot limit");
+        }
         for (int free = 0; free <= 2; free++)
         {
             var run = new RunState(31, 3, RunState.MaxLevel);
@@ -191,9 +245,7 @@ public static class MapProgressionCheck
         var flags = controller.Move(Vector3.forward * 1.5f);
         Check((flags & CollisionFlags.Sides) != 0 && controller.transform.position.z < portalCenter.z,
             "player walked through the start portal");
-        S.AppServices.RunContext.TestSeed = Enumerable.Range(0, 10000).First(seed =>
-            ExchangeContract.Roll(seed, 2)?.Any(c => c.Kind == ContractKind.Pursuit) == true &&
-            ExchangeContract.Roll(seed, 3) != null);
+        S.AppServices.RunContext.TestSeed = 731;
         Check(portal.TryInteract() && !portal.TryInteract(),"start portal");
         var seen = new HashSet<string>();
         RunState run = null;
@@ -207,26 +259,11 @@ public static class MapProgressionCheck
             step = "enter stage " + stage;
             BattleSession game;
             while (!(game = Object.FindAnyObjectByType<BattleSession>()) || SceneLoadingView.IsLoading) yield return null;
-            if (stage == 2 || stage == 3) Check(game.Screen == ScreenState.Contract, "missing contract");
-            if (game.Screen == ScreenState.Contract)
-            {
-                yield return null;
-                Check(Cursor.visible && Cursor.lockState == CursorLockMode.None, "Contract cursor");
-                var contractView = GameObject.Find("Equivalent exchange");
-                Check(!game.Playing && Time.timeScale == 0 && contractView && game.ContractOffers.Length == 3, "contract pause");
-                int index = stage == 2 ? Array.FindIndex(game.ContractOffers, c => c.Kind == ContractKind.Pursuit) : -1;
-                var choice = contractView.transform.Find(index < 0 ? "CloseButton" : "Contract " + index).GetComponent<Button>();
-                var pointer = new PointerEventData(EventSystem.current)
-                {
-                    position = RectTransformUtility.WorldToScreenPoint(null, choice.transform.position)
-                };
-                var hits = new List<RaycastResult>();
-                EventSystem.current.RaycastAll(pointer, hits);
-                Check(hits.Count > 0 && hits[0].gameObject.GetComponentInParent<Button>() == choice, "Contract pointer hit");
-                choice.onClick.Invoke();
-                Check(game.ContractOffers == null && (game.Contract != null) == (index >= 0), "contract selection");
-            }
+            Check(game.Screen != ScreenState.Contract && game.ContractOffers == null && game.Contract == null,
+                "contracts suspended");
             Check(game.Playing && !game.IsTestBattle && game.Stage == stage && seen.Add(game.MapId), "route or HUD");
+            Check(game.Director.Pressure >= (stage - 1f) / MapRoute.Length &&
+                game.Director.Pressure < stage / (float)MapRoute.Length, "route pressure");
             CheckLiquid(game);
             Check(sound.Session == game.Sounds &&
                 sound.Pools[(int)S.SfxBus.Ambience].voices[0].Active == (game.MapId == "Map01"), "arrival ambience");
@@ -271,26 +308,25 @@ public static class MapProgressionCheck
             step = "trigger " + stage;
             if (stage == 1)
             {
-                game.waves.EliteTarget = 1;
                 var elite = game.roster.First(e => e.elite && !e.boss);
                 game.SpawnAt(elite,false,game.transform.position + Vector3.forward * 10).Hit(float.MaxValue);
                 game.SpawnAt(elite,false,game.transform.position - Vector3.forward * 10).Hit(float.MaxValue);
             }
-            else game.waves.bossAt = 0f;
+            game.waves.bossAt = 0f;
             while (!game.Boss) yield return null;
             var boss = game.Boss;
             var bossBeam = boss.transform.Find("Boss guide").GetComponent<LineRenderer>();
             Check(bossBeam.enabled && bossBeam.startColor.r > .9f && bossBeam.startColor.g < .3f, "red boss beacon");
             int before = game.Kills;
             int reveals = sound.Stats[(int)S.SfxId.CardReveal].requests;
+            var deathGround = game.GroundBelow(boss.transform.position);
             boss.Hit(float.MaxValue, Vector3.zero, active);
             Check(!bossBeam.gameObject.activeSelf && game.UnopenedChests == 2, "death beacon or chest count");
             Check(run.FusionCharges == stage, "boss fusion grant");
             var saved = S.AppServices.PreparationStore.Load();
             Check(saved.Has(MagicItem.Bell) && saved.Has(MagicItem.Prism) && saved.Equipped == MagicItem.Purse,
                 "Magic unlocks must persist without auto-equipping");
-            if (stage == 2) Check(game.Contract.Completed && game.Hp == PlayerDef.MaxHp &&
-                run.WaterPoints == water + game.Catalog.Economy.BossWater + game.Contract.Water, "contract payout");
+            if (stage == 2) Check(run.WaterPoints == water + game.Catalog.Economy.BossWater, "boss payout");
             Check(game.Kills == before + 1 && !boss.Hit(1),"kill count");
             if (stage == 4)
             {
@@ -345,9 +381,13 @@ public static class MapProgressionCheck
                 layout.Find("确认替换并领取").GetComponent<Button>().onClick.Invoke();
             }
             Check(game.CanExit && game.ExitPortal && run.FreeBagSlots == Math.Max(0,free-2),"exit locked");
+            Check(Vector3.Distance(game.ExitPortal.position, deathGround) < .1f, "exit away from boss death");
             step = "travel " + stage;
             yield return null;
-            Check(game.Hud.transform.Find("Exit direction/Distance").GetComponent<Text>().text.StartsWith(S.Loc.T("battle.distance").Split('{')[0], StringComparison.Ordinal), "exit hint");
+            Check(!game.Hud.transform.Find("Exit direction"), "unexpected exit label");
+            var exitBeam = game.ExitPortal.Find("Exit guide").GetComponent<LineRenderer>();
+            Check(exitBeam && exitBeam.enabled && exitBeam.startColor.g > exitBeam.startColor.r &&
+                exitBeam.GetPosition(1).y > exitBeam.GetPosition(0).y, "missing exit beam");
             game.DamagePlayer(1000);
             Check(game.Playing,"unsafe after victory");
             hp = game.Hp; water = run.WaterPoints; kills = game.Kills;
@@ -369,7 +409,9 @@ public static class MapProgressionCheck
             Check(game.Playing, "portal used through a wall");
             wall.enabled = false;
             Object.Destroy(wall.gameObject);
-            Debug.Log("EXIT WALL PASS");
+            yield return null;
+            Check(!exitBeam.enabled && string.IsNullOrEmpty(game.InteractionPrompt), "exit prompt or beam at close range");
+            Debug.Log("EXIT WALL AND BEAM PASS");
             if (stage == 2) S.AppServices.RunContext.SimulateFailedArrival = true;
             game.InteractNearby();
             Check(game.Screen == ScreenState.Loading && !game.Travel(),"portal interaction");

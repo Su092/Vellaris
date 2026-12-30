@@ -27,6 +27,12 @@ namespace S.Battle
         BattleSession session;
         EnemySpec spec;
         EnemyRow stats;
+        internal bool BossAdd;
+        internal int DropXp;
+        internal float HiddenSeconds;
+        internal PackRole GroupRole => stats.PackRole;
+        internal float KillWeight => stats.KillWeight;
+        internal float FirstAttackDelay;
         Rigidbody motor;
         BoxCollider box;
         readonly BattleCrowd.Agent crowdAgent = new BattleCrowd.Agent();
@@ -94,8 +100,8 @@ namespace S.Battle
                 practiceVisual = visual;
                 puppet.enabled = false;
                 box.center = puppet.center;
-                radius = puppet.radius;
-                box.size = new Vector3(radius * 2f, puppet.height, radius * 2f);
+                radius = puppet.radius * Mathf.Max(transform.lossyScale.x, transform.lossyScale.z);
+                box.size = new Vector3(puppet.radius * 2f, puppet.height, puppet.radius * 2f);
             }
             else scarecrow = new Scarecrow(transform, pigment);
             ResetPractice();
@@ -123,6 +129,7 @@ namespace S.Battle
         internal SkinnedMeshRenderer BodyRenderer => body;
         internal float BodyRadius => radius;
         internal bool CanRelocate => isActiveAndEnabled && AggroTarget == null && !dead && !PracticeTarget && !attacking &&
+            !spec.elite && !IsBoss && status.SlowUntil <= Time.time && status.BurnEnd <= Time.time && status.PlagueLayers == 0 &&
             !status.IsFrozen && status.ActivePullVelocity == Vector3.zero && knockbackVelocity == Vector3.zero;
         public Vector3 Aim => transform.TransformPoint(box.center);
         internal Vector3 HeadPosition => Aim + Vector3.up * spec.restBounds.extents.y;
@@ -156,6 +163,9 @@ namespace S.Battle
             BattleFrameSimulation.Registered(this);
 #endif
             SpawnVersion++;
+            BossAdd = false;
+            DropXp = 0;
+            HiddenSeconds = FirstAttackDelay = 0;
             relayHits?.Clear();
             collisionShot = default;
             focusEnd = 0f;
@@ -198,15 +208,15 @@ namespace S.Battle
             public EnemyStatusController.Snapshot status;
             public Vector3 position, strafe, knockbackVelocity;
             public Quaternion rotation;
-            public bool boss, attacking, resolved;
-            public float hp, maxHp, damage, cooldown, attackAge, strafeLeft, focusLeft;
+            public bool boss, attacking, resolved, bossAdd;
+            public float hp, maxHp, damage, cooldown, firstAttackDelay, attackAge, strafeLeft, focusLeft;
         }
 
         internal Snapshot Capture(int index) => new Snapshot
         {
-            rosterIndex = index, boss = IsBoss, position = motor.position, rotation = motor.rotation,
+            rosterIndex = index, boss = IsBoss, bossAdd = BossAdd, position = motor.position, rotation = motor.rotation,
             status = status.Capture(),
-            hp = Hp, maxHp = MaxHp, damage = damage, cooldown = cooldown, focus = focusHits, focusLeft = Mathf.Max(0f, focusEnd - Time.time),
+            hp = Hp, maxHp = MaxHp, damage = damage, cooldown = cooldown, firstAttackDelay = FirstAttackDelay, focus = focusHits, focusLeft = Mathf.Max(0f, focusEnd - Time.time),
             attacking = attacking, resolved = resolved, attackAge = clip == spec.hit ? interruptedClipAge : clipAge,
             strafeLeft = strafeLeft, strafe = strafe, knockbackVelocity = knockbackVelocity
         };
@@ -215,8 +225,10 @@ namespace S.Battle
         {
             Hp = saved.hp;
             MaxHp = saved.maxHp;
+            BossAdd = saved.bossAdd;
             damage = saved.damage;
             cooldown = saved.cooldown;
+            FirstAttackDelay = saved.firstAttackDelay;
             focusHits = saved.focusLeft > 0f ? saved.focus : 0;
             focusEnd = Time.time + saved.focusLeft;
             if (focusHits > 0) session.AmmoArt.Focus(this, focusHits, false, focusEnd, true);
@@ -245,7 +257,7 @@ namespace S.Battle
             var corner = new Vector2(Mathf.Abs(offset.x) + extents.x, Mathf.Abs(offset.z) + extents.z);
             useGroundFlow = !IsBoss && spec.hoverHeight <= 0f && corner.magnitude <= EnemyFlowField.Clearance;
             floorOffset = spec.hoverHeight - rest.min.y + .015f;
-            if (spec.elite && !IsBoss) session.Contours.Track(body);
+            if (spec.elite || IsBoss) session.Contours.Track(body, IsBoss);
             if (flashRemaining > 0f) SetHitFlash(0f);
 
             nextRecoilTime = 0f;
@@ -367,7 +379,7 @@ namespace S.Battle
         void OnDisable()
         {
             if (session) warning.Cancel(session.Sounds);
-            if (session && session.Contours && spec != null && spec.elite && !IsBoss) session.Contours.Untrack(body);
+            if (session && session.Contours && spec != null && (spec.elite || IsBoss)) session.Contours.Untrack(body);
             if (!PracticeTarget && session && session.Crowd) session.Crowd.Remove(crowdAgent);
         }
 
@@ -513,6 +525,11 @@ namespace S.Battle
             if (distance <= reach && !Physics.Linecast(Aim, AttackAim, BattleSession.MapMask))
             {
                 Face(forward);
+                if (FirstAttackDelay > 0f)
+                {
+                    cooldown = FirstAttackDelay;
+                    FirstAttackDelay = 0;
+                }
                 if (cooldown <= 0f)
                 {
                     attacking = true;
@@ -794,11 +811,9 @@ namespace S.Battle
         {
             if (!lootPending) return;
             var at = session.GroundBelow(transform.position);
-            ref readonly var economy = ref session.Catalog.Economy;
-            drops.Add(new FloatingBattlePickup.Snapshot
+            if (DropXp > 0) drops.Add(new FloatingBattlePickup.Snapshot
             {
-                position = at + Vector3.up * .24f,
-                xp = IsBoss ? economy.BossXp : spec.elite ? economy.EliteXp : economy.NormalXp
+                position = at + Vector3.up * .24f, xp = DropXp
             });
             if (dropHeart) drops.Add(new FloatingBattlePickup.Snapshot { position = at + Vector3.up * .25f });
             if (dropMagnet) drops.Add(new FloatingBattlePickup.Snapshot { position = at + Vector3.up * .55f, magnet = true });

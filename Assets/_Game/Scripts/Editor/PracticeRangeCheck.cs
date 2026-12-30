@@ -83,6 +83,8 @@ public static class PracticeRangeCheck
         var center = targets[1];
         var origin = game.MuzzlePosition;
         var direction = (center.Aim - origin).normalized;
+        float baseDamage = game.Catalog.GetWeapon(Part.DewCore).BaseDamage;
+        float summonPower = 14f + .4f * baseDamage;
         bool Near(double actual, float expected) => Math.Abs(actual - expected) < .001;
         Shot Make(int tier, params Part[] items)
         {
@@ -101,7 +103,7 @@ public static class PracticeRangeCheck
             game.Range.Reset();
             var split = Make(tier, Part.Split, Part.DewCore);
             split.Damage = 10f;
-            float expected = new[] { 5f, 6f, 8f }[tier - 1];
+            float expected = new[] { 2.5f, 3.5f, 5f }[tier - 1];
             int before = game.FriendlyShots.CountActive;
             Hit(split, split.Damage);
             Check(game.FriendlyShots.CountActive == before + 3, "Split projectile count");
@@ -129,13 +131,13 @@ public static class PracticeRangeCheck
             "Split launch lanes");
         float limit = Time.time + .25f;
         while (Time.time < limit) yield return null;
-        Check(Near(targets[0].Meter.Total, 15f) && Near(game.Range.Combined.Total, 15f), "Split single target");
+        Check(Near(targets[0].Meter.Total, 7.5f) && Near(game.Range.Combined.Total, 7.5f), "Split single target");
         game.Range.Reset();
         game.Combat.AreaImpact(empty, floor, Vector3.up, Vector3.down, 4f, 10f);
         Check(game.FriendlyShots.CountActive == 3, "One split per area impact");
         limit = Time.time + .25f;
         while (Time.time < limit) yield return null;
-        Check(targets.All(t => Near(t.Meter.Total, 15f)), "Area split damage");
+        Check(targets.All(t => Near(t.Meter.Total, 10f + 2.5f / 3f)), "Area split damage");
         Debug.Log("SPLIT PASS single target and area");
         game.Range.Reset();
         var far = floor + Vector3.up * 12f;
@@ -159,17 +161,34 @@ public static class PracticeRangeCheck
         game.Range.Reset();
         var lightning = Make(1, Part.Conductor, Part.Lightning, Part.DewCore);
         Hit(lightning, 10f);
-        Check(Near(center.Meter.Total, 10f) && Near(targets[0].Meter.Total, 6.875f) &&
-            Near(targets[2].Meter.Total, 6.875f), "Conductor extra hop");
+        Check(Near(center.Meter.Total, 10f) && Near(targets[0].Meter.Total, 5.4f) &&
+            Near(targets[2].Meter.Total, 5.4f), "Conductor extra hop");
+        game.Range.Reset();
+        game.Combat.AreaImpact(lightning, floor, Vector3.up, Vector3.down, 4f, 10f);
+        Check(Near(game.Range.Combined.Total, 40.8f), "Only one lightning chain per explosion");
+        game.Range.Reset();
+        Hit(Make(2, Part.Bounce, Part.Split, Part.DewCore), 10f);
+        Check(game.FriendlyShots.CountActive == 3, "Ricochets must not repeat the split");
+        limit = Time.time + .25f;
+        while (Time.time < limit) yield return null;
+        Check(Near(game.Range.Combined.Total, 33.5f), "Shared split damage on bouncing shots");
         game.Range.Reset();
         var marked = Make(1, Part.Burn, Part.Wildfire, Part.Plague, Part.Freeze, Part.Icicle, Part.DewCore);
         for (int i = 0; i < 5; i++) Hit(marked, 2f);
-        Check(center.Frozen && center.Status.PlagueLayers == 5 && Near(center.Meter.Total, 13f) &&
-            Near(game.Range.Combined.Total, 13f), "Five frost hits with independent statuses");
+        Check(center.Frozen && center.Status.PlagueLayers == 5 && Near(center.Meter.Total, 12.7f) &&
+            Near(game.Range.Combined.Total, 12.7f), "Five frost hits with independent statuses");
         float end = Time.time + 1.15f;
         while (Time.time < end) yield return null;
-        Check(Near(center.Meter.Total, 13f + 2 * 2 * .2f * 1.3f + 5 * 16 * .15f) && center.Frozen,
+        Check(Near(center.Meter.Total, 12.7f + 2 * 2 * .18f * 1.35f + 5 * baseDamage * .08f) && center.Frozen,
             "Status tick rates or base damage");
+        float thaw = center.Status.FrozenUntil;
+        for (int i = 0; i < 5; i++) Hit(marked, .1f);
+        Check(center.Status.FrozenUntil == thaw && Near(center.Status.Capture().burnDamage, 2f * .18f * 1.35f),
+            "Weaker hits overwrote a burn or extended freeze");
+        var poison = Make(1, Part.Plague, Part.DewCore);
+        for (int i = 0; i < 30; i++) Hit(poison, .1f);
+        Check(center.Status.PlagueLayers == 30 && Near(center.Status.Capture().plagueDamage, 30 * baseDamage * .08f),
+            "Plague cap or excess damage");
         int active = game.FriendlyShots.CountActive;
         end = Time.time + .6f;
         while (Time.time < end && game.FriendlyShots.CountActive == active) yield return null;
@@ -182,11 +201,15 @@ public static class PracticeRangeCheck
         game.Combat.LeaveTrail(trail, center.Aim, origin);
         end = Time.time + 2.65f;
         while (Time.time < end) yield return null;
-        Check(Near(center.Meter.Total, trail.Damage * .25f * 5), "Overlapping trail segments");
+        Check(Near(center.Meter.Total, trail.Damage * .08f * 5), "Overlapping trail segments");
         game.Range.Reset();
         int starting = game.FriendlyShots.CountActive;
         var impact = Make(1, Part.DewCore, Part.ImpactRelay, Part.DewCore);
-        for (int i = 0; i < 7; i++) Hit(impact, .1f);
+        for (int i = 0; i < 7; i++)
+        {
+            impact.StartFlight();
+            Hit(impact, .1f);
+        }
         Check(game.FriendlyShots.CountActive == starting + 4, "Impact relay cap");
         var boss = typeof(BattleEnemy).GetProperty(nameof(BattleEnemy.IsBoss));
         boss.SetValue(center, true);
@@ -244,41 +267,41 @@ public static class PracticeRangeCheck
 
         var ram = Spawn(Make(1, Part.Amplifier, Part.FireRate, Part.Caliber, Part.Blast,
             Part.Burn, Part.Duration, Part.RamCore), 1.1f);
-        Advance(ram, 230);
+        Advance(ram, 240);
         Check(game.Range.Combined.Total == 0, "Early ram slam");
         Advance(ram, 8);
-        Check(targets.All(t => Near(t.Meter.Total, 20.4f * .85f * 1.2f * 1.4f) &&
-            Near(t.Status.BurnEnd - Time.time, 3f * 1.35f) && t.AggroTarget == ram),
+        Check(targets.All(t => Near(t.Meter.Total, summonPower * .85f * 1.15f * 1.2f) &&
+            Near(t.Status.BurnEnd - Time.time, 3f * 1.3f) && t.AggroTarget == ram),
             "Ram attack rate, size, burn, attribution or duplicate area blasts");
         Advance(ram, 750);
         game.Range.Reset();
         Advance(ram, 75);
-        Check(Near(center.Meter.Total, 20.4f * 1.7f * 1.2f * 1.4f) && center.ForcedThreat == 100 &&
+        Check(Near(center.Meter.Total, summonPower * 1.7f * 1.15f * 1.2f) && center.ForcedThreat == 100 &&
             center.Status.BurnEnd > Time.time, "Ram dash should hit once, apply parts and taunt");
         game.Summons.Clear();
 
         var puffer = Spawn(Make(1, Part.FireRate, Part.Overload, Part.Plague, Part.PufferCore), .65f);
-        Advance(puffer, 68);
-        Check(puffer.Stacks == 1 && center.Status.PlagueLayers == 1 && Near(center.Meter.Total, 20.4f * .4f * 1.5f),
+        Advance(puffer, 71);
+        Check(puffer.Stacks == 1 && center.Status.PlagueLayers == 1 && Near(center.Meter.Total, summonPower * .4f * 1.35f),
             "Puffer pulse or stack count");
         for (int i = 0; i < 49; i++) puffer.Hurt(.1f);
         Check(!puffer.Alive && puffer.Stacks == 50 && center.Status.PlagueLayers == 2 &&
-            Near(center.Meter.Total, 20.4f * (.4f + 3f) * 1.5f), "Puffer burst modifiers or recursion");
+            Near(center.Meter.Total, summonPower * (.4f + 3f) * 1.35f), "Puffer burst modifiers or recursion");
         game.Summons.Clear();
 
-        var chain = Spawn(Make(3, Part.Lucky, Part.Lucky, Part.Lucky, Part.Critical, Part.Lightning, Part.PufferCore), .65f);
+        var chain = Spawn(Make(3, Part.Lucky, Part.Lucky, Part.Lucky, Part.Lucky, Part.Critical, Part.Lightning, Part.PufferCore), .65f);
         Advance(chain, 81);
-        Check(Near(center.Meter.Total, 20.4f * .75f * 3.2f) && chain.Stacks == 1 &&
-            targets.Where(t => t != center).All(t => Near(t.Meter.Total, 20.4f * .75f * .9f) &&
+        Check(Near(center.Meter.Total, summonPower * .75f * 3.4f) && chain.Stacks == 1 &&
+            targets.Where(t => t != center).All(t => Near(t.Meter.Total, summonPower * .75f * .65f) &&
                 t.AggroTarget == chain), "Summon critical, lightning or secondary attribution");
         game.Summons.Clear();
 
         var mushroom = Spawn(Make(1, Part.FireRate, Part.Amplifier, Part.Plague, Part.Burn,
             Part.MushroomCore), 5f);
-        Advance(mushroom, 85);
+        Advance(mushroom, 89);
         end = Time.time + 1.5f;
         while (center.Meter.Total == 0 && Time.time < end) yield return null;
-        Check(Near(center.Meter.Total, 20.4f * .4f * 1.2f) && center.Status.PlagueLayers == 1 &&
+        Check(Near(center.Meter.Total, summonPower * .4f * 1.15f) && center.Status.PlagueLayers == 1 &&
             center.Status.BurnEnd > Time.time && center.AggroTarget == mushroom && game.Summons.Active.Count == 1,
             "Mushroom wave inheritance");
         game.Summons.Clear();
@@ -410,6 +433,8 @@ public static class PracticeRangeCheck
             Check(game.Run.At(0).Kind == S.Core.Balance.GameDataCatalog.Current.GetWeapon(frame).DefaultAmmo, "Quick swap " + frame);
             game.Range.Reset();
             var kind = game.Run.At(0).Kind;
+            var weapon = game.Catalog.GetWeapon(frame);
+            float impact = weapon.BaseDamage * game.Catalog.GetAmmo(kind, 1).DamageMultiplier;
             var firedAt = Time.timeAsDouble;
             game.TryFireWeapon(kind == Part.GrenadeCore ? dummy.transform.position : dummy.Aim);
             Check(game.Gun.Ammo < game.Gun.Capacity || game.Gun.Channeling, "No shot from " + frame);
@@ -421,20 +446,20 @@ public static class PracticeRangeCheck
                 for (int repeat = 0; repeat < 4; repeat++)
                 {
                     game.Range.Reset();
-                    game.Gun.Tick(.25f);
+                    game.Gun.Tick(1f / weapon.FireRate);
                     game.TryFireWeapon(dummy.transform.position);
                     end = Time.timeAsDouble + 1.5;
                     while (Time.timeAsDouble < end && dummy.Meter.Total == 0) yield return null;
-                    Check(Math.Abs(dummy.Meter.Total - 21.85) < .001, "Low muzzle clearance, shot " + repeat);
+                    Check(Math.Abs(dummy.Meter.Total - impact) < .001, "Low muzzle clearance, shot " + repeat);
                 }
                 Debug.Log("LEAF FLUTE GRENADE PASS");
             }
             if (frame == Part.SeedCore)
             {
-                Check(Mathf.Approximately(game.Shield, .16f), "Only one pellet should grant shield during cooldown");
+                Check(Mathf.Approximately(game.Shield, impact * weapon.PassiveValue), "Only one pellet should grant shield during cooldown");
                 float hp = game.Hp;
                 game.DamagePlayer(.1f);
-                Check(Mathf.Approximately(game.Shield, .06f) && game.Hp == hp, "Shield before health");
+                Check(Mathf.Approximately(game.Shield, impact * weapon.PassiveValue - .1f) && game.Hp == hp, "Shield before health");
             }
             if (frame == Part.CrescentStaffFrame)
             {
@@ -442,7 +467,7 @@ public static class PracticeRangeCheck
                     game.Summons.Active[0].Core == game.Run.At(0) && Mathf.Approximately(game.Summons.Active[0].Hp, 64f * 1.3f), "Crescent Staff did not summon its mushroom");
                 var firstHit = dummy.Meter.Total;
                 while (Time.timeAsDouble < end && dummy.Meter.Total == firstHit) yield return null;
-                Check(Math.Abs(dummy.Meter.Total - firstHit - 9.44) < .001, "Mushroom wave damage");
+                Check(Math.Abs(dummy.Meter.Total - firstHit - (14f + .4f * weapon.BaseDamage) * .4f) < .001, "Mushroom wave damage");
                 game.Gun.Tick(1f);
                 Check(game.Gun.TryFire(out var seed), "Additional summon carrier");
                 for (int j = 0; j < 6; j++)
@@ -456,11 +481,11 @@ public static class PracticeRangeCheck
             {
                 for (int j = 0; j < 4; j++)
                 {
-                    game.Gun.Tick(.5f);
+                    game.Gun.Tick(1f / weapon.FireRate);
                     game.TryFireWeapon(dummy.Aim);
                 }
                 Check(Object.FindObjectsByType<LineRenderer>(FindObjectsSortMode.None)
-                    .Count(l => l.name == "陨星预警") == 5 && game.Gun.Ammo == 30, "Fifth attack bonus meteor");
+                    .Count(l => l.name == "陨星预警") == 5 && game.Gun.Ammo == game.Gun.Capacity - 25, "Fifth attack bonus meteor");
                 end = Time.timeAsDouble + 1;
                 while (Time.timeAsDouble < end) yield return null;
             }
@@ -484,7 +509,8 @@ public static class PracticeRangeCheck
         Check(game.FriendlyShots.CountActive == active + 1, "No passive butterfly on kill");
         end = Time.timeAsDouble + 1;
         while (Time.timeAsDouble < end && game.Range.Combined.Total == 200) yield return null;
-        Check(Math.Abs(game.Range.Combined.Total - 209) < .001, "Butterfly homing and damage");
+        var conch = game.Catalog.GetWeapon(Part.ButterflyConchFrame);
+        Check(Math.Abs(game.Range.Combined.Total - 200 - conch.BaseDamage * conch.PassiveValue) < .001, "Butterfly homing and damage");
         game.Range.Reset();
         Debug.Log("WEAPON PASSIVE PLAY PASS");
         var effects = CheckCoreEffects(game);

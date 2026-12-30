@@ -8,7 +8,7 @@ namespace S.Core.Balance
     {
         public readonly string Player, Weapons, Ammo, SpecialAmmo;
         public readonly string Parts, PartEffects, PartsText, Statuses;
-        public readonly string Enemies, SpawnRules, EconomyAndWorld, Trials;
+        public readonly string Enemies, SpawnRules, EconomyAndWorld, Trials, AdventureStages, ThreatPhases;
 
         // Keep the order stable. It also defines the canonical source fingerprint.
         public static TsvBundle Read(Func<string, string> load) => new TsvBundle(
@@ -23,7 +23,7 @@ namespace S.Core.Balance
             load("Enemies.tsv"),
             load("SpawnRules.tsv"),
             load("EconomyAndWorld.tsv"),
-            load("Trials.tsv"));
+            load("Trials.tsv"), load("AdventureStages.tsv"), load("ThreatPhases.tsv"));
 
         public IEnumerable<(string File, string Text)> Tables()
         {
@@ -39,15 +39,18 @@ namespace S.Core.Balance
             yield return ("SpawnRules.tsv", SpawnRules);
             yield return ("EconomyAndWorld.tsv", EconomyAndWorld);
             yield return ("Trials.tsv", Trials);
+            yield return ("AdventureStages.tsv", AdventureStages);
+            yield return ("ThreatPhases.tsv", ThreatPhases);
         }
 
         public TsvBundle(string player, string weapons, string ammo, string specialAmmo,
             string parts, string partEffects, string partsText, string statuses,
-            string enemies, string spawnRules, string economyAndWorld, string trials)
+            string enemies, string spawnRules, string economyAndWorld, string trials, string adventureStages, string threatPhases)
         {
             Player = player; Weapons = weapons; Ammo = ammo; SpecialAmmo = specialAmmo;
             Parts = parts; PartEffects = partEffects; PartsText = partsText; Statuses = statuses;
             Enemies = enemies; SpawnRules = spawnRules; EconomyAndWorld = economyAndWorld; Trials = trials;
+            AdventureStages = adventureStages; ThreatPhases = threatPhases;
         }
     }
 

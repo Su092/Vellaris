@@ -208,6 +208,7 @@ public static class WeaponCyclePlayCheck
         yield return null;
         game.enabled=false;
         game.pickupRadius=0;
+        float baseDamage = game.Catalog.GetWeapon(Part.DewCore).BaseDamage;
         Check(game.Run.Equipment[0].Kind==Part.DewCore && game.Gun.Ammo==90,"opening loadout");
         var startMode = game.Gun.Mode;
         var label = game.Hud.transform.Find("攻击模式").GetComponent<UnityEngine.UI.Text>();
@@ -256,17 +257,18 @@ public static class WeaponCyclePlayCheck
         Check(stationView.detail.tier.text == "II" && stationView.detail.description.text.Replace("\n", "").EndsWith(expected) &&
             expected != BattleItemChoiceView.GetInfo(offered).Description, "merged slot shows level II effect values");
         mergedSlot.OnPointerExit(pointer);
-        Check((bool)Call("MovePart",1,bagStart) && (bool)Call("MovePart",0,11),"last slot usable at station");
+        int lastSlot = game.Run.ActiveSlots - 1;
+        Check((bool)Call("MovePart",1,bagStart) && (bool)Call("MovePart",0,lastSlot),"last slot usable at station");
         game.Resume();
         float waveEnd=Time.time+1.6f;
         while(Time.time<waveEnd) yield return null;
         var sky=game.transform.position+Vector3.up*30;
         Fire(sky);
-        Check(game.Gun.Ammo==88 && game.Gun.LastFiredSlot==11,"assembled gun fires from last slot");
+        Check(game.Gun.Ammo==88 && game.Gun.LastFiredSlot==lastSlot,"assembled gun fires from last slot");
         yield return null;
         var hud=Object.FindAnyObjectByType<S.Battle.UI.BattleHudView>();
         var highlights=(UnityEngine.UI.Image[])hud.GetType().GetField("slotSelection",Methods).GetValue(hud);
-        Check(highlights[2].enabled && !highlights[0].enabled,"HUD shows fired slot on last page");
+        Check(highlights[lastSlot % highlights.Length].enabled && highlights.Count(h => h.enabled) == 1,"HUD shows fired slot on last page");
 
         var front=game.transform.forward;
         var point=(Vector3)Call("GroundBelow",game.transform.position+front*6);
@@ -317,7 +319,7 @@ public static class WeaponCyclePlayCheck
         Check(joinedAt>=0 && formedAt-joinedAt>=.63f && formedAt-joinedAt<.72f && fell && landedAt>formedAt &&
             Mathf.Abs(landedAt-joinedAt-1f)<.06f && damageAtLanding,$"Magnet merge {joinedAt}/{formedAt}/{landedAt} fall={fell} hit={damageAtLanding}");
         Check(!GameObject.Find("正极") && !GameObject.Find("负极"),"resonated glyphs retire after impact");
-        Check(Mathf.Abs(before-target.Hp-16f*(.55f*2+1.1f))<.001f,"two magnetic hits and dual-pole damage: "+(before-target.Hp));
+        Check(Mathf.Abs(before-target.Hp-baseDamage * (.55f*2+1.1f))<.001f,"two magnetic hits and dual-pole damage: "+(before-target.Hp));
         float magnetEnd=Time.time+4.1f;
         while(Time.time<magnetEnd) yield return null;
         before=target.Hp;
@@ -328,7 +330,7 @@ public static class WeaponCyclePlayCheck
         Check(FlightIs(sphere.name) && GameObject.Find("引力弹碎光"),"gravity uses an ink sphere with inward sparks");
         end=Time.time+.45f;
         while(Time.time<end) yield return null;
-        Check(game.Gun.Ammo==ammo-8 && Mathf.Abs(before-target.Hp-16*.4f)<.001f && GameObject.Find("引力黑洞"),"gravity contact and fee");
+        Check(game.Gun.Ammo==ammo-8 && Mathf.Abs(before-target.Hp-baseDamage * .4f)<.001f && GameObject.Find("引力黑洞"),"gravity contact and fee");
 
         var particles=GameObject.Find("引力场粒子").GetComponent<ParticleSystem>();
         Check(MeshIs("引力黑洞",sphere.name) && particles.particleCount>0,"gravity well core and attraction particles");
@@ -342,7 +344,7 @@ public static class WeaponCyclePlayCheck
             gravityPulse |= particles.particleCount>restingCount;
             yield return null;
         }
-        Check(gravityPulse && Mathf.Abs(before-target.Hp-16*(.4f+.2f))<.001f,"gravity pulse coincides with first damage tick");
+        Check(gravityPulse && Mathf.Abs(before-target.Hp-baseDamage * (.4f+.2f))<.001f,"gravity pulse coincides with first damage tick");
         Equip(Part.ChargeLaser);
         Check(game.Gun.SelectMode(AttackMode.Charge), "Laser grants charge mode");
         game.Gun.Tick(1);
@@ -410,7 +412,7 @@ public static class WeaponCyclePlayCheck
             end=Time.time+2;
             while(foe.Hp==before && Time.time<end) yield return null;
             float coefficient=game.Catalog.GetAmmo(kind, 1).DamageMultiplier;
-            float hits = (before - foe.Hp) / (16f * coefficient);
+            float hits = (before - foe.Hp) / (baseDamage * coefficient);
             Check(kind == Part.SeedCore ? hits >= .99f && hits <= 6.01f &&
                 Mathf.Abs(hits - Mathf.Round(hits)) < .001f : Mathf.Abs(hits - 1f) < .001f,
                 "native impact " + kind + " damage " + (before - foe.Hp));
@@ -419,7 +421,7 @@ public static class WeaponCyclePlayCheck
                 Check(ImpactAt(foe.Aim,foe.GetComponent<BoxCollider>().bounds.extents.magnitude+.2f),
                     "ordinary focus uses its original spark and ring colour after magnetic impacts");
                 for(int i=1;i<4;i++) { Fire(foe.Aim); yield return null; }
-                Check(Mathf.Abs(before-foe.Hp-16*(4*.5f+2))<.001f,"focus fourth hit");
+                Check(Mathf.Abs(before-foe.Hp-baseDamage * (4*.5f+2))<.001f,"focus fourth hit");
                 var mark=GameObject.Find("Focus progress sprite");
                 Check(mark && mark.TryGetComponent(out UnityEngine.UI.RawImage ring) && ring.texture &&
                     ring.texture.name=="Battle_atlas_FocusProgress","focus progress rendered from the 2D atlas");

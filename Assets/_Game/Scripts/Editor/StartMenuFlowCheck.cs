@@ -626,7 +626,7 @@ public static class StartMenuFlowCheck
             var battle = Object.FindFirstObjectByType<BattleSession>();
             var expected = new RunState(0);
             preset.Equip(expected);
-            Check(battle.Playing && battle.Run.Level == 20 && battle.Run.Pending == 0 && battle.Run.Xp == 0 && battle.Run.FreeBagSlots == expected.Bag.Length &&
+            Check(battle.Playing && battle.Run.Level == RunState.MaxLevel && battle.Run.Pending == 0 && battle.Run.Xp == 0 && battle.Run.FreeBagSlots == expected.Bag.Length &&
                 battle.Run.WaterPoints == 0 && battle.Gun.Ammo == battle.Gun.Capacity, "Trial starting state");
             Check(battle.Run.ActiveSlots == GunStats.For(preset.Frame).Slots &&
                 battle.Run.Equipment.Select(x => (x?.Kind,x?.Level)).SequenceEqual(

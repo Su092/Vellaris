@@ -10,7 +10,7 @@ namespace S.World
     [RequireComponent(typeof(BoxCollider))]
     public sealed class TavernRange : MonoBehaviour
     {
-        [SerializeField] CapsuleCollider[] targets;
+        [SerializeField] Transform training;
         [SerializeField] BattleHeldWeapon fallback;
         [SerializeField] BattleHudView hud;
         [SerializeField] WaterDropRound waterDrop;
@@ -60,6 +60,7 @@ namespace S.World
             session.black = black;
             session.crystal = crystal;
             session.inkSplashMaterial = ink;
+            var targets = training.GetComponentsInChildren<CapsuleCollider>();
             session.PrepareRoomRange(rack, waterDrop, pearl, targets);
             walker.GetComponent<BattlePlayerView>().PrepareRangeRig(fallback);
         }

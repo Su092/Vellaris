@@ -12,23 +12,11 @@ namespace S.Battle
         internal PracticeRange(BattleSession game, CapsuleCollider[] puppets)
         {
             Targets = new BattleEnemy[puppets.Length];
-            // The collision proxies and art live under separate prefab branches.
-            var art = game.ground.transform.root.GetComponentsInChildren<MeshRenderer>();
             for (int i = 0; i < puppets.Length; i++)
             {
                 var proxy = puppets[i];
                 var target = proxy.gameObject.AddComponent<BattleEnemy>();
-                MeshRenderer visual = null;
-                float nearest = .3f * .3f;
-                foreach (var mesh in art)
-                {
-                    if (!mesh.name.StartsWith(proxy.name, System.StringComparison.Ordinal)) continue;
-                    float distance = (mesh.bounds.center - proxy.bounds.center).sqrMagnitude;
-                    if (distance >= nearest) continue;
-                    visual = mesh;
-                    nearest = distance;
-                }
-                target.InitPractice(game, null, proxy, visual);
+                target.InitPractice(game, null, proxy, proxy.GetComponent<MeshRenderer>());
                 Targets[i] = target;
             }
         }

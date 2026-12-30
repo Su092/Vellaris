@@ -19,15 +19,24 @@ Shader "Hidden/Battle/Elite Silhouette"
                 float2(1,0), float2(-1,0), float2(0,1), float2(0,-1),
                 float2(.707,.707), float2(-.707,.707), float2(.707,-.707), float2(-.707,-.707)
             };
+            bool boss = _EliteSilhouetteId < 0;
+            float radius = _EliteSilhouetteStep.z * (boss ? 1.55 : 1.0);
             float different = 0;
             [unroll] for (int i = 0; i < 8; i++)
             {
-                float2 offset = round(directions[i] * _EliteSilhouetteStep.z) * texel;
+                float2 offset = round(directions[i] * radius) * texel;
                 float id = tex2D(_EliteSilhouetteMask, clamp(uv + offset, .5 * texel, 1 - .5 * texel)).r;
                 different = max(different, abs(id - _EliteSilhouetteId));
             }
             clip(different - .5);
-            return OutputColour(EnemyEyeCoral(_ArenaNightBlend) / 255.);
+            // Move the highlight along the rim without shifting the silhouette or its depth.
+            float seconds = _EliteSilhouetteStep.w;
+            float phase = uv.y * 2.5 + uv.x * .35 - seconds * (boss ? .80 : .55);
+            float wave = .5 + .5 * sin(6.2831853 * phase);
+            float3 coral = EnemyEyeCoral(_ArenaNightBlend);
+            float3 low = boss ? float3(212, 35, 54) : coral * .88;
+            float3 high = boss ? float3(255, 152, 93) : lerp(coral, float3(255, 140, 105), .65);
+            return OutputColour(lerp(low, high, wave) / 255.);
         }
         ENDCG
 

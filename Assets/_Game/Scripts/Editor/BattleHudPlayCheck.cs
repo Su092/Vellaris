@@ -201,6 +201,7 @@ public static class BattleHudPlayCheck
         game.enabled = true;
         while (!game.Boss || !hud.BossBar.gameObject.activeSelf) yield return null;
         Require(hud.BossBar.Value == 1f,"Boss health bar did not initialize");
+        Require(game.Contours.TracksBoss(game.Boss.BodyRenderer), "Boss contour registration");
         var bossInk = hud.BossBar.GetComponent<CanvasGroup>();
         Require(bossInk && bossInk.alpha > 0, "Boss entrance should show actual health immediately");
         while (bossInk.alpha < 1) yield return null;
@@ -264,7 +265,7 @@ public static class BattleHudPlayCheck
         Require(screen.Find("Summary/Kills/Value").GetComponent<Text>().text == game.Kills.ToString() &&
             screen.Find("Summary/Level badge/Level").GetComponent<Text>().text == $"Lv.{game.Run.Level}" &&
             BattleItemChoiceBuilder.ShowsIcon(screen.Find("Weapon 1/Slot 1/Part").GetComponent<Image>(), game.Run.Equipment[0].Kind) &&
-            screen.Find("Weapon 1/Slot 12") && !screen.Find("Weapon 2").gameObject.activeSelf, "Settlement shows current run");
+            screen.Find($"Weapon 1/Slot {game.Run.ActiveSlots}") && !screen.Find("Weapon 2").gameObject.activeSelf, "Settlement shows current run");
         Require(screen.Find("Summary/Heading").GetComponent<Text>().text == S.Loc.T("stats.loss") &&
             screen.Find("Summary/Breakdown/Damage 1 Value").GetComponent<Text>().text == "0", "New run damage and surrender outcome");
         var partSlot = screen.Find("Weapon 1/Slot 1");
@@ -273,7 +274,7 @@ public static class BattleHudPlayCheck
         Require(popup && popup.title.text == S.GameText.PartName(game.Run.Equipment[0].Kind) &&
             popup.tier.text == "I" && popup.description.text.StartsWith(S.Loc.T("scope.itself"), StringComparison.Ordinal), "Hover shows actual equipped part details");
         ExecuteEvents.Execute(partSlot.gameObject,pointer,ExecuteEvents.pointerExitHandler);
-        var empty = screen.Find("Weapon 1/Slot 12");
+        var empty = screen.Find($"Weapon 1/Slot {game.Run.ActiveSlots}");
         var emptyPart = empty.Find("Part");
         Require(!emptyPart || BattleItemChoiceBuilder.ShowsNoIcon(emptyPart.GetComponent<Image>()),
             "A cloned empty settlement slot must not retain the first slot's ID");
@@ -397,6 +398,16 @@ public static class BattleHudPlayCheck
                     }
                 }
             Require(visibleEdge > 0, "Partial cover hid the entire outline");
+            wall.SetActive(false);
+            contours.Track(body, true);
+            var bossOutline = Render(true);
+            int extraInk = 0;
+            for (int i = 0; i < plain.Length; i++)
+                if (bossOutline[i].r > plain[i].r + 20 && outlined[i].r <= plain[i].r + 20) extraInk++;
+            Require(extraInk > 0, "Boss contour should be wider than elite contour");
+            wall.transform.position -= Vector3.right * wall.transform.localScale.x * .5f;
+            wall.SetActive(true);
+            Require(ChangedPixels() == 0, "Boss outline leaked through wall");
         }
         finally
         {

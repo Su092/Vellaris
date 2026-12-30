@@ -17,11 +17,12 @@ namespace S.Infrastructure.Balance
         public string spawnRulesTsv;
         public string economyAndWorldTsv;
         public string trialsTsv;
+        public string adventureStagesTsv, threatPhasesTsv;
 
         public TsvBundle Bundle => new TsvBundle(
             playerTsv, weaponsTsv, ammoTsv, specialAmmoTsv,
             partsTsv, partEffectsTsv, partsTextTsv, statusesTsv,
-            enemiesTsv, spawnRulesTsv, economyAndWorldTsv, trialsTsv);
+            enemiesTsv, spawnRulesTsv, economyAndWorldTsv, trialsTsv, adventureStagesTsv, threatPhasesTsv);
 
         public BalanceDatabase BuildDatabase(bool validate = true) =>
             BalanceDatabase.FromBundle(Bundle, validate);
@@ -41,6 +42,8 @@ namespace S.Infrastructure.Balance
             spawnRulesTsv = source.SpawnRules;
             economyAndWorldTsv = source.EconomyAndWorld;
             trialsTsv = source.Trials;
+            adventureStagesTsv = source.AdventureStages;
+            threatPhasesTsv = source.ThreatPhases;
         }
 #endif
     }

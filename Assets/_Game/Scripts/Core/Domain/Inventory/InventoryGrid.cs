@@ -30,6 +30,7 @@ namespace S.Core.Inventory
         {
             Equipment = rack;
             UseSlots(GunStats.For(frame).Slots);
+            ReturnOverflow(Equipment, ActiveSlots);
         }
 
         public void UseSlots(int count)
@@ -104,6 +105,7 @@ namespace S.Core.Inventory
             if (!CanMergeThree(slots)) return false;
             Bag[slots[0].Index] = result;
             Bag[slots[1].Index] = Bag[slots[2].Index] = null;
+            ReturnOverflow(Equipment, ActiveSlots);
             return true;
         }
 
@@ -146,6 +148,7 @@ namespace S.Core.Inventory
                 return false;
             }
             Put(primary, new ChainItem(a, b));
+            ReturnOverflow(Equipment, ActiveSlots);
             return true;
         }
 
@@ -168,6 +171,7 @@ namespace S.Core.Inventory
                 return false;
             }
             if (fuse) b.Level++;
+            ReturnOverflow(Equipment, ActiveSlots);
             return true;
         }
 
@@ -177,6 +181,7 @@ namespace S.Core.Inventory
             int bagIndex = slotIndex - Equipment.Length;
             if (Bag[bagIndex] == null) return false;
             Bag[bagIndex] = null;
+            ReturnOverflow(Equipment, ActiveSlots);
             return true;
         }
 
@@ -191,26 +196,47 @@ namespace S.Core.Inventory
         public ChainItem[] TransferRack(ChainItem[] oldRack, Part frame)
         {
             if (Overflow(oldRack, frame) > FreeBagSlots) return null;
+            return PackRack(oldRack, GunStats.For(frame).Slots);
+        }
+
+        // Old saves can have items in all twelve slots. Preserve intentional gaps
+        // when the saved layout already fits the current frame.
+        internal ChainItem[] RestoreRack(ChainItem[] rack, Part frame)
+        {
             int capacity = GunStats.For(frame).Slots;
-            int packedCount = 0;
-            for (int i = 0; i < oldRack.Length; i++)
-                if (oldRack[i] != null) packedCount++;
+            for (int i = capacity; i < rack.Length; i++)
+                if (rack[i] != null) return PackRack(rack, capacity);
+            return rack;
+        }
 
-            var packed = new ChainItem[packedCount];
-            int write = 0;
-            for (int i = 0; i < oldRack.Length; i++)
-                if (oldRack[i] != null) packed[write++] = oldRack[i];
+        // If a legacy save has a full bag, retain the excess in the serialized
+        // inactive tail until space opens. Those slots never affect firing.
+        void ReturnOverflow(ChainItem[] rack, int capacity)
+        {
+            for (int i = capacity; i < rack.Length; i++)
+            {
+                if (rack[i] == null) continue;
+                int free = Array.IndexOf(Bag, null);
+                if (free < 0) return;
+                Bag[free] = rack[i];
+                rack[i] = null;
+            }
+        }
 
+        ChainItem[] PackRack(ChainItem[] oldRack, int capacity)
+        {
             var rack = new ChainItem[oldRack.Length];
-            Array.Copy(packed, rack, Math.Min(capacity, packed.Length));
+            int write = 0;
+            foreach (var item in oldRack)
+                if (item != null) rack[write++] = item;
+
             if (FindBullet(rack, 0, capacity) < 0)
             {
-                int round = FindBullet(packed, 0, packed.Length);
-                if (round >= capacity)
-                    (rack[capacity - 1], packed[round]) = (packed[round], rack[capacity - 1]);
+                int round = FindBullet(rack, capacity, write);
+                if (round >= 0)
+                    (rack[capacity - 1], rack[round]) = (rack[round], rack[capacity - 1]);
             }
-            for (int i = capacity; i < packed.Length; i++)
-                Bag[Array.IndexOf(Bag, null)] = packed[i];
+            ReturnOverflow(rack, capacity);
             return rack;
         }
     }

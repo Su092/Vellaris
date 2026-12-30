@@ -64,7 +64,7 @@ namespace S.AppServices
             Elapsed = saved.previousElapsed;
             Ledger = new DamageLedger();
             foreach (var item in saved.damage) Ledger.Record(item.frame, item.total);
-            State = new RunState(Environment.TickCount, startingLevel: saved.level, setup: setup);
+            State = new RunState(Environment.TickCount, startingLevel: trial == null ? saved.level : RunState.MaxLevel, setup: setup);
             State.RestoreProgress(saved.xp, saved.pending, saved.water, saved.fusion, saved.attempts);
             BattleSession.Item.Restore(saved.bag, State.Bag);
             Active = saved.active;
@@ -73,7 +73,7 @@ namespace S.AppServices
             {
                 var rack = new ChainItem[State.Equipment.Length];
                 BattleSession.Item.Restore(weapon.rack, rack);
-                Racks.Add(weapon.frame, rack);
+                Racks.Add(weapon.frame, State.RestoreRack(rack, weapon.frame));
             }
             if (!Racks.ContainsKey(Active)) throw new InvalidOperationException("装备无效");
             Resume = saved;

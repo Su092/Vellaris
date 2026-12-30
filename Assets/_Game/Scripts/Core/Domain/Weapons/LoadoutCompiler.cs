@@ -88,18 +88,47 @@ namespace S.Core.Weapons
                 }
             }
 
+            // Rank copies per affected core, after mirror, promotion and fusion.
+            // A weaker copy on the left must not reduce the strongest one's benefit.
+            float StackStrength(int source, int target, Part kind, int level, float weight, bool inherited = false)
+            {
+                if (kind != Part.Overload && kind != Part.ShortMag && kind != Part.Encore) return weight;
+                float Power(int tier, float scale)
+                {
+                    ref readonly var fx = ref db.GetPartEffect(kind, tier);
+                    return (kind == Part.Encore ? fx.Chance : fx.DamageMul - 1f) * scale;
+                }
+                float current = Power(level, weight);
+                int rank = 0;
+                for (int j = 0; j < n; j++)
+                {
+                    if (slots[j]?.Kind == kind && Applies(j, target, kind))
+                    {
+                        float other = Power(slots[j].Level, strength[j]);
+                        if (other > current || other == current && (j < source || j == source && inherited)) rank++;
+                    }
+                    if (equipment[j]?.InheritedKind != kind) continue;
+                    if (target >= 0 && (Bullet(j) ? target != j : Next(j) != target)) continue;
+                    float donor = Power(equipment[j].InheritedLevel, .5f);
+                    if (donor > current || donor == current && j < source) rank++;
+                }
+                return weight * (rank == 0 ? 1f : rank == 1 ? .70f : rank == 2 ? .45f : .30f);
+            }
+
             for (int i = 0; i < n; i++)
             {
                 var item = slots[i];
                 if (item != null && !Bullet(i) && Applies(i, -1, item.Kind) && Highest(i, -1))
-                    ApplyWeapon(gun, db.GetPartEffect(item.Kind, item.Level), strength[i]);
+                    ApplyWeapon(gun, db.GetPartEffect(item.Kind, item.Level),
+                        StackStrength(i, -1, item.Kind, item.Level, strength[i]));
                 if (item?.Kind == Part.Guard)
                 {
                     ref readonly var guard = ref db.GetPartEffect(item.Kind, item.Level);
                     gun.Reduction = Math.Min(guard.Limit, gun.Reduction + guard.Value * strength[i]);
                 }
                 if (equipment[i]?.InheritedKind is Part donor && db.GetPart(donor).LogicScope == PartLogicScope.WholeGunWeapon)
-                    ApplyWeapon(gun, db.GetPartEffect(donor, equipment[i].InheritedLevel), .5f);
+                    ApplyWeapon(gun, db.GetPartEffect(donor, equipment[i].InheritedLevel),
+                        StackStrength(i, -1, donor, equipment[i].InheritedLevel, .5f, true));
             }
 
             // Build children first so the right-side shot snapshot already contains its own links.
@@ -122,7 +151,7 @@ namespace S.Core.Weapons
                 shot.BaseDamage = stats.Damage;
                 shot.Damage = stats.Damage * ammo.DamageMultiplier * strength[i] * gun.DamageScale;
                 shot.Speed = ammo.Speed;
-                shot.Area = shot.Duration = shot.Spread = shot.SidePelletScale = 1f;
+                shot.Area = shot.Duration = shot.Spread = shot.SidePelletScale = shot.CarrierScale = 1f;
                 if (frame == Part.HornCore) shot.Duration += weapon.PassiveValue;
                 if (frame == Part.LeafFluteFrame) shot.Area += weapon.PassiveValue;
                 shot.Burst = shot.Pellets = 1;
@@ -134,7 +163,8 @@ namespace S.Core.Weapons
                     var mod = slots[j];
                     if (mod != null && !Bullet(j) && Applies(j, i, mod.Kind) && Highest(j, i))
                     {
-                        ApplyShot(r, db.GetPartEffect(mod.Kind, mod.Level), strength[j], empty, ref costMul);
+                        ApplyShot(r, db.GetPartEffect(mod.Kind, mod.Level),
+                            StackStrength(j, i, mod.Kind, mod.Level, strength[j]), empty, ref costMul);
                         affected[j, i] = true;
                     }
                     // Fusion grants half of the donor's continuous bonus, never a recursive slot.
@@ -143,7 +173,8 @@ namespace S.Core.Weapons
                     if (db.GetPart(donor).IsBullet)
                         shot.Damage += .5f * stats.Damage * db.GetAmmo(donor, equipment[j].InheritedLevel).DamageMultiplier;
                     else if (db.GetPart(donor).LogicScope != PartLogicScope.WholeGunWeapon)
-                        ApplyShot(r, db.GetPartEffect(donor, equipment[j].InheritedLevel), .5f, empty, ref costMul);
+                        ApplyShot(r, db.GetPartEffect(donor, equipment[j].InheritedLevel),
+                            StackStrength(j, i, donor, equipment[j].InheritedLevel, .5f, true), empty, ref costMul);
                     affected[j, i] = true;
                 }
 
@@ -161,12 +192,12 @@ namespace S.Core.Weapons
                     (links ??= new List<ShotLink>()).Add(new ShotLink
                     {
                         Right = rounds[next].Shot, DamageScale = fx.DamageMul * strength[j],
-                        BossThreshold = kill ? fx.Count : 0, ImpactLimit = kill ? 0 : fx.Count
+                        Slot = j, BossThreshold = kill ? fx.Count : 0, ImpactLimit = kill ? (int)fx.Limit : fx.Count
                     });
                 }
                 shot.Links = links?.ToArray() ?? Array.Empty<ShotLink>();
                 r.Cost = Math.Max(1f, r.Cost * costMul);
-                shot.Damage *= 1f + shot.Effects.GenericBonus;
+                shot.Damage *= (1f + shot.Effects.GenericBonus) * shot.CarrierScale;
                 if (shot.IsBeam) shot.Damage *= 1f + shot.Effects.BeamBonus;
                 shot.RangeBonus = shot.Duration - 1f;
                 shot.Life = ammo.Lifetime * shot.Duration;
@@ -186,7 +217,9 @@ namespace S.Core.Weapons
                 rounds[a].PairScale = Math.Max(0f, 1f - (1f - db.GetPartEffect(Part.TwinCast, slots[i].Level).CostMul) * strength[i]);
                 rounds[b].Skip = true;
             }
-            gun.Capacity = Math.Max(1, (int)Math.Round(stats.Magazine * gun.Magazine * gun.CapacityScale));
+            // Keep half-round ties stable across Mono and .NET (e.g. 50 * 1.61 = 80.5).
+            double capacity = Math.Round((double)stats.Magazine * gun.Magazine * gun.CapacityScale, 4);
+            gun.Capacity = Math.Max(1, (int)Math.Round(capacity, MidpointRounding.ToEven));
             foreach (var round in rounds)
                 if (round != null && !round.Skip)
                     gun.Capacity = Math.Max(gun.Capacity, GunRuntime.AmmoCost((round.Cost +
@@ -258,11 +291,16 @@ namespace S.Core.Weapons
                 case Part.Scatter:
                     s.Pellets = fx.Count;
                     f.SpreadDegrees = fx.Value;
-                    s.Damage *= multiplier * Math.Max(1f, strength);
+                    // Keep the aimed shot useful when the two side shots miss.
+                    float center = fx.DamageMul * Math.Max(1f, strength);
+                    s.SidePelletScale = bonus / center;
+                    if (s.SummonCore != null) s.CarrierScale *= center;
+                    else s.Damage *= center;
                     break;
                 case Part.Burst:
                     s.Burst = 1 + ScaledCount(fx.Count - 1, strength);
-                    s.Damage *= multiplier;
+                    if (s.SummonCore != null) s.CarrierScale *= multiplier;
+                    else s.Damage *= multiplier;
                     round.Cost += fx.CostAdd;
                     break;
                 case Part.Pierce: s.Pierce += count; f.PierceBonus += bonus; break;
@@ -303,8 +341,8 @@ namespace S.Core.Weapons
                 case Part.Burn: s.Burn += bonus; break;
                 case Part.Freeze: s.Freeze += bonus; break;
                 case Part.Lightning:
-                    f.LightningHops += count;
-                    f.ChainRadius = fx.Radius;
+                    f.LightningHops = Math.Max(f.LightningHops, count);
+                    f.ChainRadius = Math.Max(f.ChainRadius, fx.Radius);
                     s.Lightning += bonus;
                     break;
                 case Part.Plague:

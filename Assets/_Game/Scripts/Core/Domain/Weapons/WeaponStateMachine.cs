@@ -194,8 +194,8 @@ namespace S.Core.Weapons
         {
             SelectMode(saved.mode);
             Ammo = Math.Clamp(saved.ammo, 0, Capacity);
-            cursor = saved.cursor;
-            LastFiredSlot = saved.last;
+            cursor = (uint)saved.cursor < rounds.Length ? saved.cursor : 0;
+            LastFiredSlot = (uint)saved.last < rounds.Length ? saved.last : 0;
             cooldown = saved.cooldown;
             ReloadDuration = saved.reloadDuration;
             ReloadLeft = saved.reloadLeft;
@@ -462,6 +462,7 @@ namespace S.Core.Weapons
         Shot Prepare(CompiledRound round, float fraction, float bonus, bool store)
         {
             var shot = round.Shot;
+            if (shot.Links.Length > 0) shot.RelayUses = new int[rounds.Length];
             shot.Prepaid = store;
             shot.Damage *= 1f + bonus / (1f + shot.Effects.GenericBonus);
             if (shot.Kind == Part.ChargeLaser)

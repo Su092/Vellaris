@@ -229,6 +229,7 @@ public static class LandscapePaletteCheck
         // Exercise the encounter triggers without unrelated waves killing the stationary player
         // or dropping experience close enough to open the upgrade screen.
         battle.TestFinalStage();
+        battle.TestAdventureStage(3);
         battle.waves.startCount = battle.waves.endCount = 0;
         battle.waves.nearRadius = 40f;
         battle.waves.farRadius = 48f;
@@ -236,10 +237,13 @@ public static class LandscapePaletteCheck
         for (int stage = 0; stage < 4; stage++)
         {
             bool bossDue = stage == 3;
-            float due = bossDue ? battle.waves.bossAt : battle.waves.firstElite + stage * battle.waves.eliteInterval;
-            // Skip quiet time only. BattleSession.Update must issue and place each due enemy itself.
-            battle.Director.Tick(due - battle.Director.Elapsed - .25f, 0, out _, out int skipped, out bool skippedBoss);
-            Require(skipped == 0 && !skippedBoss, "Skipped an encounter deadline");
+            // Advance to just before the next pressure threshold, including elite credit.
+            var snapshot = battle.Director.Capture();
+            float goal = bossDue ? 1 : battle.Director.Timeline.Stage.Elites[stage] / 100f;
+            float time = Mathf.Min((goal - snapshot.eliteKills * .05f / 3) / .65f, 1 + (goal - .65f) / 1.4f);
+            battle.Director.Tick(time * battle.Director.Timeline.Stage.Seconds - battle.Director.Elapsed - .25f,
+                0, out _, out int skipped, out bool skippedBoss);
+            Require(skipped == 0 && !skippedBoss, "Skipped an encounter threshold");
 
             BattleEnemy spawned = null;
             while (!spawned)

@@ -72,12 +72,16 @@ namespace S.Core.Balance
         }
     }
 
+    public enum PackRole { Melee, Fast, Ranged, Heavy, Bomber, Special, Leader }
+
     public readonly struct EnemyRow
     {
         public readonly string Id, ModelKey;
         public readonly EnemyArchetypeRole Role;
         public readonly bool Elite, Boss;
-        public readonly int DrawWeight;
+        public readonly PackRole PackRole;
+        public readonly float KillWeight;
+        public readonly int DrawWeight, SpawnCost;
         public readonly float BaseHp, BaseDamage, MoveSpeed, LocomotionPace, CycleMeters, ReachOffset, BomberBlastRadius;
         public readonly float AttackCooldown, StrafeMin, StrafeMax, KnockbackDist;
         public readonly float EnemyShotSpeed, EnemyShotRadius, EnemyShotRange, ShotRecoil;
@@ -85,9 +89,10 @@ namespace S.Core.Balance
         public EnemyRow(string id, string modelKey, EnemyArchetypeRole role, bool elite, bool boss,
             int drawWeight, float baseHp, float baseDamage, float moveSpeed, float locomotionPace,
             float reachOffset, float bomberBlastRadius, float attackCooldown, float strafeMin,
-            float strafeMax, float knockbackDist, float enemyShotSpeed, float enemyShotRadius, float enemyShotRange, float shotRecoil, float cycleMeters)
+            float strafeMax, float knockbackDist, float enemyShotSpeed, float enemyShotRadius, float enemyShotRange, float shotRecoil, float cycleMeters, PackRole packRole, int spawnCost, float killWeight)
         {
             Id = id; ModelKey = modelKey; Role = role; Elite = elite; Boss = boss;
+            PackRole = packRole; SpawnCost = spawnCost; KillWeight = killWeight;
             DrawWeight = drawWeight; BaseHp = baseHp; BaseDamage = baseDamage;
             MoveSpeed = moveSpeed; LocomotionPace = locomotionPace; CycleMeters = cycleMeters; ReachOffset = reachOffset;
             BomberBlastRadius = bomberBlastRadius; AttackCooldown = attackCooldown;
@@ -101,7 +106,7 @@ namespace S.Core.Balance
         public readonly string MapId;
         public readonly bool InMapPool;
         public readonly int BossEliteKills, BossMaxCount;
-        public readonly float BossRepeatSeconds;
+        public readonly float BossRepeatSeconds, BossStageHpMul, NormalHpThreatBonus;
         public readonly int StartCount, EndCount, StartCap, EndCap;
         public readonly float StartInterval, EndInterval, RampSeconds, HpThreatBonus, DmgThreatBonus;
         public readonly float FirstElite, EliteInterval, BossAt, NearRadius, FarRadius;
@@ -111,12 +116,14 @@ namespace S.Core.Balance
             float startInterval, float endInterval, float rampSeconds, float hpThreatBonus,
             float dmgThreatBonus, float firstElite, float eliteInterval, float bossAt,
             float nearRadius, float farRadius, float trialHpMul, float trialEliteIntervalMul,
-            bool inMapPool, int bossEliteKills, float bossRepeatSeconds, int bossMaxCount)
+            bool inMapPool, int bossEliteKills, float bossRepeatSeconds, int bossMaxCount, float bossStageHpMul, float normalHpThreatBonus)
         {
             InMapPool = inMapPool;
             BossEliteKills = bossEliteKills;
             BossRepeatSeconds = bossRepeatSeconds;
             BossMaxCount = bossMaxCount;
+            BossStageHpMul = bossStageHpMul;
+            NormalHpThreatBonus = normalHpThreatBonus;
             MapId = mapId; StartCount = startCount; EndCount = endCount; StartCap = startCap; EndCap = endCap;
             StartInterval = startInterval; EndInterval = endInterval; RampSeconds = rampSeconds;
             HpThreatBonus = hpThreatBonus; DmgThreatBonus = dmgThreatBonus;

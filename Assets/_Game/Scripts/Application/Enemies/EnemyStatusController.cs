@@ -82,10 +82,19 @@ namespace S.AppServices.Enemies
                 spreadRatio = saved.spreadRatio;
                 plagueLife = saved.plagueLife;
                 PlagueSources ??= new Dictionary<Part, int>();
-                for (int i = 0; i < Mathf.Min(saved.sources.Length, saved.layers.Length); i++)
+                // Rescale old saves proportionally, including damage credit for each weapon.
+                int size = Mathf.Min(saved.sources.Length, saved.layers.Length);
+                int total = 0;
+                for (int i = 0; i < size; i++) total += saved.layers[i];
+                int limit = Mathf.Min(total, GameDataCatalog.Current.PlagueStatus.MaxStacks);
+                if (total > limit) plagueDamage *= (float)limit / total;
+                int seen = 0;
+                for (int i = 0; i < size; i++)
                 {
-                    PlagueSources[saved.sources[i]] = saved.layers[i];
-                    PlagueLayers += saved.layers[i];
+                    seen += saved.layers[i];
+                    int cumulative = Mathf.RoundToInt((float)seen * limit / Mathf.Max(1, total));
+                    if (cumulative > PlagueLayers) PlagueSources[saved.sources[i]] = cumulative - PlagueLayers;
+                    PlagueLayers = cumulative;
                 }
             }
             frostEnd = now + saved.frost;
@@ -161,11 +170,17 @@ namespace S.AppServices.Enemies
                 plagueNext = now + cfg.TickInterval;
             }
             count = Mathf.Min(count, cfg.MaxStacks - PlagueLayers);
+            if (count <= 0)
+            {
+                // A capped stack may refresh, but must not change the damage owner or spread.
+                plagueEnd = Mathf.Max(plagueEnd, now + life);
+                return;
+            }
             PlagueSources.TryGetValue(shot.SourceFrame, out int layers);
             PlagueSources[shot.SourceFrame] = layers + count;
             PlagueLayers += count;
             plagueDamage += perLayer * count;
-            plagueEnd = now + life;
+            plagueEnd = Mathf.Max(plagueEnd, now + life);
             plagueLife = life;
             spreadRatio = share;
             spreadRadius = radius;
@@ -185,11 +200,15 @@ namespace S.AppServices.Enemies
                     burnNext = now + cfg.TickInterval;
                     session.ModifierArt.StatusDabs(bodyBounds, false, 0);
                 }
-                fire = shot;
-                burnDamage = shot.Burn * hitDamage * (1f + (fx?.BurnBonus ?? 0f));
-                burnBurst = fx?.BurnBlast > 0f ? shot.FromBase(fx.BurnBlast) : 0f;
-                burnRadius = (fx?.BurnRadius ?? 0f) * shot.Area;
-                BurnEnd = now + cfg.BaseDuration * shot.Duration;
+                float tick = shot.Burn * hitDamage * (1f + (fx?.BurnBonus ?? 0f));
+                if (now >= BurnEnd || tick >= burnDamage)
+                {
+                    fire = shot;
+                    burnDamage = tick;
+                    burnBurst = fx?.BurnBlast > 0f ? shot.FromBase(fx.BurnBlast) : 0f;
+                    burnRadius = (fx?.BurnRadius ?? 0f) * shot.Area;
+                    BurnEnd = now + cfg.BaseDuration * shot.Duration;
+                }
             }
             if (shot.Plague > 0f)
             {
@@ -203,19 +222,23 @@ namespace S.AppServices.Enemies
             frostEnd = now + frost.BaseDuration * shot.Duration;
             if (++frostLayers < frost.MaxStacks) return;
             frostLayers = 0;
-            FrozenUntil = now + frost.ControlDuration * shot.Duration;
-            thawPending = true;
-            icicles = fx?.IceCount ?? 0;
-            if (icicles > 0)
+            // Further sets of five still deal damage. Keep the scheduled thaw and icicles.
+            if (!thawPending)
             {
-                ice = BattleSession.Fragment(shot.SourceFrame, shot.FromBase(fx.IceRatio), fx.IceSpeed,
-                    fx.IceLife * shot.Duration, shot.Area);
-                ice.SummonerId = shot.SummonerId;
-                ice.Pierce = int.MaxValue;
-                ice.Freeze = shot.Freeze;
+                FrozenUntil = now + frost.ControlDuration * shot.Duration;
+                thawPending = true;
+                icicles = fx?.IceCount ?? 0;
+                if (icicles > 0)
+                {
+                    ice = BattleSession.Fragment(shot.SourceFrame, shot.FromBase(fx.IceRatio), fx.IceSpeed,
+                        fx.IceLife * shot.Duration, shot.Area);
+                    ice.SummonerId = shot.SummonerId;
+                    ice.Pierce = int.MaxValue;
+                    ice.Freeze = shot.Freeze;
+                }
+                session.ModifierArt.IceChips(bodyBounds);
+                owner.ClearDesiredVelocity();
             }
-            session.ModifierArt.IceChips(bodyBounds);
-            owner.ClearDesiredVelocity();
             owner.Hit(hitDamage * shot.Freeze, Vector3.zero, shot.SourceFrame, DamageKind.Freeze, shot.SummonerId);
         }
 

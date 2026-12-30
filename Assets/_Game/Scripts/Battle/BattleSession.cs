@@ -101,6 +101,13 @@ namespace S.Battle
         internal WaterDropRound WaterDrop => waterDrop;
         internal bool UIPointer => Playing && BattleInputSnapshot.Sample().AltHeld;
         public RunDirector Director { get; private set; }
+#if UNITY_EDITOR
+        internal void TestAdventureStage(int stage)
+        {
+            Director = new RunDirector(waves, stage: stage);
+            worldRewards.Bind(this, area, 0);
+        }
+#endif
         public RunState Run { get; private set; }
         public GunRuntime Gun { get; private set; }
         public ScreenState Screen => stateMachine.Current;
@@ -223,7 +230,7 @@ namespace S.Battle
             }
             if (context != null) pickupRadius += context.Setup.PickupRadiusBonus;
             var preset = context?.Trial;
-            Director = new RunDirector(waves, trial: preset != null);
+            Director = new RunDirector(waves, trial: preset != null, stage: Stage);
             if (practiceRange)
             {
                 Run = new RunState(Environment.TickCount, Parts.Count);
@@ -407,16 +414,21 @@ namespace S.Battle
             if (Contract?.Tick(dt) == true) CompleteContract();
             Director.Tick(dt, enemyRegistry.RegularAlive + pendingRegular, out int wave, out int elites, out bool boss);
             pendingElites += elites;
-            pendingBoss |= boss;
-            if (pendingBoss) pendingElites = 0;
-            pendingRegular += wave;
-            if (pendingBoss && enemyRegistry.TrySpawnBoss()) { pendingBoss = false; return; }
-            if (pendingElites > 0 && enemyRegistry.TrySpawnRandomElite()) { pendingElites--; return; }
-            if (pendingRegular > 0)
+            if (boss)
             {
-                pendingRegular--;
-                enemyRegistry.TrySpawnRandomNormal();
+                pendingBoss = true;
+                pendingRegular = pendingElites = 0;
+                enemyRegistry.ClearPack();
             }
+            if (pendingBoss)
+            {
+                if (enemyRegistry.TrySpawnBoss()) pendingBoss = false;
+                return;
+            }
+            if (wave > 0 && pendingRegular == 0)
+                pendingRegular = enemyRegistry.BeginPack(wave);
+            if (pendingElites > 0 && enemyRegistry.TrySpawnRandomElite()) { pendingElites--; return; }
+            if (pendingRegular > 0) enemyRegistry.AdvancePack(dt, ref pendingRegular);
         }
 
         void LateUpdate()
@@ -693,7 +705,14 @@ namespace S.Battle
             if (!enemyRegistry.NotifyDied(actor, spec)) return;
             if (Snow && spec.hoverHeight <= 0f) Snow.Impact(GroundBelow(actor.transform.position), actor.BodyRadius * 1.65f, true);
             if (actor.IsBoss && (!Playing || Safe || actor != Boss)) return;
-            if (spec.elite && !actor.IsBoss && killedByPlayer) Director.RecordElite();
+            var economy = Catalog.Economy;
+            actor.DropXp = actor.IsBoss ? economy.BossXp : spec.elite ? economy.EliteXp : economy.NormalXp;
+            if (actor.BossAdd && !killedByPlayer) actor.DropXp = 0;
+            if (killedByPlayer && !actor.IsBoss && !practiceRange)
+            {
+                if (spec.elite) Director.RecordElite();
+                else Director.Timeline.RecordKill(actor.KillWeight / enemyRegistry.MeanKillWeight);
+            }
             if (killedByPlayer)
             {
                 Kills++;
@@ -702,11 +721,13 @@ namespace S.Battle
                 int reward = actor.IsBoss ? eco.BossWater
                     : spec.elite ? eco.EliteWater
                     : Random.Range(0, 100) < lowThresh ? eco.NormalWaterLow : eco.NormalWaterHigh;
-                if (!Restricted(ContractKind.Tithe)) Run.AwardWater(reward);
+                if (actor.BossAdd) Director.Timeline.LimitLoot(ref reward, ref actor.DropXp);
+                if (!spec.elite && !actor.IsBoss) reward = Director.Timeline.SettleWater(reward);
+                if (reward > 0 && !Restricted(ContractKind.Tithe)) Run.AwardWater(reward);
                 if (!practiceRange) OnProgressKill(spec.elite, actor.IsBoss);
             }
             if (spec.elite && !actor.IsBoss && killedByPlayer) worldRewards.DropChest(GroundBelow(actor.transform.position));
-            if (actor.IsBoss) BossDefeated();
+            if (actor.IsBoss) BossDefeated(actor.transform.position);
         }
 
         internal Vector3 GroundBelow(Vector3 at) => PhysicsQueryService.ProjectToGround(ground, at);
@@ -744,9 +765,7 @@ namespace S.Battle
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             if (BattleFrameTrace.Mode == "noXP") return;
 #endif
-            ref readonly var eco = ref Catalog.Economy;
-            int amount = actor.IsBoss ? eco.BossXp : spec.elite ? eco.EliteXp : eco.NormalXp;
-            BattlePickup.Drop(this, at + Vector3.up * .24f, amount);
+            if (actor.DropXp > 0) BattlePickup.Drop(this, at + Vector3.up * .24f, actor.DropXp);
         }
 
         internal void CollectHeart() => Heal(Catalog.Economy.HeartHealRatio);

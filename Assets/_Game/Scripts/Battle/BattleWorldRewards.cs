@@ -16,14 +16,15 @@ namespace S.Battle
     {
         [SerializeField] GameObject portalPrefab;
         [SerializeField] Animator stationPrefab, chestPrefab, shopPrefab;
-        [SerializeField, Min(1)] float shopInterval = 150f;
-        float shopElapsed;
+        int[] stationNodes, shopNodes;
+        int stationCursor, shopCursor;
+        float retryStation, retryShop;
         enum Site { Station, Chest, Shop }
         readonly List<Animator> shops = new List<Animator>();
         readonly Dictionary<Animator, RunState.ShopStock> stocks = new Dictionary<Animator, RunState.ShopStock>();
         [SerializeField] Material stationGuideMaterial;
         internal Material GuideMaterial => stationGuideMaterial;
-        [SerializeField, Min(1)] int chestExperience = 120;
+        int chestExperience;
         [SerializeField, Tooltip("Optional base pool for chest rolls before the one-tier rarity increase.")]
         Part[] eliteChestPool = Array.Empty<Part>();
 
@@ -34,33 +35,28 @@ namespace S.Battle
         LandscapePlayArea area;
         Animator nearby, opening;
         Site nearbyKind;
-        bool firstStationPending;
-        float elapsed, nextCheck;
+
 
         internal Transform Exit { get; private set; }
         internal bool Opening => opening;
         internal int UnopenedChests => chests.Count + unplacedChests;
         int unplacedChests;
-        bool nearExit;
         Vector3 entry;
+        Vector3? bossDeath;
 
-        (GameLanguage language, KeyCode key, Site site, int stage, bool retry) lastPrompt;
+        (GameLanguage language, KeyCode key, Site site) lastPrompt;
         string prompt;
 
         internal string Prompt
         {
             get
             {
-                bool portal = nearExit && game.CanExit;
-                if (!portal && !nearby) return null;
+                if (!nearby) return null;
                 var key = GameSettings.Key(GameAction.Interact);
-                var state = (Loc.Current, key, nearbyKind, portal ? game.Stage : 0, game.ExitError != null);
+                var state = (Loc.Current, key, nearbyKind);
                 if (state == lastPrompt && prompt != null) return prompt;
                 lastPrompt = state;
-                string action = portal
-                    ? game.ExitError != null ? Loc.T("battle.retry")
-                    : game.Stage + 1 == MapRoute.Length ? Loc.T("battle.goFinal") : Loc.Format("battle.goStage", game.Stage + 1)
-                    : Loc.T(nearbyKind == Site.Chest ? "battle.chest" : nearbyKind == Site.Shop ? "battle.shop" : "battle.station");
+                string action = Loc.T(nearbyKind == Site.Chest ? "battle.chest" : nearbyKind == Site.Shop ? "battle.shop" : "battle.station");
                 return prompt = GameSettings.Caption(key) + "  " + action;
             }
         }
@@ -68,9 +64,12 @@ namespace S.Battle
         [Serializable]
         internal struct Snapshot
         {
-            public float shopElapsed, elapsed, nextCheck;
+            public int[] stationNodes, shopNodes;
+            public int stationCursor, shopCursor;
+            public float retryStation, retryShop;
             public int unplaced;
-            public bool first, exit;
+            public bool exit, hasBossDeath;
+            public Vector3 bossDeath;
             public Vector3 portal;
             public Vector3[] stations, chests, shops;
             public RunState.ShopStock.Snapshot[] stock;
@@ -84,8 +83,10 @@ namespace S.Battle
             if (opening) boxes.Add(opening.transform.position);
             return new Snapshot
             {
-                shopElapsed = shopElapsed, elapsed = elapsed, nextCheck = nextCheck,
-                unplaced = unplacedChests, first = firstStationPending,
+                stationNodes = stationNodes, shopNodes = shopNodes,
+                stationCursor = stationCursor, shopCursor = shopCursor,
+                retryStation = retryStation, retryShop = retryShop, unplaced = unplacedChests,
+                hasBossDeath = bossDeath.HasValue, bossDeath = bossDeath.GetValueOrDefault(),
                 exit = Exit, portal = Exit ? Exit.position : default,
                 stations = stations.ConvertAll(x => x.transform.position).ToArray(),
                 chests = boxes.ToArray(),
@@ -97,11 +98,23 @@ namespace S.Battle
 
         internal RunState.ShopStock Restore(Snapshot state)
         {
-            shopElapsed = state.shopElapsed;
-            elapsed = state.elapsed;
-            nextCheck = state.nextCheck;
             unplacedChests = state.unplaced;
-            firstStationPending = state.first;
+            if (state.stationNodes is { Length: > 0 } && state.shopNodes is { Length: > 0 })
+            {
+                stationNodes = state.stationNodes;
+                shopNodes = state.shopNodes;
+                stationCursor = state.stationCursor;
+                shopCursor = state.shopCursor;
+                retryStation = state.retryStation;
+                retryShop = state.retryShop;
+            }
+            else
+            {
+                // Legacy sites may already have been used. Skip all past thresholds.
+                stationCursor = Math.Max(state.stations.Length, Array.FindAll(stationNodes, Due).Length);
+                shopCursor = Math.Max(state.shops.Length, Array.FindAll(shopNodes, Due).Length);
+            }
+            bossDeath = state.hasBossDeath ? state.bossDeath : (Vector3?)null;
             if (state.exit) PlacePortal(state.portal);
             foreach (var position in state.stations) RegisterStation(Place(stationPrefab, position));
             foreach (var position in state.chests) DropChest(position);
@@ -115,18 +128,23 @@ namespace S.Battle
             game = owner;
             entry = owner.transform.position;
             area = arena;
-            shopElapsed = 0f;
-            elapsed = 0f;
-            firstStationPending = true;
             ref readonly var ec = ref GameDataCatalog.Current.Economy;
             if (!owner.IsPractice)
             {
-                shopInterval = ec.ShopSpawnInterval;
+                var stage = owner.Director.Timeline.Stage;
+                shopNodes = Array.ConvertAll(stage.Shops, x => x + Random.Range(-3, 4));
+                stationNodes = Array.ConvertAll(stage.Stations, x =>
+                {
+                    int node = x + Random.Range(-3, 4);
+                    foreach (int shop in shopNodes)
+                        if (Math.Abs(shop - node) < 3) node = x < shop ? shop - 3 : shop + 3;
+                    return Mathf.Clamp(node, x - 3, x + 3);
+                });
                 chestExperience = ec.ChestOpenXp;
                 unplacedChests = carriedChests;
                 PlaceCarriedChests();
             }
-            nextCheck = Random.Range(ec.FirstStationMin, ec.FirstStationMax);
+
         }
 
         // Retry after a chest is opened if the spawn clearing was completely full.
@@ -150,24 +168,24 @@ namespace S.Battle
             }
         }
 
-        internal static float SpawnChance(float seconds)
+        bool Due(int percent) => game.Director.Progress * 100 >= percent;
+
+        void AdvanceSite(bool shop, int[] nodes, ref int cursor, ref float retry, float dt)
         {
-            ref readonly var ec = ref GameDataCatalog.Current.Economy;
-            return seconds >= ec.StationGuaranteeAt
-                ? 1f
-                : 1f - Mathf.Exp(-Mathf.Pow(seconds / ec.StationWeibullScale, ec.StationWeibullPower));
+            if (cursor >= nodes.Length || !Due(nodes[cursor])) return;
+            retry -= dt;
+            if (retry > 0) return;
+            if (TryPlaceSite(shop)) cursor++;
+            retry = 1f;
         }
 
         internal void Tick(float dt, bool interact)
         {
-            if (!game.Safe)
+            if (!game.Safe && !game.Director.BossPhase && !game.IsPractice)
             {
-                if (stationPrefab) AdvanceStations(dt);
-                shopElapsed += dt;
-                if (shopPrefab && shopElapsed >= shopInterval)
-                    shopElapsed -= TryPlaceSite(true) ? shopInterval : 1f;
+                if (stationPrefab) AdvanceSite(false, stationNodes, ref stationCursor, ref retryStation, dt);
+                if (shopPrefab) AdvanceSite(true, shopNodes, ref shopCursor, ref retryShop, dt);
             }
-            nearExit = false;
             if (opening)
             {
                 var state = opening.GetCurrentAnimatorStateInfo(0);
@@ -190,7 +208,6 @@ namespace S.Battle
                 (!Physics.Linecast(game.PlayerAimPosition, Exit.position + Vector3.up, out var hit,
                      BattleSession.MapMask, QueryTriggerInteraction.Ignore) || hit.transform == Exit))
             {
-                nearExit = true;
                 nearby = null;
                 if (interact) game.Travel();
                 return;
@@ -237,23 +254,6 @@ namespace S.Battle
             }
         }
 
-        void AdvanceStations(float dt)
-        {
-            elapsed += dt;
-            ref readonly var ec = ref GameDataCatalog.Current.Economy;
-            while (elapsed >= nextCheck)
-            {
-                float due = nextCheck;
-                if ((firstStationPending || Random.value <= SpawnChance(due)) && TryPlaceSite(false))
-                {
-                    firstStationPending = false;
-                    elapsed -= due;
-                    nextCheck = 0f;
-                }
-                nextCheck += Random.Range(ec.StationCheckMin, ec.StationCheckMax);
-            }
-        }
-
         bool TryPlaceSite(bool shop)
         {
             Vector3 player = game.transform.position;
@@ -274,26 +274,29 @@ namespace S.Battle
             return false;
         }
 
+        internal void MarkBossDeath(Vector3 position) => bossDeath = position;
+
         internal void OpenExit()
         {
-            if (Exit) return;
-            var origin = new Vector2(entry.x, entry.z);
-            // The common spawn clearing is reachable on foot. Try the radial anchors before falling back to spawn.
-            Vector3 location = game.GroundBelow(entry);
-            for (int i = 0; i < 32; i++)
+            if (Exit && !bossDeath.HasValue) return;
+            // Older saves made during reward selection have no recorded death position.
+            Vector3 anchor = bossDeath ?? entry;
+            var origin = new Vector2(anchor.x, anchor.z);
+            if (!TryGround(origin, out var location, true))
             {
-                float angle = i * 2.39996f;
-                var p = origin + new Vector2(Mathf.Sin(angle), Mathf.Cos(angle)) * (5 + i % 8);
-                if (TryGround(p, out var spot)) { location = spot; break; }
+                // Search outwards only if the portal would overlap the player or an obstacle.
+                location = game.GroundBelow(anchor);
+                for (int i = 1; i <= 64; i++)
+                {
+                    float angle = i * 2.39996f;
+                    var p = origin + new Vector2(Mathf.Sin(angle), Mathf.Cos(angle)) * (.75f * Mathf.Sqrt(i));
+                    if (TryGround(p, out var spot, true)) { location = spot; break; }
+                }
             }
-            PlacePortal(location + Vector3.up * .024f);
-            if (!stationPrefab) return;
-            for (int i = 0; i < 16; i++)
-            {
-                var p = new Vector2(location.x, location.z) + new Vector2(Mathf.Cos(i * .393f), Mathf.Sin(i * .393f)) * 4f;
-                if (PlaceAt(p, false)) return;
-            }
-            TryPlaceSite(false);
+            bossDeath = null;
+            var position = location + Vector3.up * .024f;
+            if (Exit) Exit.position = position;
+            else PlacePortal(position);
         }
 
         void PlacePortal(Vector3 position)
@@ -304,7 +307,7 @@ namespace S.Battle
             StationGuide.Attach(game, Exit, StationGuide.Kind.Exit);
         }
 
-        bool TryGround(Vector2 p, out Vector3 point)
+        bool TryGround(Vector2 p, out Vector3 point, bool placingExit = false)
         {
             point = default;
             if (!area.Contains(p, 2f)) return false;
@@ -316,7 +319,7 @@ namespace S.Battle
                 BattleSession.MapMask | (1 << BattleSession.PlayerLayer)))
             {
                 for (int i = 0; i < scope.Count; i++)
-                    if (scope.Buffer[i] != game.ground) return false;
+                    if (scope.Buffer[i] != game.ground && !(placingExit && Exit && scope.Buffer[i].transform.IsChildOf(Exit))) return false;
             }
 
             for (int i = 0; i < stations.Count; i++)
@@ -326,7 +329,7 @@ namespace S.Battle
             for (int i = 0; i < shops.Count; i++)
                 if ((hit.point - shops[i].transform.position).sqrMagnitude < 9f) return false;
 
-            if (Exit && (Exit.position - hit.point).sqrMagnitude < 9f) return false;
+            if (!placingExit && Exit && (Exit.position - hit.point).sqrMagnitude < 9f) return false;
             point = hit.point;
             return true;
         }

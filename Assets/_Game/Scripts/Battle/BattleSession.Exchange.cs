@@ -15,9 +15,12 @@ namespace S.Battle
         bool Restricted(ContractKind kind) => Contract?.Restricts(kind) == true;
         bool Carries(MagicItem item) => context?.Setup.Carries(item) == true;
 
+        static bool ContractsEnabled => false;
+
         void BeginMapBonuses()
         {
             bellReady = Carries(MagicItem.Bell);
+            if (!ContractsEnabled) return;
             ContractOffers = ExchangeContract.Roll(context.Route.Seed, Stage);
             if (ContractOffers == null) return;
             Show(ScreenState.Contract);

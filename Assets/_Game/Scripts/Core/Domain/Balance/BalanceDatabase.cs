@@ -44,6 +44,7 @@ namespace S.Core.Balance
         readonly StatusRow burnStatus, plagueStatus, freezeStatus, bellSlowStatus;
 
         public IReadOnlyList<Part> AvailableParts { get; }
+        public AdventureRules Adventure { get; }
         public IReadOnlyList<string> MapPool { get; }
         public IReadOnlyList<TrialRow> Trials { get; }
 
@@ -72,6 +73,7 @@ namespace S.Core.Balance
             StatusesById.TryGetValue("BellSlow", out bellSlowStatus);
             bossArchetype = ReadEnemies(in bundle);
             ReadMaps(in bundle);
+            Adventure = new AdventureRules(bundle);
             var pool = new List<string>();
             foreach (var pair in SpawnsByMapId)
                 if (pair.Value[0].InMapPool) pool.Add(pair.Key);
@@ -267,7 +269,9 @@ namespace S.Core.Balance
                     row.GetFloat("reachOffset"), row.GetFloat("bomberBlastRadius"), row.GetFloat("attackCooldown"),
                     row.GetFloat("strafeMin"), row.GetFloat("strafeMax"), row.GetFloat("knockbackDist"),
                     row.GetFloat("enemyShotSpeed"), row.GetFloat("enemyShotRadius"), row.GetFloat("enemyShotRange"),
-                    row.GetFloat("shotRecoil"), row.GetFloat("cycleMeters"));
+                    row.GetFloat("shotRecoil"), row.GetFloat("cycleMeters"),
+                    row.GetEnum<PackRole>("packRole"), row.GetInt("spawnCost"), row.GetFloat("killWeight"));
+                row.Require(e.Elite == (e.PackRole == PackRole.Leader) && (e.Elite || (e.SpawnCost > 0 && e.KillWeight > 0)), "packRole", "怪群分工或预算非法");
                 row.Require(e.CycleMeters > 0f && float.IsFinite(e.CycleMeters), "cycleMeters", "步态周期距离必须为正有限值");
                 row.Require(e.DrawWeight >= 0, "drawWeight", "权重不得为负，0 表示不参与抽取");
                 row.Require(e.ShotRecoil >= 0 && float.IsFinite(e.ShotRecoil), "shotRecoil", "后坐距离须为非负有限值");
@@ -307,6 +311,9 @@ namespace S.Core.Balance
                 row.Require(row.GetFloat("firstElite") >= 0, "firstElite", "不得为负");
                 row.Require(row.GetFloat("nearRadius") >= SpawnRules.MinimumSpawnRadius, "nearRadius", "小于地图下限");
                 row.Require(row.GetFloat("farRadius") >= row.GetFloat("nearRadius"), "farRadius", "不得小于内圈");
+                row.Require(row.GetFloat("normalHpThreatBonus") >= 0, "normalHpThreatBonus", "生命成长不能为负");
+                float bossStageHpMul = row.GetFloat("bossStageHpMul");
+                row.Require(bossStageHpMul >= 1f, "bossStageHpMul", "跨关首领生命倍率不得低于 1");
                 int count = row.GetInt("bossMaxCount");
                 float repeat = row.GetFloat("bossRepeatSeconds");
                 row.Require(count >= 1 && (count == 1 ? repeat == 0 : repeat > 0), "bossMaxCount", "单次间隔须为零，多轮须有正间隔");
@@ -317,7 +324,7 @@ namespace S.Core.Balance
                     row.GetFloat("dmgThreatBonus"), row.GetFloat("firstElite"), row.GetFloat("eliteInterval"),
                     row.GetFloat("bossAt"), row.GetFloat("nearRadius"), row.GetFloat("farRadius"),
                     row.GetFloat("trialHpMul"), row.GetFloat("trialEliteIntervalMul"),
-                    row.GetBool("inMapPool"), row.GetInt("bossEliteKills"), repeat, count) });
+                    row.GetBool("inMapPool"), row.GetInt("bossEliteKills"), repeat, count, bossStageHpMul, row.GetFloat("normalHpThreatBonus")) });
             }
         }
 

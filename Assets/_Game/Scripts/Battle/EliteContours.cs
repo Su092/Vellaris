@@ -15,17 +15,28 @@ namespace S.Battle
 
         readonly List<SkinnedMeshRenderer> bodies = new List<SkinnedMeshRenderer>();
         readonly List<SkinnedMeshRenderer> visible = new List<SkinnedMeshRenderer>();
+        readonly HashSet<SkinnedMeshRenderer> bosses = new HashSet<SkinnedMeshRenderer>();
         readonly Plane[] frustum = new Plane[6];
         Camera view;
         CommandBuffer commands;
         Material contour;
 
-        public void Track(SkinnedMeshRenderer body)
+        public void Track(SkinnedMeshRenderer body, bool boss = false)
         {
             if (!bodies.Contains(body)) bodies.Add(body);
+            if (boss) bosses.Add(body);
+            else bosses.Remove(body);
         }
 
-        public void Untrack(SkinnedMeshRenderer body) => bodies.Remove(body);
+        public void Untrack(SkinnedMeshRenderer body)
+        {
+            bodies.Remove(body);
+            bosses.Remove(body);
+        }
+
+#if UNITY_EDITOR
+        internal bool TracksBoss(SkinnedMeshRenderer body) => bosses.Contains(body);
+#endif
 
         void OnEnable()
         {
@@ -62,7 +73,7 @@ namespace S.Battle
 
             commands.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
             float radius = Mathf.Max(1f, height / 360f);
-            commands.SetGlobalVector(SampleStep, new Vector4(1f / width, 1f / height, radius, 0f));
+            commands.SetGlobalVector(SampleStep, new Vector4(1f / width, 1f / height, radius, Time.time));
             DrawBodies(1);
             commands.ReleaseTemporaryRT(Mask);
         }
@@ -72,7 +83,8 @@ namespace S.Battle
             for (int i = 0; i < visible.Count; i++)
             {
                 var body = visible[i];
-                commands.SetGlobalFloat(Identity, i + 1);
+                // The signed float mask keeps each silhouette unique and marks bosses without an extra pass.
+                commands.SetGlobalFloat(Identity, bosses.Contains(body) ? -(i + 1) : i + 1);
                 int subMeshCount = body.sharedMesh.subMeshCount;
                 for (int part = 0; part < subMeshCount; part++)
                     commands.DrawRenderer(body, contour, part, pass);

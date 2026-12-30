@@ -86,6 +86,7 @@ public static class SaveSlotPlayCheck
         while (SceneLoadingView.IsLoading) yield return null;
         var game = Object.FindAnyObjectByType<BattleSession>();
         step = "save boss";
+        var before = game.CaptureBattle().world;
         game.waves.bossAt = 0;
         while (!game.Boss) yield return null;
         game.Boss.Hit(3);
@@ -110,9 +111,14 @@ public static class SaveSlotPlayCheck
         game = Object.FindAnyObjectByType<BattleSession>();
         Check(game && game.Playing && game.MapId == map && game.TotalElapsed >= time, "map/time");
         Check(game.Boss && game.Boss.Hp == hp && game.Hp == health, "boss/player HP");
+        var resumed = game.CaptureBattle();
+        Check(game.Director.BossPhase && game.Director.Progress == 1 &&
+            resumed.world.stationNodes.SequenceEqual(before.stationNodes) &&
+            resumed.world.shopNodes.SequenceEqual(before.shopNodes), "boss phase or site rolls lost");
         Check(Vector3.Distance(game.transform.position, position) < .5f, "position");
         Check(game.Run.WaterPoints == 42 && game.Run.Xp == 1 && game.Run.Bag[0]?.Kind == Part.Amplifier &&
             game.Gun.Ammo == ammo, "inventory or ammo");
+        var deathGround = game.GroundBelow(game.Boss.transform.position);
         game.Boss.Hit(float.MaxValue);
         while (game.Screen != ScreenState.Upgrade) yield return null;
         game.Choose(1);
@@ -129,6 +135,7 @@ public static class SaveSlotPlayCheck
             game.ChestSelected[1] && game.Run.FusionCharges == 1, "boss reward");
         game.Choose(2);
         game.ConfirmChest();
+        Check(game.ExitPortal && Vector3.Distance(game.ExitPortal.position, deathGround) < .1f, "lost boss death on resume");
         Check(game.CanExit && game.Travel(), "exit");
         while (SceneLoadingView.IsLoading) yield return null;
         game = Object.FindAnyObjectByType<BattleSession>();

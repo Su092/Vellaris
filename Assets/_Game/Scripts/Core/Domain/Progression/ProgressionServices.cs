@@ -28,8 +28,10 @@ namespace S.Core.Progression
 
         internal void Restore(int xp, int pending)
         {
-            Xp = xp;
+            Xp = 0;
             PendingRewards = pending;
+            // A prior save may already be over the new level threshold.
+            AddXp(xp);
         }
 
         public void AddXp(int amount)

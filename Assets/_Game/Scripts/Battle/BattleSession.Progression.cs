@@ -31,11 +31,10 @@ namespace S.Battle
 #if UNITY_EDITOR
         internal void InteractNearby() => worldRewards.Tick(0f, true);
 #endif
-        internal string ExitError { get; private set; }
         internal int Round => defeatedBosses;
         internal bool ReplacingParts { get; private set; }
 
-        void BossDefeated()
+        void BossDefeated(Vector3 position)
         {
             if (!Playing || Safe) return;
             defeatedBosses++;
@@ -48,6 +47,7 @@ namespace S.Battle
                 Show(ScreenState.Victory);
                 return;
             }
+            worldRewards.MarkBossDeath(position);
             phase = MapPhase.Clearing;
             cleaned = bossRetired = false;
             saveRequested = true;
@@ -132,8 +132,7 @@ namespace S.Battle
             catch (Exception ex)
             {
                 phase = defeatedBosses < waves.BossLimit ? MapPhase.Fighting : MapPhase.Ready;
-                ExitError = ex.Message;
-                Debug.LogWarning(ExitError);
+                Debug.LogWarning(ex.Message);
                 return false;
             }
         }

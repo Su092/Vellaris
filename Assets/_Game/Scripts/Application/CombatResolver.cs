@@ -58,7 +58,7 @@ namespace S.AppServices
             TriggerLinks(shot, point, Vector3.up, direction, false, true);
         }
 
-        bool HitTarget(Shot shot, BattleEnemy target, Vector3 point, Vector3 dir, float amount, bool direct, bool area = false,
+        bool HitTarget(Shot shot, BattleEnemy target, Vector3 point, Vector3 dir, float amount, bool direct, bool suppressSplit = false,
             GravityFieldParticles gravity = null)
         {
             if (!target || target.IsDead || target.Hp <= 0f || !session.Playing) return false;
@@ -98,8 +98,12 @@ namespace S.AppServices
             if (direct || killed) session.Hud.ConfirmHit(target.IsDead);
             if (killed) OnKill(shot, point, dir);
             else if (target.IsBoss) TriggerLinks(shot, point, -dir, dir, false, false, target);
-            if (direct && !area && !shot.Fragment && fx?.SplitCount > 0)
-                session.SplitOnHit(shot, point, Vector3.up, target, amount);
+            if (direct && !suppressSplit && !shot.Fragment && fx?.SplitCount > 0)
+            {
+                // A bouncing shot shares one fragment's damage across its initial split.
+                bool bounces = fx.Bounces > 0 || (shot.IsBeam && fx.BeamHops > 0);
+                session.SplitOnHit(shot, point, Vector3.up, target, bounces ? amount / fx.SplitCount : amount);
+            }
             if (shot.Kind == Part.Butterfly && !shot.Fragment)
                 session.ScatterButterflies(shot, point, dir, target);
             return true;
@@ -112,7 +116,7 @@ namespace S.AppServices
             var point = target.Aim;
             // Ordinary melee should not acquire projectile recoil without a knockback part.
             var dir = attack.Effects?.Knockback > 0f ? direction : Vector3.zero;
-            if (!HitTarget(attack, target, point, dir, attack.Damage, true, area: !dash)) return false;
+            if (!HitTarget(attack, target, point, dir, attack.Damage, true, suppressSplit: !dash)) return false;
             if (dash) Impact(attack, target, point, Vector3.up, direction, attack.Damage);
             Chain(attack, target, point, attack.Damage);
             return true;
@@ -168,11 +172,14 @@ namespace S.AppServices
                     shot.Kind == Part.Meteor ? .24f : .31f);
             var gravity = shot.Kind == Part.Gravity ? OpenField(point, radius, shot.Area) : null;
             using var scope = PhysicsQueryService.OverlapSphere(point, radius, EnemyMask);
+            bool chained = false;
             for (int i = 0; i < scope.Count; i++)
             {
                 if (!scope.Buffer[i].TryGetComponent<BattleEnemy>(out var e) || e.IsDead) continue;
                 var axis = e.Aim - point;
-                HitTarget(shot, e, e.Aim, axis.sqrMagnitude > .001f ? axis.normalized : dir, damage, true, area: true, gravity: gravity);
+                HitTarget(shot, e, e.Aim, axis.sqrMagnitude > .001f ? axis.normalized : dir, damage, true, suppressSplit: true, gravity: gravity);
+                if (chained) continue;
+                chained = true;
                 Chain(shot, e, e.Aim, damage);
             }
             FinishArea(shot, point, normal, dir, damage, gravity);
@@ -183,7 +190,7 @@ namespace S.AppServices
         {
             // The detonation is one impact even when the area contains several actors.
             if (!shot.Fragment && shot.Effects?.SplitCount > 0)
-                session.SplitOnHit(shot, point, normal, null, damage);
+                session.SplitOnHit(shot, point, normal, null, damage / shot.Effects.SplitCount);
             Impact(shot, null, point, normal, dir, damage, gravity);
             ReturnOnce(shot, point, normal);
         }
@@ -246,7 +253,7 @@ namespace S.AppServices
                             DamageKind.Lightning, dir);
                     else
                     {
-                        HitTarget(shot, next, to, dir, damage, true);
+                        HitTarget(shot, next, to, dir, damage, true, suppressSplit: true);
                         Impact(shot, next, to, -dir, dir, damage);
                     }
                     point = to;
@@ -286,16 +293,15 @@ namespace S.AppServices
             BattleEnemy boss = null)
         {
             if (!session.Playing || shot.Links == null || shot.Links.Length == 0) return;
-            if (impact && shot.Progress != null) shot.Progress.Impacts++;
             foreach (var link in shot.Links)
             {
+                if (!link.Available(shot)) continue;
                 if (link.OnKill)
                 {
                     if (!killed && (!boss || !boss.RelayReady(link))) continue;
                 }
-                else if (!impact || shot.Progress?.Impacts > link.ImpactLimit) continue;
-                var right = link.Right;
-                right.Damage *= link.DamageScale;
+                else if (!impact) continue;
+                var right = link.Emit(shot);
                 if (dir.sqrMagnitude < .001f) dir = session.transform.forward;
                 session.Emit(right, point + normal * (right.Radius + .02f), dir.normalized, false, false);
             }

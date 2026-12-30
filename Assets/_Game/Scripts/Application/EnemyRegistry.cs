@@ -11,11 +11,10 @@ using Random = UnityEngine.Random;
 
 namespace S.AppServices
 {
-    internal sealed class EnemyRegistry : IDisposable
+    internal sealed partial class EnemyRegistry : IDisposable
     {
         const int MaxIdleModels = 20;
         const float RelocationInterval = .05f;
-        const float RelocationRadiusScale = 2f;
         const float ForwardHalfAngle = 60f;
 
         readonly BattleSession session;
@@ -51,7 +50,7 @@ namespace S.AppServices
         readonly HashSet<BattleEnemy> nightEnemies = new HashSet<BattleEnemy>();
         readonly Collider[] spawnContacts = new Collider[16];
         readonly Dictionary<BattleEnemy, EnemySpec> living = new();
-        float relocationDelay;
+        float relocationDelay, relocationElapsed;
         int relocationCursor;
         Vector2? lastPlayerPosition;
         Vector2 travelDirection;
@@ -74,6 +73,7 @@ namespace S.AppServices
                 if (!idleModels.ContainsKey(spec))
                     idleModels.Add(spec, new Stack<BattleEnemy>());
             FillPools(roster, session.Catalog, normalPool, elitePool, bosses);
+            PreparePacks(roster);
         }
 
         internal static void FillPools(EnemySpec[] roster, IGameDataCatalog catalog,
@@ -116,7 +116,18 @@ namespace S.AppServices
             Debug.LogWarning("首领备用落点被占用，继续尝试");
             return false;
         }
-        public bool TrySpawnRandomElite() => !Boss && elitePool.TotalWeight > 0 && TryPlace(elitePool.Draw(), false);
+        public bool TrySpawnRandomElite()
+        {
+            if (Boss || elitePool.TotalWeight == 0 || !session.Director.Timeline.EliteReady ||
+                living.Count - RegularAlive >= session.Director.Timeline.EliteLimit) return false;
+            float angle = Direction();
+            if (!PlaceMember(elitePool.Draw(), angle, 22, 28, out var leader)) return false;
+            if (palette) { nightEnemies.Add(leader); palette.SetNight(true); }
+            pack.heading = Heading(leader.transform.position);
+            pack.guard = true;
+            session.Director.Timeline.ElitePlaced();
+            return true;
+        }
         public bool TrySpawnRandomNormal() => normalPool.TotalWeight > 0 && TryPlace(normalPool.Draw(), false);
 
         float NearRadius => Mathf.Max(SpawnRules.MinimumSpawnRadius, session.waves.nearRadius);
@@ -125,6 +136,7 @@ namespace S.AppServices
 
         internal void TickRelocation(float dt)
         {
+            relocationElapsed += dt;
             relocationDelay -= dt;
             if (dt <= 0f || relocationDelay > 0f) return;
             relocationDelay = RelocationInterval;
@@ -133,18 +145,23 @@ namespace S.AppServices
             var centre = Planar(player);
             var movement = centre - (lastPlayerPosition ?? centre);
             lastPlayerPosition = centre;
-            if (movement.sqrMagnitude > .0001f) travelDirection = movement.normalized;
+            travelDirection = movement.sqrMagnitude > .0001f ? movement.normalized : Vector2.zero;
             var forward = travelDirection == Vector2.zero ? Planar(session.transform.forward).normalized : travelDirection;
 
             // Try one enemy per tick. Advance even on failure so a blocked large body can't stall the wave.
-            float limit = FarRadius * RelocationRadiusScale;
+            const float limit = 45f;
+            foreach (var actor in living.Keys)
+                if (actor && actor.CanRelocate && (Planar(actor.transform.position) - centre).sqrMagnitude > limit * limit &&
+                    !Visible(actor.Aim)) actor.HiddenSeconds += relocationElapsed;
+                else if (actor) actor.HiddenSeconds = 0;
+            relocationElapsed = 0;
             int index = 0;
             foreach (var pair in living)
             {
                 if (index++ < relocationCursor) continue;
                 var actor = pair.Key;
                 if (!actor || (Planar(actor.transform.position) - centre).sqrMagnitude <= limit * limit ||
-                    !actor.CanRelocate) continue;
+                    actor.HiddenSeconds < 3f || !actor.CanRelocate) continue;
 
                 relocationCursor = index;
                 float heading = Mathf.Atan2(forward.y, forward.x);
@@ -153,7 +170,8 @@ namespace S.AppServices
                     float angle = heading + Random.Range(-ForwardHalfAngle, ForwardHalfAngle) * Mathf.Deg2Rad;
                     if (!TrySpawnGround(player, angle, forward, out var point)) continue;
                     var rotation = Quaternion.LookRotation(new Vector3(player.x - point.x, 0f, player.z - point.z));
-                    if (SpawnBlocked(pair.Value, point, rotation)) continue;
+                    if (Visible(point + Vector3.up) || !Connected(point) || SpawnBlocked(pair.Value, point, rotation)) continue;
+                    actor.HiddenSeconds = 0;
                     actor.Relocate(point, rotation);
                     break;
                 }
@@ -245,6 +263,7 @@ namespace S.AppServices
             actor.transform.SetPositionAndRotation(point + Vector3.up * .05f, Quaternion.identity);
             actor.gameObject.SetActive(true);
             actor.Init(session, spec, asBoss);
+            actor.BossAdd = !spec.elite && !asBoss && session.Director.BossPhase;
             living[actor] = spec;
             session.Hud.AddMarker(actor.transform, BattleHudView.Marker.Enemy);
             if (asBoss) Boss = actor;

@@ -7,82 +7,120 @@ namespace S.Core.Spawning
     {
         readonly SpawnRules rules;
         readonly bool trial;
+        readonly int stageIndex;
+        readonly float bossScale;
         readonly IGameDataCatalog catalog;
         readonly SpawnRuleRow map;
-        float waveLeft, nextElite;
-        bool bossIssued, repeat;
-        float repeatAt;
-        public int EliteKills { get; private set; }
-        public float BossRemaining => bossIssued ? 0f : Math.Max(0f, (repeat ? repeatAt : rules.bossAt) - Elapsed);
+        internal readonly AdventureStage Stage;
+        Snapshot state;
+
         [Serializable]
         internal struct Snapshot
         {
             public float elapsed, waveLeft, nextElite, repeatAt;
             public int eliteKills;
             public bool bossIssued, repeat;
+            public int version, eliteCursor, placedElites, rewardsLeft, halfWater, waterCarry;
+            public float clockOffset, progress, queued, released, budget, eliteDelay, relief;
         }
 
-        internal Snapshot Capture() => new Snapshot
+        internal Snapshot Capture() => state;
+        internal void Restore(Snapshot saved)
         {
-            elapsed = Elapsed, waveLeft = waveLeft, nextElite = nextElite, repeatAt = repeatAt,
-            eliteKills = EliteKills, bossIssued = bossIssued, repeat = repeat
-        };
+            state = saved;
+            if (state.version > 0) return;
+            // Old saves used a map-local clock. Do not replay expired events.
+            state.version = 1;
+            state.progress = state.bossIssued || state.repeat ? 1 : Math.Clamp(Elapsed / map.RampSeconds, 0, 1);
+            state.clockOffset = state.progress * Stage.Seconds - Elapsed;
+            state.released = Math.Max(0, state.progress * 3500 - EliteContribution);
+            state.eliteCursor = Math.Min(Stage.Elites.Length, Math.Max(state.eliteKills,
+                (int)Math.Round((state.nextElite - rules.firstElite) / Math.Max(1, rules.eliteInterval))));
+            while (EliteDue) state.eliteCursor++;
+            state.placedElites = state.eliteCursor;
+        }
 
-        internal void Restore(Snapshot state)
+        public float Elapsed => state.elapsed;
+        public int EliteKills => state.eliteKills;
+        public float Progress => state.progress;
+        public float Pressure => (stageIndex + Progress) / MapRoute.Length;
+        internal bool BossPhase => state.bossIssued;
+        internal float Budget => state.budget;
+        // Allow queued leaders to overlap before the remaining 35s windows run out.
+        internal int EliteLimit => Progress >= .92f || (1 - Progress) * Stage.Seconds * .8f <=
+            35 * (Stage.Elites.Length - state.placedElites) ? Stage.Elites.Length : stageIndex < 2 ? 1 : 2;
+        internal bool EliteReady => !BossPhase && state.eliteDelay <= 0;
+        bool EliteDue => state.eliteCursor < Stage.Elites.Length && Progress * 100 >= Stage.Elites[state.eliteCursor];
+        float EliteContribution => 500f * Math.Min(EliteKills, Stage.Elites.Length) / Stage.Elites.Length;
+        float WavePressure => trial ? 1 : Pressure;
+
+        public int Cap => BossPhase ? Stage.BossCap : BlendCount(rules.startCap, rules.endCap);
+        public int WaveSize => BossPhase ? Stage.BossBatch : BlendCount(rules.startCount, rules.endCount);
+        public float Interval => BossPhase ? Stage.BossInterval : Math.Max(.8f,
+            (rules.startInterval + (rules.endInterval - rules.startInterval) * WavePressure) *
+            (trial ? 1 : catalog.Adventure.Phase(Progress).interval));
+
+        public WaveTimeline(SpawnRules rules, bool trial, int stage)
         {
-            Elapsed = state.elapsed;
-            waveLeft = state.waveLeft;
-            nextElite = state.nextElite;
-            repeatAt = state.repeatAt;
-            EliteKills = state.eliteKills;
-            bossIssued = state.bossIssued;
-            repeat = state.repeat;
+            if (stage < 1 || stage > MapRoute.Length) throw new ArgumentOutOfRangeException(nameof(stage));
+            stageIndex = stage - 1;
+            this.rules = rules;
+            catalog = GameDataCatalog.Current;
+            map = catalog.GetSpawnRule(rules.MapId);
+            Stage = catalog.Adventure[stage];
+            bossScale = (float)Math.Pow(map.BossStageHpMul, stageIndex);
+            this.trial = trial;
+            state.version = 1;
         }
 
         public void RecordElite()
         {
-            if (!bossIssued && !repeat) EliteKills++;
+            if (!BossPhase && !state.repeat) state.eliteKills++;
+        }
+        internal void RecordKill(float normalizedWeight)
+        {
+            if (!BossPhase && !state.repeat && normalizedWeight > 0)
+                state.queued += normalizedWeight * 3000f / Stage.Kills;
+        }
+        internal void ElitePlaced()
+        {
+            state.placedElites++;
+            state.eliteDelay = 35;
+            state.relief = 6;
+        }
+        internal void Spend(int cost) => state.budget = Math.Max(0, state.budget - cost);
+
+        internal int SettleWater(int amount)
+        {
+            state.waterCarry += amount;
+            int paid = state.waterCarry / Stage.WaterDivisor;
+            state.waterCarry %= Stage.WaterDivisor;
+            return paid;
         }
 
+        // Reserve both drops at death. Delayed loot and saves reuse the same XP.
+        internal void LimitLoot(ref int water, ref int xp)
+        {
+            if (state.rewardsLeft <= 0) { water = xp = 0; return; }
+            state.rewardsLeft--;
+            state.halfWater += water;
+            water = state.halfWater / 2;
+            state.halfWater %= 2;
+            xp /= 2;
+        }
         public void StartNextRound()
         {
-            repeat = true;
-            bossIssued = false;
-            repeatAt = Elapsed + rules.RepeatSeconds;
-        }
-
-        public float Elapsed { get; private set; }
-        public float Pressure => Math.Min(1f, Elapsed / Math.Max(1f, rules.rampSeconds));
-        float WavePressure => trial ? 1f : Pressure;
-
-        float EliteInterval
-        {
-            get
-            {
-                float trialMul = trial ? map.TrialEliteIntervalMul : 1f;
-                return Math.Max(1f, rules.eliteInterval * trialMul);
-            }
-        }
-
-        public int Cap => BlendCount(rules.startCap, rules.endCap);
-        public int WaveSize => BlendCount(rules.startCount, rules.endCount);
-        public float Interval => Math.Max(.1f, rules.startInterval + (rules.endInterval - rules.startInterval) * WavePressure);
-
-        public WaveTimeline(SpawnRules rules, bool trial = false)
-        {
-            this.rules = rules;
-            catalog = GameDataCatalog.Current;
-            map = catalog.GetSpawnRule(rules.MapId);
-            this.trial = trial;
-            nextElite = trial ? Math.Min(rules.firstElite, EliteInterval) : rules.firstElite;
+            state.repeat = true;
+            state.bossIssued = false;
+            state.repeatAt = Elapsed + rules.RepeatSeconds;
         }
 
         public float SpawnHealth(bool boss, bool elite, bool bomber, string modelName = null)
         {
             var role = bomber ? EnemyArchetypeRole.Bomber : EnemyArchetypeRole.Melee;
             ref readonly var enemy = ref catalog.GetEnemyStats(modelName, role, elite, boss);
-            float trialMul = trial ? map.TrialHpMul : 1f;
-            return enemy.BaseHp * (1f + map.HpThreatBonus * Pressure) * trialMul;
+            float growth = boss || elite ? map.HpThreatBonus : map.NormalHpThreatBonus;
+            return enemy.BaseHp * (1 + growth * Pressure) * (trial ? map.TrialHpMul : 1) * (boss ? bossScale : 1);
         }
 
         int BlendCount(int a, int b) => Math.Max(1, (int)Math.Round(a + (b - a) * WavePressure));
@@ -91,23 +129,48 @@ namespace S.Core.Spawning
         {
             regular = elites = 0;
             boss = false;
-            if (dt <= 0f) return;
-            Elapsed += dt;
-            while (!repeat && !bossIssued && nextElite < rules.bossAt && nextElite <= Elapsed)
+            if (dt <= 0) return;
+            state.elapsed += dt;
+            state.waveLeft -= dt;
+            state.eliteDelay = Math.Max(0, state.eliteDelay - dt);
+            state.relief = Math.Max(0, state.relief - dt);
+            if (!BossPhase && !state.repeat)
             {
-                elites++;
-                nextElite += EliteInterval;
+                float released = Math.Min(state.queued, 60 * dt);
+                state.queued -= released;
+                state.released += released;
+                float clock = Elapsed + state.clockOffset;
+                float t = clock / Stage.Seconds;
+                float raw = .65f * t + (state.released + EliteContribution) / 10000;
+                float floor = .65f + (t - 1) * 1.4f;
+                float ceiling = clock / (.8f * Stage.Seconds);
+                state.progress = clock >= Stage.Seconds * 1.25f ? 1 :
+                    Math.Clamp(Math.Min(ceiling, Math.Max(raw, floor)), 0, 1);
+                while (EliteDue) { state.eliteCursor++; elites++; }
             }
-            if (!bossIssued && (BossRemaining <= 0f ||
-                (!repeat && rules.EliteTarget > 0 && EliteKills >= rules.EliteTarget)))
+
+            if (!BossPhase && (state.repeat ? Elapsed >= state.repeatAt : Progress >= 1 || rules.bossAt <= 0))
             {
-                boss = bossIssued = true;
-                elites = 0; // A long frame may have crossed an elite time and the finale together.
+                state.progress = 1;
+                state.bossIssued = boss = true;
+                state.budget = state.queued = 0;
+                state.waveLeft = Stage.BossInterval;
+                state.rewardsLeft = (int)(60 / Stage.BossInterval) * Stage.BossBatch;
+                elites = 0;
+                return;
             }
-            waveLeft -= dt;
-            if (waveLeft > 0f) return;
-            regular = Math.Min(WaveSize, Math.Max(0, Cap - regularAlive));
-            waveLeft = Interval;
+
+            if (!BossPhase && regularAlive < Cap)
+            {
+                float rate = trial ? catalog.Adventure[MapRoute.Length].BudgetEnd :
+                    Stage.BudgetStart + (Stage.BudgetEnd - Stage.BudgetStart) * Progress;
+                float multiplier = trial ? 1 : catalog.Adventure.Phase(Progress).budget;
+                state.budget = Math.Min(Stage.Bank, state.budget + dt * rate * multiplier * (state.relief > 0 ? .7f : 1));
+            }
+            if (state.waveLeft > 0 || rules.endCount <= 0) return;
+            state.waveLeft = Interval;
+            int count = BossPhase ? Stage.BossBatch : Math.Min(trial ? rules.endCount : Stage.Batch, (int)(Budget / 7));
+            regular = Math.Min(count, Math.Max(0, Cap - regularAlive));
         }
     }
 }

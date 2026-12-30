@@ -64,6 +64,9 @@ Shader "S/Arena/Tavern"
             Tags { "LightMode"="ForwardBase" }
             CGPROGRAM
             #pragma target 3.0
+            #pragma multi_compile _ TAVERN_INTERIOR
+            #pragma multi_compile _ TAVERN_SHADOWS
+            #pragma target 4.6 TAVERN_INTERIOR TAVERN_SHADOWS
             #pragma vertex vert
             #pragma fragment frag
             #include "Arena_Shader_Palette.cginc"
@@ -126,6 +129,13 @@ Shader "S/Arena/Tavern"
                 return lerp(baseColour, float3(1, .795, .53), wash);
             }
 
+            #if defined(TAVERN_INTERIOR)
+                #include "Arena_Shader_TavernInterior.cginc"
+            #endif
+            #if defined(TAVERN_SHADOWS)
+                #include "Arena_Shader_TavernShadows.cginc"
+            #endif
+
             half4 frag(Varyings i) : SV_Target
             {
                 if (i.flame.x > .5)
@@ -146,28 +156,38 @@ Shader "S/Arena/Tavern"
                 #endif
                 // Blue-indigo shade and cool periwinkle light. Keep the cut independent of the day cycle.
                 float3 albedo = paint;
-                float luma = dot(paint, float3(.213,.715,.072));
-                float cool = smoothstep(-.025,.12,paint.b - paint.r);
-                float cyan = smoothstep(.035,.18,paint.g - paint.r) * cool;
-                paint = lerp(paint, luma.xxx, .08 * cool + .56 * cyan);
-                float lit = TavernLightBand(i.world, i.normal);
-                float3 shade = lerp(float3(.356,.454,.67),float3(.222,.283,.489),_ArenaNightBlend);
-                float3 light = lerp(float3(.64,.652,.844),float3(.454,.49,.733),_ArenaNightBlend);
-                float3 colour = paint * lerp(shade, light, lit);
+                #if defined(TAVERN_INTERIOR)
+                    float3 colour = TavernInterior(i.world, i.normal, paint, _ArenaNightBlend);
+                #else
+                    float luma = dot(paint, float3(.213,.715,.072));
+                    float cool = smoothstep(-.025,.12,paint.b - paint.r);
+                    float cyan = smoothstep(.035,.18,paint.g - paint.r) * cool;
+                    paint = lerp(paint, luma.xxx, .08 * cool + .56 * cyan);
+                    float lit = TavernLightBand(i.world, i.normal);
+                    float3 shade = lerp(float3(.356,.454,.67),float3(.222,.283,.489),_ArenaNightBlend);
+                    float3 light = lerp(float3(.64,.652,.844),float3(.454,.49,.733),_ArenaNightBlend);
+                    float3 colour = paint * lerp(shade, light, lit);
+                #endif
                 if (_Floor > .5)
                     colour *= float3(1, .989, .98);
                 if (_TavernActive > .5)
                 {
                     // Use the baked masks as flat silhouettes, without soft AO or radial glows.
                     float4 room = tex2D(_TavernContacts, (i.world.xz + float2(28,12)) / float2(48,24));
+                    #if !defined(TAVERN_INTERIOR) && !defined(TAVERN_SHADOWS)
                     float2 height = abs(i.world.y - float2(0,4.4));
                     float2 floors = step(height, .037) * step(.65, i.normal.y);
                     float contact = TavernBand(dot(room.rg, floors), .4);
-                    colour *= lerp(1, float3(.86,.88,.91), contact);
+                    colour *= lerp(1, float3(.81,.82,.87), contact);
+                    #endif
                     float2 d = i.world.y - float2(2.32,5.68);
                     float wall = TavernBand(dot(room.ba, saturate(1 - d*d)), .48);
-                    colour += wall * float3(.063,.035,.014) * lerp(.7,1,_ArenaNightBlend);
+                    colour += wall * float3(.034,.021,.01) * lerp(.7,1,_ArenaNightBlend);
                 }
+                #if defined(TAVERN_SHADOWS)
+                    float shadow = TavernShadow(i.world, i.normal);
+                    colour *= 1 - shadow * float3(1, .91, .67);
+                #elif !defined(TAVERN_INTERIOR)
                 if (_Floor > .5 && _TavernActive > .5)
                 {
                     float contact = 0;
@@ -184,11 +204,17 @@ Shader "S/Arena/Tavern"
                         float weight = 1 - dot(d.xz,d.xz) * visitor.w - abs(d.y) * 2;
                         contact = max(contact, visitor.w > 0 ? weight : 0);
                     }
-                    colour *= lerp(1, float3(.76,.78,.86), TavernBand(contact,.32));
+                    colour *= lerp(1, float3(.70,.72,.79), TavernBand(contact,.32));
                 }
+                #endif
                 UNITY_BRANCH if (_RackHighlight.w > 0)
                     colour = lerp(colour, RackLight(i, albedo, colour), _RackHighlight.w);
-                return OutputColour(lerp(saturate(colour), float3(.952,.96,.737), saturate(max(lamp.r,max(lamp.g,lamp.b))*2)));
+                #if defined(TAVERN_INTERIOR)
+                    float3 glow = lerp(float3(.946,.755,.453), float3(1,.906,.63), TavernBand(normalize(i.normal).y,-.22));
+                #else
+                    float3 glow = float3(.952,.96,.737);
+                #endif
+                return OutputColour(lerp(saturate(colour), glow, saturate(max(lamp.r,max(lamp.g,lamp.b))*2)));
             }
             ENDCG
         }
@@ -250,12 +276,31 @@ Shader "S/Arena/Tavern"
                 }
                 // Keep a single cel cut per light. Small flames can reach the table,
                 // while large fixtures stay local instead of washing out the aisle.
-                half energy = atten * saturate(incidence) * _TavernLightBand;
+                half energy = atten * saturate(incidence);
                 half small = 0;
                 #if defined(POINT) || defined(POINT_COOKIE)
                     small = step(.36, dot(unity_WorldToLight[0].xyz, unity_WorldToLight[0].xyz));
                 #endif
-                half pool = TavernBand(energy, lerp(.179, .112, small));
+                half bandWeight = _TavernLightBand;
+                half assigned = 1;
+                #if defined(SPOT)
+                    // RangeTruss has five stations at 2.8 m intervals, each with three downlights.
+                    // Assign each fragment to one fixture so ForwardAdd cannot double the cel band.
+                    float3 lamp = _WorldSpaceLightPos0.xyz;
+                    float station = clamp(round((-lamp.x - 11.36) / 2.8), 0, 4);
+                    float row = clamp(round((lamp.z + .32) / 5.466), -1, 1);
+                    float3 fixture = float3(-11.36 - station * 2.8, 5.96235 - abs(row) * 1.975, -.32 + row * 5.466);
+                    if (dot(lamp - fixture, lamp - fixture) < .0004)
+                    {
+                        float nearest = clamp(round((-i.world.x - 11.36) / 2.8), 0, 4);
+                        float z = i.world.z + .32;
+                        float lane = abs(z) < 3.76 ? 0 : sign(z);
+                        // Dedicated range lamps bypass the isolation of the hall lights.
+                        bandWeight = 1;
+                        assigned = (station == nearest && row == lane) ? 1 : 0;
+                    }
+                #endif
+                half pool = TavernBand(energy * bandWeight, lerp(.179, .112, small)) * assigned;
                 half glow = pool * lerp(.167,.135,small) * lerp(.91,1.28,_ArenaNightBlend);
                 return half4(pigment * lerp(_LightColor0.rgb, _LightColor0.rrr * half3(.99,.78,.7), .44 * (1-small)) * glow * _TavernFill, 0);
             }

@@ -124,6 +124,9 @@ namespace S.Battle
 #endif
         }
 
+        internal bool Reachable(Vector3 position) =>
+            current != null && current.Reachable(new Vector2(X(position.x), Z(position.z)));
+
         public Vector3 Steer(Vector3 position, Vector3 player, Vector3 forward)
         {
             if (current == null) return forward;
@@ -239,6 +242,14 @@ namespace S.Battle
             static bool Inside(Vector2 p) => p.x >= 1 && p.y >= 1 && p.x < Size + 1 && p.y < Size + 1;
             static int Index(Vector2 p) => (int)p.y * Stride + (int)p.x;
             static Vector2 Centre(int id) => new Vector2(id % Stride + .5f, id / Stride + .5f);
+
+            internal bool Reachable(Vector2 p)
+            {
+                p -= new Vector2(left, bottom);
+                if (!ready || !Inside(p)) return false;
+                int distance = cost[Index(p)];
+                return distance >= 0 && distance < int.MaxValue;
+            }
 
             internal Vector3 Steer(Vector2 p, Vector2 goal, Vector3 forward)
             {

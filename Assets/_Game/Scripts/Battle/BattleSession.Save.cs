@@ -70,6 +70,7 @@ namespace S.Battle
             public MapPhase phase;
             public ScreenState screen;
             public WaveTimeline.Snapshot timeline;
+            public EnemyRegistry.PackState pack;
             public int regular, elites;
             public bool boss, bell, hasContract, thirdPerson;
             public ContractKind contract;
@@ -86,7 +87,7 @@ namespace S.Battle
         bool saving, saveRequested;
         float nextSave;
 
-        Snapshot CaptureBattle()
+        internal Snapshot CaptureBattle()
         {
             var order = new string[MapRoute.Length];
             for (int i = 0; i < order.Length; i++) order[i] = context.Route[i];
@@ -112,7 +113,7 @@ namespace S.Battle
                 water = Run.WaterPoints, fusion = Run.FusionCharges, attempts = Run.MergeAttempts,
                 bag = Item.Capture(Run.Bag), weapons = weapons.ToArray(), active = playerView.WeaponPrefab.Frame,
                 damage = damageLedger.Capture(), phase = phase, screen = Screen,
-                timeline = Director.Capture(), regular = pendingRegular, elites = pendingElites, boss = pendingBoss,
+                timeline = Director.Capture(), pack = enemyRegistry.pack, regular = pendingRegular, elites = pendingElites, boss = pendingBoss,
                 bell = bellReady, hasContract = Contract != null, contract = Contract?.Kind ?? default,
                 progress = Contract?.Progress ?? 0, seconds = Contract?.Seconds ?? 0,
                 source = Reward, offers = Offers, selected = ChestSelected,
@@ -187,7 +188,8 @@ namespace S.Battle
             defeatedBosses = saved.bosses;
             phase = saved.phase;
             Director.Restore(saved.timeline);
-            pendingRegular = saved.regular;
+            enemyRegistry.pack = saved.pack;
+            pendingRegular = saved.timeline.version > 0 ? saved.regular : 0;
             pendingElites = saved.elites;
             pendingBoss = saved.boss;
             // Dying actors aren't spawned again. Clearing can finish immediately.
@@ -201,7 +203,7 @@ namespace S.Battle
                 if (!drop.pulled) FloatingBattlePickup.Restore(this, drop);
 
             bellReady = saved.bell;
-            if (saved.hasContract)
+            if (ContractsEnabled && saved.hasContract)
             {
                 Contract = Array.Find(ExchangeContract.Roll(saved.seed, Stage), c => c.Kind == saved.contract);
                 Contract.Restore(saved.progress, saved.seconds);

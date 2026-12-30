@@ -48,7 +48,9 @@ namespace S.Core
         internal void Restore(WaveTimeline.Snapshot state) => timeline.Restore(state);
 
         public int EliteKills => timeline.EliteKills;
-        public float BossRemaining => timeline.BossRemaining;
+        internal WaveTimeline Timeline => timeline;
+        public float Progress => timeline.Progress;
+        public bool BossPhase => timeline.BossPhase;
         public void RecordElite() => timeline.RecordElite();
         public void StartNextRound() => timeline.StartNextRound();
         public float Elapsed => timeline.Elapsed;
@@ -57,9 +59,9 @@ namespace S.Core
         public int WaveSize => timeline.WaveSize;
         public float Interval => timeline.Interval;
 
-        public RunDirector(SpawnRules rules, bool trial = false)
+        public RunDirector(SpawnRules rules, bool trial = false, int stage = 1)
         {
-            timeline = new WaveTimeline(rules, trial);
+            timeline = new WaveTimeline(rules, trial, stage);
         }
 
         public float SpawnHealth(bool boss, bool elite, bool bomber) =>

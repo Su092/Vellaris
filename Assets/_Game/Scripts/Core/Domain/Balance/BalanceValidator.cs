@@ -175,10 +175,11 @@ namespace S.Core.Balance
             {
                 Part.Split => effect.Count == 3 && effect.Bonus > 0f && effect.Radius > 0f &&
                     effect.Value >= 0f && effect.Value < 60f,
-                Part.Scatter => effect.Count == 3,
+                Part.Scatter => effect.Count == 3 && effect.DamageMul > 0f && effect.Bonus > 0f,
                 Part.Burst => effect.Count > 1,
                 Part.Trail => effect.Interval > 0f && effect.Radius > 0f && effect.Duration > 0f,
-                Part.ImpactRelay or Part.KillRelay or Part.Promote or Part.Volley => effect.Count > 0,
+                Part.ImpactRelay or Part.Promote or Part.Volley => effect.Count > 0,
+                Part.KillRelay => effect.Count > 0 && effect.Limit >= 1 && effect.Limit == (int)effect.Limit,
                 Part.Pull or Part.Refill => effect.Interval > 0f,
                 Part.FarShot => effect.Radius > effect.Value,
                 Part.TwinCast => effect.CostMul <= 1f,

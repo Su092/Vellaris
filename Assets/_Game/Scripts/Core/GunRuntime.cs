@@ -33,18 +33,21 @@ namespace S.Core
         internal ShotEffects Effects;
         internal bool Fragment, Returned, Prepaid, FixedAim, PassiveButterfly;
         internal ShotProgress Progress;
+        // Owned by one trigger, shared by its pellets, replays and downstream cores.
+        // A flight can restart (return shot, laser burst) without resetting these counts.
+        internal int[] RelayUses;
         internal int VisualVariant;
         internal object TrailKey;
         internal void StartFlight()
         {
-            Progress = Kind == Part.Magnet || ReturnDamage > 0f || Links?.Length > 0 ? new ShotProgress() : null;
+            Progress = Kind == Part.Magnet || ReturnDamage > 0f ? new ShotProgress() : null;
             TrailKey = Effects?.TrailRatio > 0f ? new object() : null;
         }
 
         // Summon attacks use their own damage ratio, not the carrier's impact
         // multiplier (or the Horn's multiplier for a mushroom wave).
         float summonRatio;
-        internal float SummonRate;
+        internal float SummonRate, CarrierScale;
         internal float FromBase(float ratio)
         {
             float scale = summonRatio > 0f ? summonRatio : GameDataCatalog.Current.GetAmmo(Kind, Level).DamageMultiplier;
@@ -61,7 +64,8 @@ namespace S.Core
             var attack = new Shot
             {
                 Kind = Kind, Level = Level, SourceFrame = SourceFrame, SummonerId = id,
-                Damage = FromBase(ratio) * (power / BaseDamage), summonRatio = ratio, BaseDamage = power,
+                Damage = FromBase(ratio) * (power / BaseDamage) / (CarrierScale > 0f ? CarrierScale : 1f),
+                summonRatio = ratio, BaseDamage = power,
                 Effects = Effects, Burn = Burn, Freeze = Freeze, Plague = Plague,
                 Lightning = Lightning, Blast = Blast, Area = Area, Duration = Duration,
                 Burst = 1, Pellets = 1, Spread = 1f, SidePelletScale = 1f
@@ -103,7 +107,12 @@ namespace S.Core
         public Shot ForPellet(int index)
         {
             var pellet = this;
-            if (index > 0) pellet.Damage *= SidePelletScale;
+            if (index > 0)
+            {
+                pellet.Damage *= SidePelletScale;
+                // Capped summons do not inherit the spread or burst of the carrier.
+                if (SummonCore != null) pellet.CarrierScale *= SidePelletScale;
+            }
             pellet.Pellets = 1;
             return pellet;
         }
@@ -137,7 +146,6 @@ namespace S.Core
 
     internal sealed class ShotProgress
     {
-        public int Impacts;
         public bool Returned, MagnetPaired;
     }
 
@@ -147,6 +155,18 @@ namespace S.Core
         public float DamageScale = 1f;
         public int BossThreshold, ImpactLimit;
         public bool OnKill => BossThreshold > 0;
+        internal int Slot;
+
+        internal bool Available(in Shot parent) => parent.RelayUses != null && parent.RelayUses[Slot] < ImpactLimit;
+
+        internal Shot Emit(in Shot parent)
+        {
+            parent.RelayUses[Slot]++;
+            var child = Right;
+            child.RelayUses = parent.RelayUses;
+            child.Damage *= DamageScale;
+            return child;
+        }
     }
 
     public sealed class GunRuntime

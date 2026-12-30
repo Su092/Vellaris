@@ -262,6 +262,9 @@ namespace S.EditorTools.Balance
                 Reject("Trials", s => s.TrimEnd() + "\n" + s.Split('\n')[1]);
                 Reject("EconomyAndWorld", s => Cell(s, "shopRefreshCost", "-1"));
                 Reject("SpawnRules", s => Cell(s, "farRadius", "0"));
+                Reject("AdventureStages", s => Cell(s, "seconds", "0"));
+                Reject("ThreatPhases", s => Cell(s, "budget", "-1"));
+                Reject("SpawnRules", s => Cell(s, "bossStageHpMul", "0.5"));
                 Reject("Parts", s => Cell(s, "textKey", "missing"));
                 var changed = Variant("EconomyAndWorld", s => Cell(s, "shopRefreshCost", "9"));
                 var source = GameDataCatalog.ReadDirectory(GameDataCatalog.DefaultBalanceDirectory);

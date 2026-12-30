@@ -92,8 +92,8 @@ public static class EnemyRosterCheck
         {
             var rules = new SpawnRules();
             rules.Apply(catalog.GetSpawnRule("Map0" + i));
-            CheckTimeline(rules, false);
-            CheckTimeline(rules, true);
+            CheckTimeline(rules, false, i);
+            CheckTimeline(rules, true, i);
         }
         Debug.Log($"ENEMY ROSTER PASS {scenes} scenes, all spawn tickets, 4 maps in normal and trial modes");
     }
@@ -447,29 +447,21 @@ public static class EnemyRosterCheck
         finally { Object.DestroyImmediate(obj); }
     }
 
-    static void CheckTimeline(SpawnRules rules, bool trial)
+    static void CheckTimeline(SpawnRules rules, bool trial, int stage)
     {
-        var run = new RunDirector(rules, trial);
-        var row = GameDataCatalog.Current.GetSpawnRule(rules.MapId);
-        float gap = rules.eliteInterval * (trial ? row.TrialEliteIntervalMul : 1f);
-        float next = trial ? Mathf.Min(gap, rules.firstElite) : rules.firstElite;
-        for (int t = 1; t <= rules.bossAt + 90; t++)
+        var run = new RunDirector(rules, trial, stage);
+        var spec = GameDataCatalog.Current.Adventure[stage];
+        int count = 0;
+        for (int t = 1; t <= spec.Seconds * 1.25f + 5; t++)
         {
             run.Tick(1, 0, out _, out int elites, out bool boss);
-            bool eliteTime = t >= next && t < rules.bossAt;
-            Check(boss == (t == rules.bossAt) && elites == (eliteTime ? 1 : 0), rules.MapId + " at " + t);
-            if (eliteTime) next += gap;
+            Check(boss == (t == spec.Seconds * 1.25f), "time fallback " + stage);
+            if (elites > 0)
+            {
+                Check(elites == 1 && count < spec.Elites.Length && run.Progress * 100 >= spec.Elites[count], "elite threshold");
+                count++;
+            }
         }
-        var jump = new RunDirector(rules, trial);
-        jump.Tick(rules.bossAt + 1, 0, out _, out int stale, out bool finale);
-        Check(finale && stale == 0, "Stale elite after time jump");
-        if (rules.EliteTarget <= 0) return;
-        var early = new RunDirector(rules, trial);
-        for (int k = 1; k <= rules.EliteTarget; k++)
-        {
-            early.RecordElite();
-            early.Tick(.1f, 0, out _, out _, out bool triggered);
-            Check(triggered == (k == rules.EliteTarget), "Wrong early finale");
-        }
+        Check(count == spec.Elites.Length, "missed elite");
     }
 }

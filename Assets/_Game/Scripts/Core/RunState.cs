@@ -59,6 +59,7 @@ namespace S.Core
         public bool Allows(Part kind) => roller.Allows(kind);
         public Part StartingBullet(Part preferred) => roller.StartingBullet(preferred);
 
+        internal ChainItem[] RestoreRack(ChainItem[] rack, Part frame) => inventory.RestoreRack(rack, frame);
         internal void EquipRack(ChainItem[] rack, Part frame) => inventory.EquipRack(rack, frame);
         internal void SetPracticeTier(int level) => inventory.SetPracticeTier(level);
         public void UseSlots(int count) => inventory.UseSlots(count);

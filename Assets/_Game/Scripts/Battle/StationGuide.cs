@@ -31,8 +31,9 @@ namespace S.Battle
                 Kind.Exit => new Color32(72, 255, 212, 255),
                 _ => Color.white
             };
-            minAlpha = kind == Kind.Station ? 0f : .72f;
-            width = kind == Kind.Chest ? 1.2f : kind == Kind.Station ? 1.65f : 2f;
+            bool site = kind == Kind.Station || kind == Kind.Exit;
+            minAlpha = site ? 0f : .72f;
+            width = kind == Kind.Chest ? 1.2f : site ? 1.65f : 2f;
             column = gameObject.AddComponent<LineRenderer>();
             column.sharedMaterial = game.GuideMaterial;
             column.shadowCastingMode = ShadowCastingMode.Off;

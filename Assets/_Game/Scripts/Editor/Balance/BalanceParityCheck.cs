@@ -163,8 +163,8 @@ namespace S.EditorTools.Balance
 
             // Verify RunState progression, inventory, fusion, discard, shop & RunDirector curve
             var state = new RunState(12345);
-            Require(state.Need == 15 && state.FreeBagSlots == 15, "Initial RunState mismatch");
-            state.AddXp(15);
+            Require(state.Need == 44 && state.FreeBagSlots == 15, "Initial RunState mismatch");
+            state.AddXp(state.Need);
             Require(state.Level == 2 && state.Pending == 1, "Level 2 progression mismatch");
             var rolled = state.Roll();
             Require(rolled.Length == 3 && state.TakeReward(rolled[0]) && state.FreeBagSlots == 14, "Reward take mismatch");
@@ -178,9 +178,9 @@ namespace S.EditorTools.Balance
             var trialDirector = new RunDirector(new SpawnRules(), trial: true);
             Require(Mathf.Approximately(director.SpawnHealth(false, false, false), 84f), "Normal HP baseline mismatch");
             Require(Mathf.Approximately(trialDirector.SpawnHealth(false, false, false), 168f), "Trial HP 2x mismatch");
-            Require(Mathf.Approximately(director.SpawnHealth(true, true, false), 1250f), "Boss HP baseline mismatch");
+            Require(Mathf.Approximately(director.SpawnHealth(true, true, false), 3000f), "Boss HP baseline mismatch");
 
-            Debug.Log($"BALANCE TSV PARITY PASS: all 12 TSV tables, {Parts.Count}x3 dual part texts, {frames.Count}x{Parts.Count}x3 weapon chains, 7 trials, and progression rules verified.");
+            Debug.Log($"BALANCE TSV PARITY PASS: all 14 TSV tables, {Parts.Count}x3 dual part texts, {frames.Count}x{Parts.Count}x3 weapon chains, 7 trials, and progression rules verified.");
         }
     }
 }
