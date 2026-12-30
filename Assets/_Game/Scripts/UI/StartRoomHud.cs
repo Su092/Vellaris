@@ -44,7 +44,7 @@ namespace S.UI
 
         void Update()
         {
-            if (Input.GetKeyDown(KeyCode.Escape)) HandleEscape();
+            if (!SceneLoadingView.IsLoading && Input.GetKeyDown(KeyCode.Escape)) HandleEscape();
         }
 
         void HandleEscape()

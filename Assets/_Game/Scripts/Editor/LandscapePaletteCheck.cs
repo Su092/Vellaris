@@ -275,7 +275,7 @@ public static class LandscapePaletteCheck
             spawned.Hit(float.MaxValue);
             Require(!palette.TargetIsNight, "Encounter failed to restore day");
             if (bossDue)
-                Require(battle.Screen == ScreenState.Victory && Time.timeScale == 0f, "Missing victory screen");
+                Require(battle.Playing && battle.Clearing && Time.timeScale == 1f, "Victory before final portal");
             while (palette.NightBlend > 0f) yield return null;
             Require(Shader.GetGlobalFloat("_ArenaNightBlend") == 0f, "Daylight did not reach the rendered scene");
         }

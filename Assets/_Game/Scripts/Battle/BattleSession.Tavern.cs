@@ -15,6 +15,33 @@ namespace S.Battle
         internal bool AtWeaponRack => RoomRack && roomRack.Engaged;
         internal Vector2 RackGaze => AtWeaponRack ? roomRack.Gaze : Vector2.zero;
 
+        bool CanUseRoomStation => RoomRack && isActiveAndEnabled && Playing &&
+            roomWalker.isActiveAndEnabled && roomRack.InStationReach(transform) && !IsRolling && !UIPointer;
+
+        (GameLanguage language, KeyCode key) stationBinding;
+        string stationPrompt;
+        string RoomInteractionPrompt
+        {
+            get
+            {
+                if (!CanUseRoomStation) return RoomRack ? roomRack.Prompt : null;
+                var key = GameSettings.Key(GameAction.Interact);
+                if (stationPrompt == null || stationBinding != (Loc.Current, key))
+                {
+                    stationBinding = (Loc.Current, key);
+                    stationPrompt = GameSettings.Caption(key) + "  " + Loc.T("battle.station");
+                }
+                return stationPrompt;
+            }
+        }
+
+        internal bool TryOpenRoomStation()
+        {
+            if (!CanUseRoomStation) return false;
+            OpenStationLoadout();
+            return true;
+        }
+
         internal bool TryMoveRackGaze(float yaw, float up)
         {
             if (!AtWeaponRack || !Playing || UIPointer || IsRolling || !roomRack.InReach(transform.position))

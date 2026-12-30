@@ -15,6 +15,7 @@ namespace S.Battle.UI
         public PartDetailView detail;
         public Button discard;
         public Button previousWeapon, nextWeapon;
+        public Sprite tabGlass, tabFill, pageArrow;
         public BattleHeldWeapon[] weaponChoices;
         BattleHeldWeapon[] available;
         int weaponIndex;
@@ -53,18 +54,11 @@ namespace S.Battle.UI
             weaponIndex = Array.FindIndex(available, choice => choice.Frame == weapon.Frame);
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
-            InventorySlotGrid.FitBagSlots(ref bag, game.Run.Bag.Length, game.IsPractice);
-            if (game.IsPractice && !tiers) BuildPracticeControls();
-            if (returnHint)
+            if (game.IsPractice) OpenCatalogue();
+            else
             {
-                ShowIconStyle();
-                LanguageFonts.Apply(returnHint);
-                returnHint.text = Loc.Format("station.back", GameSettings.Caption(GameAction.Bag));
-                for (int i = 0; i < tierLabels.Length; i++)
-                {
-                    LanguageFonts.Apply(tierLabels[i]);
-                    tierLabels[i].text = Loc.Format("station.tier", i + 1);
-                }
+                InventorySlotGrid.EnsureCapacity(ref bag, game.Run.Bag.Length);
+                LayoutTray(game.Run.Bag.Length);
             }
             LanguageFonts.Apply(discardLabel);
             discardLabel.text = HoldHint;
@@ -78,73 +72,173 @@ namespace S.Battle.UI
             }
         }
 
-        RectTransform tiers;
-        Text returnHint, iconCaption;
+        const int Columns = 10, PageSize = Columns * 2;
+        readonly List<int> cores = new List<int>(), plugins = new List<int>();
+        List<int> category;
+        int page;
+        int PageCount => Mathf.Max(1, (category.Count + PageSize - 1) / PageSize);
+        RectTransform catalogue;
+        Button coreTab, pluginTab, previousPage, nextPage;
+        Button[] tierButtons;
+        static readonly Color MutedTab = new Color32(155, 136, 175, 220);
 
-        internal void ShowIconStyle()
+        void OpenCatalogue()
         {
-            if (iconCaption) PartVisualLibrary.ShowIconStyle(iconCaption);
+            InventorySlotGrid.EnsureCapacity(ref bag, PageSize);
+            if (!catalogue) BuildCatalogue();
+            cores.Clear();
+            plugins.Clear();
+            var items = session.Run.Bag;
+            HighlightTier();
+            for (int i = 0; i < items.Length; i++)
+                (Parts.IsBullet(items[i].Kind) ? cores : plugins).Add(i);
+            ShowPage(cores.Count > 0 ? cores : plugins, 0);
         }
 
-        readonly Text[] tierLabels = new Text[ItemFusion.MaxLevel];
-
-        void BuildPracticeControls()
+        void BuildCatalogue()
         {
-            tiers = S.UI.MenuSettingsPanel.Place(layout, "靶场装配", 0, 474, 1360, 82);
-            var background = tiers.gameObject.AddComponent<Image>();
-            background.color = new Color32(65, 33, 54, 225);
-            background.raycastTarget = false;
-            Text Caption(Transform parent, string text, float x, int width)
+            catalogue = S.UI.MenuSettingsPanel.Place(layout, "Catalogue", 0, 0, 1920, 1080);
+            catalogue.SetSiblingIndex(detail.transform.GetSiblingIndex());
+
+            Text Caption(Transform parent, string text, float x, float y, int size)
             {
-                var label = S.UI.MenuSettingsPanel.Place(parent, "Label", x, 0, width, 64).gameObject.AddComponent<Text>();
+                var label = S.UI.MenuSettingsPanel.Place(parent, "Label", x, y, 150, 54).gameObject.AddComponent<Text>();
                 label.font = session.Menus.LocalizedFont;
-                label.fontSize = 26;
-                label.resizeTextForBestFit = true;
-                label.resizeTextMinSize = 14;
-                label.resizeTextMaxSize = 26;
+                label.fontSize = size;
                 label.alignment = TextAnchor.MiddleCenter;
                 label.color = PartVisualLibrary.IvoryInk;
                 label.raycastTarget = false;
                 label.text = text;
+                var shadow = label.gameObject.AddComponent<Shadow>();
+                shadow.effectColor = new Color32(62, 26, 55, 155);
+                shadow.effectDistance = new Vector2(1, -2);
                 return label;
             }
 
-            LocalizedText.Bind(Caption(tiers, "", -312, 720), "station.free");
-            returnHint = Caption(tiers, "", 564, 220);
-            var style = S.UI.MenuSettingsPanel.Place(layout, "IconStyle", 0, -405, 360, 64);
-            var surface = style.gameObject.AddComponent<Image>();
-            surface.color = PartVisualLibrary.RoseInk;
-            var toggle = style.gameObject.AddComponent<Button>();
-            toggle.targetGraphic = surface;
-            toggle.onClick.AddListener(session.Menus.ToggleIconStyle);
-            iconCaption = Caption(style, "", 0, 336);
-
-            var buttons = new Button[ItemFusion.MaxLevel];
-            void Select(int tier)
+            Button GlassButton(string name, float x, float y, float width, float height)
             {
-                if (Dragging) return;
-                FinishMotions();
-                session.SelectPracticeTier(tier);
-                for (int j = 0; j < buttons.Length; j++)
-                {
-                    bool selected = tier == j + 1;
-                    buttons[j].image.color = selected ? new Color32(164, 233, 205, 255) : PartVisualLibrary.RoseInk;
-                    buttons[j].GetComponentInChildren<Text>().color = selected ? PartVisualLibrary.PlumInk : PartVisualLibrary.IvoryInk;
-                }
-                Refresh();
+                var rect = S.UI.MenuSettingsPanel.Place(catalogue, name, x, y, width, height);
+                var fill = rect.gameObject.AddComponent<Image>();
+                fill.sprite = tabFill;
+                var glass = S.UI.MenuSettingsPanel.Place(rect, "Glass", 0, 0, width * 1.06f, height * 1.125f).gameObject.AddComponent<Image>();
+                glass.sprite = tabGlass;
+                glass.raycastTarget = false;
+                var button = rect.gameObject.AddComponent<Button>();
+                button.targetGraphic = fill;
+                return button;
             }
-            for (int i = 0; i < buttons.Length; i++)
+
+            Button Tab(string name, string key, float x, List<int> items)
+            {
+                var button = GlassButton(name, x, 78, 168, 64);
+                LocalizedText.Bind(Caption(button.transform, "", 0, 2, 32), key, true);
+                button.onClick.AddListener(() =>
+                {
+                    if (category == items || Dragging) return;
+                    ShowPage(items, 0);
+                    Refresh();
+                });
+                return button;
+            }
+
+            Button Arrow(string name, string key, int step)
+            {
+                var rect = S.UI.MenuSettingsPanel.Place(catalogue, name, step * 778, -134, 86, 86);
+                var arrow = rect.gameObject.AddComponent<Image>();
+                arrow.sprite = pageArrow;
+                arrow.preserveAspect = true;
+                rect.localRotation = Quaternion.Euler(0, 0, step * 90);
+                var button = rect.gameObject.AddComponent<Button>();
+                button.targetGraphic = arrow;
+                button.onClick.AddListener(() => TurnPage(step));
+                Caption(catalogue, key, step * 778, -203, 28);
+                return button;
+            }
+
+            coreTab = Tab("Cores", "station.cores", -557, cores);
+            pluginTab = Tab("Plugins", "station.plugins", -360, plugins);
+            previousPage = Arrow("Previous", "Q", -1);
+            nextPage = Arrow("Next", "E", 1);
+            tierButtons = new Button[ItemFusion.MaxLevel];
+            for (int i = 0; i < tierButtons.Length; i++)
             {
                 int tier = i + 1;
-                float step = 400f / buttons.Length;
-                var rect = S.UI.MenuSettingsPanel.Place(tiers, "取用等级 " + tier, 48 + step * (i + .5f), 0, step - 8, 58);
-                var image = rect.gameObject.AddComponent<Image>();
-                var button = buttons[i] = rect.gameObject.AddComponent<Button>();
-                button.targetGraphic = image;
-                button.onClick.AddListener(() => Select(tier));
-                tierLabels[i] = Caption(rect, "", 0, (int)step);
+                float x = 524f + (i - (tierButtons.Length - 1) * .5f) * 90f;
+                var button = tierButtons[i] = GlassButton("Tier " + tier, x, -355, 80, 48);
+                button.navigation = new Navigation { mode = Navigation.Mode.None };
+                var label = Caption(button.transform, PartVisualLibrary.TierLabel(tier), 0, 1, 25);
+                LanguageFonts.ApplyButton(label);
+                label.rectTransform.sizeDelta = new Vector2(76, 44);
+                label.resizeTextForBestFit = true;
+                label.resizeTextMinSize = 16;
+                label.resizeTextMaxSize = 25;
+                button.onClick.AddListener(() => SetPracticeTier(tier));
             }
-            Select(session.Run.Bag[0].Level);
+        }
+
+        void Update()
+        {
+            if (!session || !session.IsPractice || session.Screen != ScreenState.Bag || Dragging) return;
+            if (Input.GetKeyDown(KeyCode.Q)) TurnPage(-1);
+            else if (Input.GetKeyDown(KeyCode.E)) TurnPage(1);
+        }
+
+        void HighlightTier()
+        {
+            int tier = session.Run.Bag[0].Level;
+            for (int i = 0; i < tierButtons.Length; i++)
+            {
+                bool active = tier == i + 1;
+                tierButtons[i].image.color = active ? Color.white : MutedTab;
+                tierButtons[i].transform.localScale = Vector3.one * (active ? 1.06f : .96f);
+            }
+        }
+
+        void SetPracticeTier(int tier)
+        {
+            if (Dragging || session.Run.Bag[0].Level == tier) return;
+            FinishMotions();
+            session.SelectPracticeTier(tier);
+            HighlightTier();
+            Refresh();
+        }
+
+        internal void TurnPage(int step)
+        {
+            if (Dragging || !session.IsPractice || PageCount <= 1) return;
+            ShowPage(category, (page + step + PageCount) % PageCount);
+            Refresh();
+        }
+
+        void ShowPage(List<int> items, int number)
+        {
+            FinishMotions();
+            ClearRejection();
+            category = items;
+            page = number;
+            coreTab.image.color = items == cores ? Color.white : MutedTab;
+            pluginTab.image.color = items == plugins ? Color.white : MutedTab;
+            previousPage.interactable = nextPage.interactable = PageCount > 1;
+
+            LayoutTray(Mathf.Min(PageSize, items.Count - page * PageSize));
+        }
+
+        void LayoutTray(int count)
+        {
+            int columns = count > Columns ? (count + 1) / 2 : count;
+            for (int i = 0; i < bag.Length; i++)
+            {
+                var rect = bag[i].root;
+                if (i < count)
+                {
+                    int row = i / columns;
+                    int used = Mathf.Min(columns, count - row * columns);
+                    float x = (i % columns - (used - 1) * .5f) * 127f;
+                    rect.anchoredPosition = new Vector2(x, count > Columns ? -78 - row * 130 : -143);
+                    rect.localScale = Vector3.one * .81f;
+                }
+                rect.gameObject.SetActive(i < count);
+            }
         }
 
         void Awake()
@@ -277,11 +371,19 @@ namespace S.Battle.UI
                 Bind(slot, run.At(i), i);
             }
             int bagBase = run.Equipment.Length;
-            for (int i = 0; i < bag.Length; i++)
+            if (session.IsPractice)
             {
-                bag[i].root.gameObject.SetActive(i < run.Bag.Length);
-                if (i < run.Bag.Length) Bind(bag[i], run.At(bagBase + i), bagBase + i);
+                // The visible slots are reused. Drag, quick equip and motion all use the original bag index.
+                int offset = page * PageSize;
+                for (int i = 0; i < PageSize && offset + i < category.Count; i++)
+                {
+                    int index = category[offset + i];
+                    Bind(bag[i], run.Bag[index], bagBase + index);
+                }
+                return;
             }
+            for (int i = 0; i < run.Bag.Length; i++)
+                Bind(bag[i], run.Bag[i], bagBase + i);
         }
 
         void Bind(BattlePauseView.Slot slot, ChainItem item, int index)
@@ -353,7 +455,12 @@ namespace S.Battle.UI
             if (fullArea) fullArea.enabled = false;
         }
 
-        BattlePauseView.Slot SlotAt(int index) => index < equipment.Length ? equipment[index] : bag[index - equipment.Length];
+        BattlePauseView.Slot SlotAt(int index)
+        {
+            if (index < equipment.Length) return equipment[index];
+            int bagIndex = index - equipment.Length;
+            return bag[session.IsPractice ? category.IndexOf(bagIndex) - page * PageSize : bagIndex];
+        }
 
         void MovePart(int from, int to, bool animateFlight)
         {

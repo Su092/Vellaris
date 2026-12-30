@@ -73,9 +73,11 @@ namespace S.Battle.UI
             {
                 if (!back.interactable) return;
                 back.interactable = false;
-                S.UI.StartMenuPlay.LoadStartRoom();
+                if (won) Destroy(gameObject);
+                else S.UI.StartMenuPlay.LoadStartRoom();
             }
             back.onClick.AddListener(ReturnToRoom);
+            if (won) S.UI.SceneLoadingView.HoldForVictory(this);
             StartCoroutine(Reveal(shade, heading, won, back));
         }
 
@@ -84,6 +86,10 @@ namespace S.Battle.UI
             var panel = layout.GetComponent<CanvasGroup>();
             panel.alpha = 0f;
             panel.blocksRaycasts = panel.interactable = back.interactable = false;
+
+            shade.color = Color.clear;
+            if (won)
+                while (!S.UI.SceneLoadingView.Covered) yield return null;
 
             resultCue = Instantiate(heading, transform, false);
             resultCue.name = "Result cue";
@@ -107,7 +113,7 @@ namespace S.Battle.UI
                 accent.a = appear * (1f - reveal);
                 resultCue.color = accent;
                 rect.anchoredPosition = Vector2.down * ((1f - appear) * 14f * layout.localScale.y);
-                veil.a = appear * Mathf.Lerp(.54f, .3f, reveal);
+                veil.a = appear * Mathf.Lerp(.54f, won ? .52f : .3f, reveal);
                 shade.color = veil;
                 panel.alpha = reveal;
                 yield return null;
@@ -115,7 +121,7 @@ namespace S.Battle.UI
             }
 
             Destroy(resultCue.gameObject);
-            shade.color = new Color32(0, 0, 0, 77);
+            shade.color = new Color32(0, 0, 0, won ? (byte)133 : (byte)77);
             panel.alpha = 1f;
             panel.blocksRaycasts = panel.interactable = back.interactable = true;
             S.UI.MenuNavigation.Open(back);

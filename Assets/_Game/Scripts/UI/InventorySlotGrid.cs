@@ -7,7 +7,29 @@ namespace S.Battle.UI
 {
     internal static class InventorySlotGrid
     {
-        internal static void FitBagSlots(ref Slot[] slots, int capacity, bool practice = false)
+        internal static void EnsureCapacity(ref Slot[] slots, int capacity)
+        {
+            if (slots.Length >= capacity) return;
+            var template = slots[0];
+            int originalCount = slots.Length;
+            Array.Resize(ref slots, capacity);
+            for (int i = originalCount; i < capacity; i++)
+            {
+                var root = UnityEngine.Object.Instantiate(template.root, template.root.parent);
+                root.SetSiblingIndex(slots[i - 1].root.GetSiblingIndex() + 1);
+                root.name = "Slot " + (i + 1);
+                slots[i] = new Slot
+                {
+                    root = root,
+                    target = root.GetComponent<PartSlotTarget>(),
+                    frame = root.Find("Quality").GetComponent<Image>(),
+                    icon = root.Find("Part").GetComponent<Image>(),
+                    levelText = root.GetComponentInChildren<Text>(true)
+                };
+            }
+        }
+
+        internal static void FitBagSlots(ref Slot[] slots, int capacity)
         {
             if (slots.Length >= capacity) return;
             var template = slots[0];
@@ -27,29 +49,12 @@ namespace S.Battle.UI
             var cell = new Vector2(width / columns, height / rows);
             float scale = Mathf.Min(1f, cell.x / size.x, cell.y / size.y) * .90f;
             var origin = topLeft + new Vector2(-size.x + cell.x, size.y - cell.y) * .5f;
-            int originalCount = slots.Length;
-            Array.Resize(ref slots, capacity);
+            EnsureCapacity(ref slots, capacity);
             for (int i = 0; i < capacity; i++)
             {
-                if (i >= originalCount)
-                {
-                    var root = UnityEngine.Object.Instantiate(template.root, template.root.parent);
-                    root.SetSiblingIndex(slots[i - 1].root.GetSiblingIndex() + 1);
-                    root.name = "Slot " + (i + 1);
-                    slots[i] = new Slot
-                    {
-                        root = root,
-                        target = root.GetComponent<PartSlotTarget>(),
-                        frame = root.Find("Quality").GetComponent<Image>(),
-                        icon = root.Find("Part").GetComponent<Image>(),
-                        levelText = root.GetComponentInChildren<Text>(true)
-                    };
-                }
                 slots[i].root.localScale = Vector3.one * scale;
                 int row = i / columns;
-                int used = Mathf.Min(columns, capacity - row * columns);
-                float inset = practice ? (columns - used) * .5f : 0f;
-                slots[i].root.anchoredPosition = origin + new Vector2((i % columns + inset) * cell.x, -row * cell.y);
+                slots[i].root.anchoredPosition = origin + new Vector2(i % columns * cell.x, -row * cell.y);
             }
         }
     }

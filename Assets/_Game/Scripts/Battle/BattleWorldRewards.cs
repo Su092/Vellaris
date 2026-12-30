@@ -121,9 +121,9 @@ namespace S.Battle
                 shopCursor = Math.Max(state.shops.Length, Array.FindAll(shopNodes, Due).Length);
             }
             bossDeath = state.hasBossDeath ? state.bossDeath : (Vector3?)null;
-            if (state.exit && !game.FinalStage)
+            if (state.exit)
             {
-                string other = game.CanOfferAlternate(state.alternateMap) ? state.alternateMap : null;
+                string other = !game.FinalStage && game.CanOfferAlternate(state.alternateMap) ? state.alternateMap : null;
                 PlacePortals(state.portal, state.portalYaw, other, state.alternatePortal);
             }
             foreach (var position in state.stations) RegisterStation(Place(stationPrefab, position));

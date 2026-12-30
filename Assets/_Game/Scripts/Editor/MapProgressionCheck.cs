@@ -41,7 +41,7 @@ public static class MapProgressionCheck
         throw new InvalidOperationException("Missing exit roll");
     }
 
-    static void CheckPortal(Transform portal)
+    static void CheckPortal(Transform portal, Material tavern = null)
     {
         var veil = portal.GetComponentsInChildren<MeshRenderer>().Single();
         var props = new MaterialPropertyBlock();
@@ -50,7 +50,10 @@ public static class MapProgressionCheck
             veil.sharedMaterial.shader.name == "S/StartRoom/C1 Vortex" &&
             !ShaderUtil.ShaderHasError(veil.sharedMaterial.shader) && props.GetFloat("_BattleExit") == 1f,
             "expected frameless C1 vortex");
-        var tint = Color.Lerp(props.GetColor("_Current"), Color.white, .22f);
+        Check(tavern ? veil.sharedMaterial == tavern && props.GetFloat("_MapPalette") == 0f &&
+                !props.HasColor("_Current") && !props.HasColor("_Porcelain") : props.GetFloat("_MapPalette") == 1f,
+            "wrong destination palette");
+        var tint = Color.Lerp(tavern ? tavern.GetColor("_Current") : props.GetColor("_Current"), Color.white, .22f);
         var beam = portal.Find("Exit guide").GetComponent<LineRenderer>().startColor;
         beam.a = 1f;
         Check(Vector4.Distance(tint, beam) < .015f, "exit beam palette");
@@ -274,6 +277,8 @@ public static class MapProgressionCheck
         setup.SetPickupRadiusBonus(1.25f);
         S.AppServices.PreparationStore.Save(setup);
         var portal = Object.FindAnyObjectByType<StartRoomPortal>();
+        var tavernVeil = portal.transform.Find("C1_MoonGate").GetComponent<MeshRenderer>().sharedMaterial;
+        Check(tavernVeil, "missing tavern veil");
         var controller = Camera.main.GetComponentInParent<CharacterController>();
         controller.enabled = false;
         var portalCenter = portal.InteractionPoint;
@@ -284,7 +289,7 @@ public static class MapProgressionCheck
         Check((flags & CollisionFlags.Sides) != 0 && controller.transform.position.z < portalCenter.z,
             "player walked through the start portal");
         S.AppServices.RunContext.TestSeed = 731;
-        Check(portal.TryInteract() && !portal.TryInteract(),"start portal");
+        Check(portal.TryInteract() && !portal.TryInteract() && SceneLoadingView.PortalActive, "start portal");
         var seen = new HashSet<string>();
         string expectedMap = null;
         RunState run = null;
@@ -370,13 +375,63 @@ public static class MapProgressionCheck
             Check(game.Kills == before + 1 && !boss.Hit(1),"kill count");
             if (stage == 4)
             {
-                Check(game.Screen == ScreenState.Victory && !game.ExitPortal && game.Offers == null &&
-                    game.Hud.GetComponentInChildren<BattleSettlementView>() && !game.Travel(),"final victory");
+                step = "tavern portal";
+                Check(game.Playing && game.Clearing && !game.Travel(), "settled on boss death");
+                while (game.Clearing) yield return null;
+                Check(game.CanExit && game.ExitPortal && !game.AlternatePortal && game.Offers == null &&
+                    !Object.FindAnyObjectByType<BattleSettlementView>(), "final exit before settlement");
+                CheckPortal(game.ExitPortal, tavernVeil);
                 Check(game.DamageFor(active) > damage,"final blow");
+                int finalKills = game.Kills;
+                controller = game.GetComponent<CharacterController>();
+                controller.enabled = false;
+                game.transform.position = game.ExitPortal.position - game.ExitPortal.forward * 1.1f;
+                controller.enabled = true;
+                Physics.SyncTransforms();
+                game.InteractNearby();
+                Check(game.Screen == ScreenState.Victory && SceneLoadingView.PortalActive && !game.Travel(),
+                    "final portal interaction");
+                var overlay = Object.FindAnyObjectByType<SceneLoadingView>().GetComponent<Image>().material;
+                Check(overlay.GetFloat("_MapPalette") == 0f &&
+                    overlay.GetColor("_Current") == tavernVeil.GetColor("_Current") &&
+                    overlay.GetColor("_Porcelain") == tavernVeil.GetColor("_Porcelain"), "return overlay palette");
+                Debug.Log("TAVERN PORTAL PALETTE PASS");
+                var origin = overlay.GetVector("_Origin");
+                var gate = game.ExitPortal.GetComponentInChildren<MeshRenderer>().transform;
+                var position = gate.position;
                 float fade = Time.unscaledTime + .45f;
                 while (Time.unscaledTime < fade) yield return null;
                 Check(sound.Pools.All(p => p.voices.All(v => !v.Active)), "victory sound leak");
                 Debug.Log("SFX PROGRESSION PASS");
+                Check(!SceneLoadingView.Covered, "skipped expansion");
+                var report = Object.FindAnyObjectByType<BattleSettlementView>();
+                float expansion = overlay.GetFloat("_Expand");
+                while (!SceneLoadingView.Covered)
+                {
+                    Check(gate.position == position && overlay.GetVector("_Origin") == origin, "portal moved");
+                    Check(overlay.GetFloat("_Expand") >= expansion, "portal expansion reversed");
+                    expansion = overlay.GetFloat("_Expand");
+                    Check(report.layout.GetComponent<CanvasGroup>().alpha == 0f, "early settlement");
+                    yield return null;
+                }
+                Check(overlay.GetFloat("_Expand") == 1f, "incomplete expansion");
+                Debug.Log("FIXED PORTAL EXPANSION PASS");
+                Check(game && report && !Object.FindAnyObjectByType<StartRoomHud>() &&
+                    report.layout.Find("Summary/Kills/Value").GetComponent<Text>().text == finalKills.ToString(),
+                    "missing report during transfer");
+                var back = report.layout.Find("Return").GetComponent<Button>();
+                while (!back.interactable) yield return null;
+                report.statistics.onClick.Invoke();
+                Check(report.breakdown.gameObject.activeSelf && game && SceneLoadingView.PortalActive,
+                    "left arena before dismissing damage details");
+                back.onClick.Invoke();
+                while (game) yield return null;
+                Check(SceneLoadingView.PortalActive && !report, "missing outward dissolve");
+                while (SceneLoadingView.IsLoading) yield return null;
+                var tavern = Object.FindAnyObjectByType<StartRoomHud>();
+                Check(tavern && tavern.GetComponent<S.Player.LandscapeWalkTest>().enabled &&
+                    Time.timeScale == 1f, "tavern controls not restored");
+                Debug.Log("PORTAL EXPAND -> SETTLEMENT -> TAVERN REVEAL PASS");
                 yield break;
             }
             step = "reward " + stage;
@@ -470,7 +525,7 @@ public static class MapProgressionCheck
             Debug.Log("EXIT WALL AND BEAM PASS");
             if (stage == 2) S.AppServices.RunContext.SimulateFailedArrival = true;
             game.InteractNearby();
-            Check(game.Screen == ScreenState.Loading && !game.Travel(),"portal interaction");
+            Check(game.Screen == ScreenState.Loading && SceneLoadingView.PortalActive && !game.Travel(),"portal interaction");
             while (game) yield return null;
             if (stage == 2)
             {

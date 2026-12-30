@@ -4,6 +4,7 @@ Shader "S/Battle/Enemy Ink"
     {
         _MainTex ("Body and eye atlas", 2D) = "black" {}
         [PerRendererData] _StatusInk ("Burn, plague, frost, frozen", Vector) = (0,0,0,0)
+        [PerRendererData] _BossSignal ("Glint strength, awakened, time, ground Y", Vector) = (0,0,0,0)
         _Liquid ("Liquid finish", Range(0,1)) = 0
         [PerRendererData] _HitFlash ("Hit flash", Range(0,1)) = 0
     }
@@ -22,7 +23,7 @@ Shader "S/Battle/Enemy Ink"
 
             sampler2D _MainTex;
             float4 _MainTex_ST;
-            float4 _StatusInk;
+            float4 _StatusInk, _BossSignal;
             float _Liquid, _ArenaNightBlend, _HitFlash;
 
             struct Varyings
@@ -103,6 +104,19 @@ Shader "S/Battle/Enemy Ink"
                 colour *= lerp(1.0, .85, _ArenaNightBlend);
                 float3 eyeCoral = EnemyEyeCoral(_ArenaNightBlend);
                 colour = lerp(colour, eyeCoral, eye);
+                if (_BossSignal.y > .5 && _BossSignal.x > 0)
+                {
+                    // Only the moving reflection adds light. Keep the eyes and base ink intact.
+                    float edge = pow(1-saturate(abs(dot(n,normalize(UnityWorldSpaceViewDir(i.world))))),3.7);
+                    float height = i.world.y - _BossSignal.w;
+                    float wave = height*.76 + .13*i.local.x + .047*sin(i.local.y*4+i.local.x*3) - _BossSignal.z*.82;
+                    float d = abs(frac(wave)-.5);
+                    float aa = min(.022, fwidth(wave)*.5);
+                    float streak = 1-smoothstep(.006,.026+aa,d);
+                    float halo = 1-smoothstep(.014,.085+aa,d);
+                    float glint = (.64+.36*sqrt(edge))*(1-eye)*_BossSignal.x;
+                    colour += (float3(218,22,12)*streak + float3(74,2,1)*halo)*glint;
+                }
                 float3 flash = lerp(float3(255,128,115), float3(255,239,210), lit);
                 colour = lerp(colour, flash, smoothstep(0.0, 0.8, _HitFlash));
                 return OutputColour(colour / 255.0);

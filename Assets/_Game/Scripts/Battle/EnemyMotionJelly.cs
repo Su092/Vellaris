@@ -43,7 +43,7 @@ namespace S.Battle
             float depth = side * side * stretch / width;
             bounce.localScale = Vector3.Scale(baseScale, new Vector3(width, vertical, depth));
             var lag = Vector3.ClampMagnitude(model.InverseTransformDirection(jelly.momentum - worldDrive), 1f);
-            var shift = lag * .046f - heading * (.048f * surge);
+            var shift = lag * .046f - heading * (.048f * surge) + push * .04f;
             shift.x += weight * .023f;
             shift.y = 0f;
             bounce.position = model.TransformPoint(shift * height);
@@ -52,6 +52,7 @@ namespace S.Battle
             var balance = pose.Hips * .4f + pose.Chest * .52f + gaze * .37f + lean * 8f;
             balance.x += drive.z * (3.2f + 4.1f * surge) + 9f * g.power;
             balance.z -= weight * 4.3f + drive.x * 3.2f;
+            balance += HitReaction.Tilt(push) * 15f;
             var tilt = new Vector3(balance.x, 0, balance.z) * .94f;
             balance -= tilt;
             core.Turn(balance);
@@ -63,7 +64,7 @@ namespace S.Battle
                 {
                     // Carry the eyes with the late-moving crown, even when a turn
                     // or a sudden stop sends the top past the base.
-                    j.Shift((lag * .044f + heading * (.042f * surge) + Vector3.up * (.16f * follow)) * height);
+                    j.Shift((push * .06f + lag * .044f + heading * (.042f * surge) + Vector3.up * (.16f * follow)) * height);
                     j.Bend(gaze * .58f + pose.Head * .59f + lean * 10f + tilt * .68f +
                         Vector3.right * (follow * 23f + 8f * g.power), 17f, 21f, dt, fresh);
                 }

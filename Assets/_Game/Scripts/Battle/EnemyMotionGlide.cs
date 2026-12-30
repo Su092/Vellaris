@@ -39,12 +39,12 @@ namespace S.Battle
                 switch (j.part)
                 {
                     case Part.NeckLow:
-                        j.Bend(new Vector3(23f * lead.power, -beat * 6f, sway * beat),
+                        j.Bend(new Vector3(23f * lead.power, -beat * 6f, sway * beat) + HitReaction.Tilt(push) * 14f,
                             31f, 26f, dt, fresh);
                         break;
                     case Part.NeckHigh:
                         j.Bend(new Vector3(16f * lead.power, 5f * tipBeat, -sway * tipBeat)
-                            + .24f * look, 27f, 23f, dt, fresh);
+                            + .24f * look + HitReaction.Tilt(push) * 10f, 27f, 23f, dt, fresh);
                         break;
                     case Part.Head:
                         // Counter-rotate the wide hood to keep the eyes on the target.

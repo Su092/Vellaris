@@ -13,7 +13,7 @@ namespace S.Battle
     }
 
     [DefaultExecutionOrder(-50)]
-    public sealed class BattleEnemy : MonoBehaviour
+    public sealed partial class BattleEnemy : MonoBehaviour
     {
         internal const float BoxScale = .90f;
         const float DefaultLocomotionPace = .85f;
@@ -62,7 +62,10 @@ namespace S.Battle
         SummonThreat threat;
         internal SummonAgent AggroTarget => threat.Target;
         internal int ForcedThreat => threat.Priority;
-        internal void Taunt(SummonAgent ram) => threat.Force(ram);
+        internal void Taunt(SummonAgent ram)
+        {
+            if (!Armored) threat.Force(ram, controlScale);
+        }
         Vector3 AttackAim => AggroTarget?.Aim ?? session.PlayerAimPosition;
 
         // Mirrored status fields preserved for diagnostics and automated reflection checks.
@@ -195,6 +198,7 @@ namespace S.Battle
             damage = stats.BaseDamage * (1f + mapRule.DmgThreatBonus * threat);
             speed = stats.MoveSpeed * locomotionPace;
             reach = spec.role == EnemyRole.Melee ? radius + stats.ReachOffset : stats.ReachOffset;
+            ResetBoss();
             Play(spec.walk);
         }
 
@@ -202,6 +206,7 @@ namespace S.Battle
         internal struct Snapshot
         {
             public int rosterIndex, focus;
+            public BossState bossState;
             public EnemyStatusController.Snapshot status;
             public Vector3 position, strafe, knockbackVelocity;
             public Quaternion rotation;
@@ -212,7 +217,7 @@ namespace S.Battle
         internal Snapshot Capture(int index) => new Snapshot
         {
             rosterIndex = index, boss = IsBoss, bossAdd = BossAdd, position = motor.position, rotation = motor.rotation,
-            status = status.Capture(),
+            status = status.Capture(), bossState = bossState,
             hp = Hp, maxHp = MaxHp, damage = damage, cooldown = cooldown, firstAttackDelay = FirstAttackDelay, focus = focusHits, focusLeft = Mathf.Max(0f, focusEnd - Time.time),
             attacking = attacking, resolved = resolved, attackAge = clip == spec.hit ? interruptedClipAge : clipAge,
             strafeLeft = strafeLeft, strafe = strafe, knockbackVelocity = knockbackVelocity
@@ -236,6 +241,7 @@ namespace S.Battle
             strafe = saved.strafe;
             knockbackVelocity = saved.knockbackVelocity;
             motor.rotation = saved.rotation;
+            if (IsBoss) RestoreBoss(saved.bossState);
             if (attacking) Play(spec.attack, saved.attackAge);
             if (attacking && !resolved && spec.role == EnemyRole.Bomber)
                 warning.Begin(session.Sounds, this, spec.attack.length * spec.impactTime, saved.attackAge);
@@ -295,7 +301,11 @@ namespace S.Battle
             motion.Reset(Mathf.RoundToInt(probeLeft * 10000000f) ^ SpawnVersion, stats.CycleMeters);
         }
 
-        void OnDestroy() => motion?.Dispose();
+        void OnDestroy()
+        {
+            motion?.Dispose();
+            bossFx?.Dispose();
+        }
 
         void BuildModel()
         {
@@ -352,6 +362,11 @@ namespace S.Battle
             Vector3 p = motor.position;
             if (session.Snow && spec.hoverHeight <= 0f) session.Snow.TrackEnemy(p, radius, ref lastSnowStep);
             float dt = Time.fixedDeltaTime;
+            if (Armored)
+            {
+                BossMotor(dt);
+                return;
+            }
             Vector3 velocity = desiredVelocity;
             if (knockbackVelocity.sqrMagnitude > 0f)
             {
@@ -375,6 +390,7 @@ namespace S.Battle
 
         void OnDisable()
         {
+            bossFx?.Clear();
             if (session) warning.Cancel(session.Sounds);
             if (session && session.Contours && spec != null && (spec.elite || IsBoss)) session.Contours.Untrack(body);
             if (!PracticeTarget && session && session.Crowd) session.Crowd.Remove(crowdAgent);
@@ -462,7 +478,7 @@ namespace S.Battle
             if (dead || status.IsFrozen) return;
 
             poseElapsed += dt;
-            clipAge += dt;
+            clipAge += clip == spec.hit ? dt / controlScale : dt;
             if (clip == spec.hit)
             {
                 SamplePose(Mathf.Min(clipAge, clip.length));
@@ -480,6 +496,7 @@ namespace S.Battle
             delta.y = 0f;
             float distance = delta.magnitude;
             Vector3 forward = delta.normalized;
+            if (IsBoss && TickBoss(dt, forward, distance)) return;
             if (attacking)
             {
                 if (!resolved && spec.role == EnemyRole.Ranged) Face(forward);
@@ -551,17 +568,17 @@ namespace S.Battle
 
         internal void PullToward(Vector3 point, float pullSpeed)
         {
-            if (!PracticeTarget) status.PullToward(motor.position, point, pullSpeed);
+            if (!dead && !Armored && !PracticeTarget) status.PullToward(motor.position, point, pullSpeed * controlScale);
         }
 
         internal void PullPulse(Vector3 point, float speed, float duration)
         {
-            if (!dead && !PracticeTarget) status.PullPulse(point, speed, duration);
+            if (!dead && !Armored && !PracticeTarget) status.PullPulse(point, speed * controlScale, duration);
         }
 
         internal void Bowl(Shot shot, Vector3 direction)
         {
-            if (dead || PracticeTarget) return;
+            if (dead || Armored || PracticeTarget) return;
             direction = Vector3.ProjectOnPlane(direction, Vector3.up).normalized;
             if (direction.sqrMagnitude < .01f) return;
             var fx = shot.Effects;
@@ -582,7 +599,7 @@ namespace S.Battle
                 collisionShot = default;
                 float amount = shot.Damage * shot.Effects.CollisionDamage;
                 session.Combat.Secondary(shot, other, amount, DamageKind.Collision, step.normalized);
-                session.Combat.Secondary(shot, this, amount, DamageKind.Collision);
+                session.Combat.Secondary(shot, this, amount, DamageKind.Collision, reactionDirection: -step.normalized);
                 return;
             }
         }
@@ -613,11 +630,14 @@ namespace S.Battle
             if (!dead) SetStatusInk(ink);
         }
 
-        internal void SlowFor(float seconds) => status.SlowFor(seconds);
+        internal void SlowFor(float seconds)
+        {
+            if (!Armored) status.SlowFor(seconds * controlScale);
+        }
 
         internal void PushOutward(Vector3 direction, float distance)
         {
-            if (!dead) knockbackVelocity = direction * Mathf.Sqrt(2f * KnockbackDeceleration * distance);
+            if (!dead && !Armored) knockbackVelocity = direction * Mathf.Sqrt(2f * KnockbackDeceleration * distance * controlScale);
         }
 
         void Move(Vector3 dir, float dt)
@@ -647,7 +667,7 @@ namespace S.Battle
                 if (Vector3.Dot(side, dir) < 0f) side = -side;
                 dir = (dir * .16f + side).normalized;
             }
-            desiredVelocity = dir * speed * status.MoveSpeedScale;
+            desiredVelocity = dir * speed * Mathf.Lerp(1f, status.MoveSpeedScale, controlScale);
         }
 
         void Impact(float distance)
@@ -670,7 +690,7 @@ namespace S.Battle
                 session.Sounds.PlayAt(SfxId.Ranged, start);
                 Vector3 back = Vector3.ProjectOnPlane(-dir, Vector3.up).normalized;
                 if (stats.ShotRecoil > 0f)
-                    PushOutward(back == Vector3.zero ? -transform.forward : back, stats.ShotRecoil);
+                    knockbackVelocity = (back == Vector3.zero ? -transform.forward : back) * Mathf.Sqrt(2f * KnockbackDeceleration * stats.ShotRecoil);
             }
             else if (spec.role == EnemyRole.Bomber)
             {
@@ -679,13 +699,15 @@ namespace S.Battle
                 session.Sounds.PlayAt(SfxId.BomberBlast, start);
                 session.Summons.Blast(start, blast, damage);
                 if (Vector3.ProjectOnPlane(session.transform.position - transform.position, Vector3.up).sqrMagnitude <= blast * blast &&
-                    !Physics.Linecast(start, session.PlayerAimPosition, BattleSession.MapMask)) session.DamagePlayer(damage);
+                    !Physics.Linecast(start, session.PlayerAimPosition, BattleSession.MapMask))
+                    session.DamagePlayer(damage, session.PlayerAimPosition - start, 1.2f);
                 Die(false);
             }
             else if (clear && distance <= reach + .3f)
             {
-                if (victim != null) victim.Hurt(damage);
-                else session.DamagePlayer(damage * (1f - session.Gun.Effects.Reduction));
+                var push = target - start;
+                if (victim != null) victim.Hurt(damage, push);
+                else session.DamagePlayer(damage * (1f - session.Gun.Effects.Reduction), push);
             }
         }
 
@@ -713,7 +735,8 @@ namespace S.Battle
 
         public bool Hit(float amount) => Hit(amount, Vector3.zero);
 
-        internal bool Hit(float amount, Vector3 impactDirection, Part sourceFrame = default, DamageKind kind = DamageKind.Direct, int summonerId = 0, bool passiveButterfly = false)
+        internal bool Hit(float amount, Vector3 impactDirection, Part sourceFrame = default, DamageKind kind = DamageKind.Direct,
+            int summonerId = 0, bool passiveButterfly = false, Vector3? reactionDirection = null)
         {
             if (dead || !session.Playing || session.Safe || amount <= 0f || session.InRoomRange && !session.enabled) return false;
             threat.Record(summonerId == 0 ? null : session.Summons.Find(summonerId));
@@ -745,18 +768,21 @@ namespace S.Battle
             else
                 session.RecordDamage(sourceFrame, lost);
             SetHitFlash(HitFlashDuration);
+            // Keep the visual impulse independent of the hit-stun and knockback cooldowns.
+            if (lost > 0)
+                motion.React(reactionDirection ?? impactDirection, kind, Armored, Hp <= 0f);
             impactDirection.y = 0f;
-            if (Hp > 0f && impactDirection.sqrMagnitude > .0001f && Time.time >= nextRecoilTime)
+            if (!Armored && Hp > 0f && impactDirection.sqrMagnitude > .0001f && Time.time >= nextRecoilTime)
             {
                 float distance = stats.KnockbackDist > 0f
                     ? stats.KnockbackDist
                     : (IsBoss ? .32f : spec.elite ? .65f : 1.15f);
-                if (knockbackVelocity.sqrMagnitude < 2f * KnockbackDeceleration * distance)
+                if (knockbackVelocity.sqrMagnitude < 2f * KnockbackDeceleration * distance * controlScale)
                     PushOutward(impactDirection.normalized, distance);
                 nextRecoilTime = Time.time + .30f;
             }
             if (Hp == 0f) Die(true);
-            else if (amount > 0f && spec.hit && clip != spec.hit && Time.time >= nextHitTime)
+            else if (!Armored && amount > 0f && spec.hit && clip != spec.hit && Time.time >= nextHitTime)
             {
                 interruptedClipAge = clipAge;
                 desiredVelocity = facing = Vector3.zero;
@@ -775,6 +801,7 @@ namespace S.Battle
             using var trace = new BattleFrameTrace.Span(FrameTask.Death);
 #endif
             dead = true;
+            EndBoss();
             killedByPlayer = playerKill;
             warning.Cancel(session.Sounds);
             focusHits = 0;

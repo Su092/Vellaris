@@ -73,10 +73,10 @@ namespace S.Battle
             if (root) Object.Destroy(root.gameObject);
         }
 
-        internal void Hurt(float damage)
+        internal void Hurt(float damage, Vector3 direction = default)
         {
             if (!Alive || damage <= 0 || !game.Playing || game.BattleFinished) return;
-            motion.Hit();
+            motion.Hit(direction);
             if (kind == Part.PufferCore && ++Stacks >= MaxStacks) { Explode(); return; }
             Hp -= damage;
             if (Hp <= 0f)

@@ -29,7 +29,7 @@ namespace S.Battle.UI
                 levelText.text = item == null
                     ? string.Empty
                     : PartVisualLibrary.TierLabel(item.Level);
-                levelText.enabled = item != null && item.Level > 1;
+                levelText.enabled = item != null && item.Level >= 1;
             }
         }
 

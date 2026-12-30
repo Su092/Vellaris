@@ -17,11 +17,11 @@ namespace S.Battle
             last = source;
             Resolve();
         }
-        internal void Force(SummonAgent ram)
+        internal void Force(SummonAgent ram, float scale)
         {
             if (ram?.Alive != true) return;
             forced = ram;
-            forceLeft = 4f;
+            forceLeft = 4f * scale;
             Resolve();
         }
         internal void Tick(float dt)
@@ -145,7 +145,7 @@ namespace S.Battle
                 nearest = a;
             }
             if (nearest == null) return false;
-            nearest.Hurt(damage);
+            nearest.Hurt(damage, dir);
             return true;
         }
 
@@ -155,7 +155,7 @@ namespace S.Battle
             {
                 var a = agents[i];
                 if (a.Alive && (point - a.Aim).sqrMagnitude <= radius * radius &&
-                    !Physics.Linecast(point, a.Aim, BattleSession.MapMask)) a.Hurt(damage);
+                    !Physics.Linecast(point, a.Aim, BattleSession.MapMask)) a.Hurt(damage, a.Aim - point);
             }
         }
 

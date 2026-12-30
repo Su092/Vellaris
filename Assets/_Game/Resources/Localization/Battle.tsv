@@ -57,3 +57,5 @@ station.release	松手丢弃	放開丟棄	Release to discard
 station.back	{0} / Esc 返回	{0} / Esc 返回	{0} / Esc Back
 station.free	无限取用    点击装卸 · 拖动替换 · 至少保留一枚弹芯	無限取用    點選裝卸 · 拖曳替換 · 至少保留一枚彈芯	Unlimited · Click to equip or remove · Drag to swap · Keep one core
 station.tier	{0} 级	{0} 級	Lv. {0}
+station.cores	核心	核心	Cores
+station.plugins	插件	插件	Plugins

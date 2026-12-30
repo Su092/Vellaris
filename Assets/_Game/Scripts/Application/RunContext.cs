@@ -66,7 +66,7 @@ namespace S.AppServices
             foreach (var item in saved.damage) Ledger.Record(item.frame, item.total);
             State = new RunState(Environment.TickCount, startingLevel: trial == null ? saved.level : RunState.MaxLevel, setup: setup);
             State.RestoreProgress(saved.xp, saved.pending, saved.water, saved.fusion, saved.attempts);
-            BattleSession.Item.Restore(saved.bag, State.Bag);
+            BattleSession.Item.RestoreBag(saved.bag, State.Bag);
             Active = saved.active;
             Racks = new Dictionary<Part, ChainItem[]>();
             foreach (var weapon in saved.weapons)

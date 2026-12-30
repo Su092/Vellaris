@@ -24,19 +24,19 @@ namespace S.Battle
         internal bool Safe => phase != MapPhase.Fighting;
         internal bool Clearing => phase == MapPhase.Clearing;
         internal bool FinalStage => testBattle || Stage == MapRoute.Length;
-        internal bool CanExit => Playing && !FinalStage && defeatedBosses > 0 &&
+        internal bool CanExit => Playing && ExitPortal && defeatedBosses > 0 &&
             !pendingBoss && !Boss && (phase == MapPhase.Ready || phase == MapPhase.Fighting) &&
             Offers == null && Run.Pending == 0 && !worldRewards.Opening;
         internal Transform ExitPortal => worldRewards.Exit;
         internal Transform AlternatePortal => worldRewards.Alternate;
-        internal string NextMap => context.Route[Stage];
+        internal string NextMap => FinalStage ? S.Infrastructure.Flow.SceneFlowService.StartRoomName : context.Route[Stage];
 
         internal bool CanOfferAlternate(string id) =>
             context.Route.CanOffer(Stage, id) && RunContext.AvailableMaps().Contains(id);
 
         internal string RollAlternate()
         {
-            if (UnityEngine.Random.Range(0, 5) != 0) return null;
+            if (FinalStage || UnityEngine.Random.Range(0, 5) != 0) return null;
             var choices = RunContext.AvailableMaps();
             choices.RemoveAll(id => !context.Route.CanOffer(Stage, id));
             return choices.Count == 0 ? null : choices[UnityEngine.Random.Range(0, choices.Count)];
@@ -54,12 +54,6 @@ namespace S.Battle
             Run.GrantFusion();
             pendingRegular = pendingElites = 0;
             pendingBoss = false;
-            if (FinalStage)
-            {
-                phase = MapPhase.Won;
-                Show(ScreenState.Victory);
-                return;
-            }
             worldRewards.MarkBossDeath(position);
             phase = MapPhase.Clearing;
             cleaned = bossRetired = false;
@@ -82,6 +76,13 @@ namespace S.Battle
                 foreach (var shot in FindObjectsByType<WaterGrenade>()) Grenades.Release(shot);
             }
             if (!bossRetired) return;
+            if (FinalStage)
+            {
+                worldRewards.OpenExit();
+                phase = MapPhase.Ready;
+                saveRequested = true;
+                return;
+            }
             phase = MapPhase.Reward;
             BeginReward(RewardSource.MapBoss);
         }
@@ -131,7 +132,21 @@ namespace S.Battle
 
         internal bool Travel(bool alternate = false)
         {
-            if (!CanExit || !(alternate ? AlternatePortal : ExitPortal)) return false;
+            var portal = alternate ? AlternatePortal : ExitPortal;
+            if (!CanExit || !portal || S.UI.SceneLoadingView.IsLoading) return false;
+            if (FinalStage)
+            {
+                try { S.UI.StartMenuPlay.LoadStartRoom(); }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning(ex.Message);
+                    return false;
+                }
+                phase = MapPhase.Won;
+                S.UI.SceneLoadingView.FromPortal(portal, eyes);
+                Show(ScreenState.Victory);
+                return true;
+            }
             string destination = alternate ? worldRewards.AlternateMap : NextMap;
             SaveProgress();
             phase = MapPhase.Loading;
@@ -140,6 +155,7 @@ namespace S.Battle
             try
             {
                 new RunContext(context, this, racks, playerView.WeaponPrefab.Frame, damageLedger, destination).Load();
+                S.UI.SceneLoadingView.FromPortal(portal, eyes);
                 Show(ScreenState.Loading);
                 return true;
             }

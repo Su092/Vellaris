@@ -142,15 +142,17 @@ public static class DewOrbPlayCheck
         while (candy.gameObject.activeSelf) yield return null;
         Check(game.Hp == S.Core.PlayerDef.MaxHp, "Magnet broke healing");
         Debug.Log("MAGNET PICKUP PLAY PASS");
+        // Sample the final burst at the same 60 Hz as the first burst above.
+        Time.captureDeltaTime = 1f / 60f;
         game.TestFinalStage();
         game.waves.bossAt=0f;
         game.enabled=true;
         while (!game.Boss) yield return null;
         var boss=game.Boss;
         boss.Hit(boss.MaxHp);
-        Check(game.Screen==ScreenState.Victory && Drops().Length==1, "Victory or Boss drop timing changed");
-        timing = CheckBurstTail(boss, 1, true);
+        Check(game.Clearing && game.Playing && Drops().Length==1, "Final clear or Boss drop timing changed");
+        timing = CheckBurstTail(boss, 1, false);
         while (timing.MoveNext()) yield return null;
-        Check(Drops().Length==2 && game.Run.Xp==xp+9, "Boss drop did not finish on the paused victory screen");
+        Check(Drops().Length==2 && game.Run.Xp==xp+9, "Boss drop did not finish before portal entry");
     }
 }

@@ -84,7 +84,7 @@ namespace S.Player
 
         void Update()
         {
-            if (battle && !battle.Playing) return;
+            if (S.UI.SceneLoadingView.PortalActive || (battle && !battle.Playing)) return;
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             if (BattleFrameSimulation.Auto)
             {

@@ -27,6 +27,13 @@ namespace S.Battle
                     inherited = item.InheritedKind ?? default, inheritedLevel = item.InheritedLevel
                 });
 
+            internal static void RestoreBag(Item[] items, ChainItem[] target)
+            {
+                // Keep legacy slot indices and leave the five new slots empty. Weapon racks still require an exact match.
+                if (items.Length == 15 && target.Length == 20) Array.Resize(ref items, target.Length);
+                Restore(items, target);
+            }
+
             internal static void Restore(Item[] items, ChainItem[] target)
             {
                 if (items.Length != target.Length) throw new InvalidOperationException("背包或装备容量已变更");

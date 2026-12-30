@@ -163,12 +163,12 @@ namespace S.EditorTools.Balance
 
             // Verify RunState progression, inventory, fusion, discard, shop & RunDirector curve
             var state = new RunState(12345);
-            Require(state.Need == 35 && state.FreeBagSlots == 15, "Initial RunState mismatch");
+            Require(state.Need == 35 && state.Bag.Length == 20 && state.FreeBagSlots == state.Bag.Length, "Initial RunState mismatch");
             state.AddXp(state.Need);
             Require(state.Level == 2 && state.Pending == 1, "Level 2 progression mismatch");
             var rolled = state.Roll();
-            Require(rolled.Length == 3 && state.TakeReward(rolled[0]) && state.FreeBagSlots == 14, "Reward take mismatch");
-            Require(state.Discard(state.Equipment.Length) && state.FreeBagSlots == 15, "Bag discard mismatch");
+            Require(rolled.Length == 3 && state.TakeReward(rolled[0]) && state.FreeBagSlots == state.Bag.Length - 1, "Reward take mismatch");
+            Require(state.Discard(state.Equipment.Length) && state.FreeBagSlots == state.Bag.Length, "Bag discard mismatch");
 
             state.AwardWater(200);
             var shop = new RunState.ShopStock(state);

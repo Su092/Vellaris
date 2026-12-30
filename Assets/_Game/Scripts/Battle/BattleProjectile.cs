@@ -356,7 +356,7 @@ namespace S.Battle
             if (!friendly)
             {
                 if (session.Snow && hit.collider == session.ground) session.Snow.Impact(hit.point, shot.Radius * 2.2f);
-                if (hit.collider.gameObject.layer == BattleSession.PlayerLayer) session.DamagePlayer(shot.Damage);
+                if (hit.collider.gameObject.layer == BattleSession.PlayerLayer) session.DamagePlayer(shot.Damage, dir, .82f);
                 return false;
             }
             hit.collider.TryGetComponent<BattleEnemy>(out var enemy);

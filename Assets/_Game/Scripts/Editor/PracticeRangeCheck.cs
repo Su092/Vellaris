@@ -356,22 +356,42 @@ public static class PracticeRangeCheck
         game.OpenStationLoadout();
         yield return null;
         var station = Object.FindAnyObjectByType<UpgradeStationView>();
-        Check(station.bag.Length == Parts.Count, "Catalogue size");
-        for (int i = 0; i < Parts.Count; i++)
-            Check(BattleItemChoiceBuilder.ShowsIcon(station.bag[i].icon, Parts.Available[i]), "Catalogue icon " + i);
-        var toggle = station.layout.Find("IconStyle").GetComponent<Button>();
-        var original = station.bag.Select(slot => slot.icon.sprite).ToArray();
-        toggle.onClick.Invoke();
-        Check(PartVisualLibrary.CrayonIcons, "Activate crayon style");
-        for (int i = 0; i < Parts.Count; i++)
-            Check(BattleItemChoiceBuilder.ShowsIcon(station.bag[i].icon, Parts.Available[i]), "Switched icon " + i);
-        toggle.onClick.Invoke();
-        Check(original.SequenceEqual(station.bag.Select(slot => slot.icon.sprite)), "Icon style round trip");
         var run = game.Run;
         int start = run.Equipment.Length;
+        var catalogue = station.layout.Find("Catalogue");
+        Check(catalogue && !station.layout.Find("IconStyle") && !station.layout.Find("靶场装配"), "Catalogue controls");
+        Check(run.Bag.All(p => p.Level == 3), "Practice catalogue should start at tier 3");
+        var next = catalogue.Find("Next").GetComponent<Button>();
+        foreach (bool core in new[] { true, false })
+        {
+            catalogue.Find(core ? "Cores" : "Plugins").GetComponent<Button>().onClick.Invoke();
+            var indices = Enumerable.Range(0, Parts.Count).Where(i => Parts.IsBullet(Parts.Available[i]) == core).ToArray();
+            Check(next.interactable == (indices.Length > 20), "Page navigation");
+            for (int offset = 0; offset < indices.Length; offset += 20)
+            {
+                var visible = station.bag.Where(slot => slot.root.gameObject.activeSelf).ToArray();
+                Check(visible.Select(slot => slot.target.Index - start).SequenceEqual(indices.Skip(offset).Take(20)),
+                    "Catalogue page " + offset);
+                var original = visible.Select(slot => slot.icon.sprite).ToArray();
+                game.Menus.ToggleIconStyle();
+                Check(PartVisualLibrary.CrayonIcons, "Activate crayon style");
+                foreach (var slot in visible)
+                    Check(BattleItemChoiceBuilder.ShowsIcon(slot.icon, run.At(slot.target.Index).Kind), "Switched icon " + slot.target.Index);
+                game.Menus.ToggleIconStyle();
+                Check(original.SequenceEqual(visible.Select(slot => slot.icon.sprite)), "Icon style round trip");
+                if (next.interactable) next.onClick.Invoke();
+            }
+        }
+        catalogue.Find(Parts.IsBullet(Parts.Available[0]) ? "Cores" : "Plugins").GetComponent<Button>().onClick.Invoke();
         for (int level = 1; level <= ItemFusion.MaxLevel; level++)
         {
-            station.layout.Find("靶场装配/取用等级 " + level).GetComponent<Button>().onClick.Invoke();
+            var tierButton = catalogue.Find("Tier " + level).GetComponent<Button>();
+            tierButton.onClick.Invoke();
+            Check(tierButton.image.color == Color.white, "Active tier button " + level);
+            string numeral = PartVisualLibrary.TierLabel(level);
+            Check(tierButton.GetComponentInChildren<Text>().text == numeral &&
+                station.bag.Where(s => s.root.gameObject.activeInHierarchy)
+                    .All(s => s.levelText.isActiveAndEnabled && s.levelText.text == numeral), "Tier labels " + level);
             Check(run.Bag.All(p => p.Level == level) && run.Bag.Select(p => p.Kind).SequenceEqual(Parts.Available),
                 "Tier catalogue " + level);
         }

@@ -108,6 +108,29 @@ namespace S.EditorTools.Balance
             throw new InvalidDataException("Invalid table accepted: " + table);
         }
 
+        static void CheckBagCapacity()
+        {
+            var run = new RunState(42);
+            Check(run.Bag.Length == 20, "Normal bag capacity");
+            var legacy = new BattleSession.Item[15];
+            legacy[14] = new BattleSession.Item { kind = Part.Split, level = 2 };
+            BattleSession.Item.RestoreBag(legacy, run.Bag);
+            Check(run.Bag[14]?.Kind == Part.Split && run.Bag[14].Level == 2 &&
+                run.FreeBagSlots == 19 && run.Bag[19] == null, "Legacy bag slot order");
+            while (run.FreeBagSlots > 0)
+                Check(run.StoreReward(Part.Split), "Store up to 20 plugins");
+            Check(!run.StoreReward(Part.Split) && run.FreeBagSlots == 0, "Reject 21st plugin");
+            var saved = BattleSession.Item.Capture(run.Bag);
+            var restored = new RunState(43);
+            BattleSession.Item.RestoreBag(saved, restored.Bag);
+            Check(restored.FreeBagSlots == 0 && restored.Bag[19].Kind == Part.Split, "Restore full bag");
+            var replacements = new[] { new BagReplacement(18, restored.Bag[18]), new BagReplacement(19, restored.Bag[19]) };
+            Check(restored.StoreBossPair(Part.DewCore, Part.Gravity, replacements) &&
+                restored.Bag[18].Kind == Part.DewCore && restored.Bag[19].Kind == Part.Gravity &&
+                restored.FreeBagSlots == 0, "Replace final two slots");
+            Debug.Log("BAG CAPACITY PASS: migration, 20 plugins, overflow, restore and boss replacement");
+        }
+
         static void CheckShopMerge()
         {
             var run = new RunState(42, 3);
@@ -286,6 +309,7 @@ namespace S.EditorTools.Balance
                     Check(shop.Sold(0) && shop.Item(0) == first && run.WaterPoints == 0, "Sold slot changed");
                 }
                 Reject("EconomyAndWorld", s => Cell(s, "shopMergeDecayPct", "101"));
+                CheckBagCapacity();
                 CheckShopMerge();
                 var state = new RunState(12);
                 state.AddXp(state.Need);

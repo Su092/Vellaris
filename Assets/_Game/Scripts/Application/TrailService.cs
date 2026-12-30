@@ -102,7 +102,12 @@ namespace S.AppServices
                 for (int j = 0; j < scope.Count; j++)
                 {
                     if (!scope.Buffer[j].TryGetComponent<BattleEnemy>(out var enemy) || !path.Hit.Add(enemy)) continue;
-                    game.Combat.Secondary(path.Shot, enemy, path.Shot.Damage * path.Shot.Effects.TrailRatio, DamageKind.Trail);
+                    var from = points[i - 1].Point;
+                    var segment = points[i].Point - from;
+                    var offset = enemy.Aim - from;
+                    float t = Mathf.Clamp01(Vector3.Dot(offset, segment) / Mathf.Max(.000001f, segment.sqrMagnitude));
+                    game.Combat.Secondary(path.Shot, enemy, path.Shot.Damage * path.Shot.Effects.TrailRatio,
+                        DamageKind.Trail, reactionDirection: offset - segment * t);
                 }
             }
         }

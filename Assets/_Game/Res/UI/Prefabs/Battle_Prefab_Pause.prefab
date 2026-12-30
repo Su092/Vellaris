@@ -18132,7 +18132,7 @@ GameObject:
   - component: {fileID: 2393553319621014080}
   - component: {fileID: 379174773291806305}
   m_Layer: 0
-  m_Name: 0 / 15
+  m_Name: 0 / 20
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -18198,7 +18198,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: 0 / 15
+  m_Text: 0 / 20
 --- !u!1 &7744610399201708907
 GameObject:
   m_ObjectHideFlags: 0

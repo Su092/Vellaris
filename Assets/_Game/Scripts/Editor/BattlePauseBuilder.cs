@@ -181,7 +181,7 @@ public static class BattlePauseBuilder
             }
             var bag=Panel(v.right,"Bag",560,255,Lilac);
             Label(bag,"背包",43,21,195,57,37,Plum);
-            v.bagCount=Label(bag,"0 / 15",790,21,176,57,29,Rose,true);
+            v.bagCount=Label(bag,$"0 / {S.Core.Balance.GameDataCatalog.Current.Economy.BagCapacity}",790,21,176,57,29,Rose,true);
             v.bagCount.alignment=TextAnchor.MiddleRight;
             v.bag=new BattlePauseView.Slot[15];
             for(int k=0;k<v.bag.Length;k++) v.bag[k]=Slot(bag,k,48+k%8*121,90+k/8*76,60);

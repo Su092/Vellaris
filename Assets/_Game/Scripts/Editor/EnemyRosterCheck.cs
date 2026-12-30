@@ -98,6 +98,43 @@ public static class EnemyRosterCheck
         Debug.Log($"ENEMY ROSTER PASS {scenes} scenes, all spawn tickets, 4 maps in normal and trial modes");
     }
 
+    static void CheckHitDirections(EnemyMotion motion, EnemySpec spec, Transform root, SkinnedMeshRenderer skin, float height)
+    {
+        // Compare identical poses so breathing, compression and asymmetric meshes cancel out.
+        var mesh = new Mesh();
+        try
+        {
+            Vector3 Centre(Vector3 direction, bool lethal = false)
+            {
+                root.rotation = Quaternion.Euler(0f, 37f, 0f);
+                motion.Reset(912);
+                if (!lethal) motion.Hit();
+                motion.React(direction, DamageKind.Direct, false, lethal);
+                for (int i = 1; i <= 5; i++)
+                {
+                    root.rotation = Quaternion.Euler(0f, 37f + 7f * i, 0f);
+                    motion.Sample(lethal ? spec.death : spec.hit, i / 60f, 1f / 60f, Vector3.zero, Vector3.forward);
+                }
+                skin.BakeMesh(mesh);
+                var sum = Vector3.zero;
+                foreach (var point in mesh.vertices) sum += point;
+                return skin.transform.TransformPoint(sum / mesh.vertexCount);
+            }
+
+            var finishing = Centre(Vector3.left, true) - Centre(Vector3.right, true);
+            Check(finishing.x < -.05f * height, root.name + " missing finishing blow");
+            var rest = Centre(Vector3.zero);
+            for (int i = 0; i < 8; ++i)
+            {
+                var push = Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward;
+                var delta = Vector3.ProjectOnPlane(Centre(push) - rest, Vector3.up);
+                Check(Vector3.Dot(delta, push) > .01f * height && Vector3.Dot(delta.normalized, push) > .8f,
+                    $"{root.name} wrong hit response for {push}, mesh moved {delta:F4}");
+            }
+        }
+        finally { Object.DestroyImmediate(mesh); }
+    }
+
     static void CheckRetarget(EnemySpec spec, BattlePlayerView view)
     {
         var obj = Object.Instantiate(spec.model);
@@ -124,6 +161,7 @@ public static class EnemyRosterCheck
             var reference = root.Find("Qingci motion/Rig/Root/Bounce/Hips");
             Check(reference && reference.Find("Chest/Head") && reference.Find("Leg.L/Foot.L"), obj.name + " character rig");
             Check(root.GetComponentsInChildren<Renderer>(true).Length == count, obj.name + " extra renderer");
+            CheckHitDirections(motion, spec, root, skin, height);
             const int frames = 144;
             // TwinMoon expresses motion in millimetres of drift, not joint angles.
             var crescent = core.Find("Upper");

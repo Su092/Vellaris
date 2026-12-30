@@ -120,7 +120,7 @@ namespace S.Battle
         public BattleEnemy Boss => enemyRegistry != null ? enemyRegistry.Boss : null;
         RewardFlow rewards;
         public Part[] Offers => rewards?.Offers;
-        internal string InteractionPrompt => roomRack ? roomRack.Prompt : worldRewards.Prompt;
+        internal string InteractionPrompt => InRoomRange ? RoomInteractionPrompt : worldRewards.Prompt;
         internal Material GuideMaterial => worldRewards.GuideMaterial;
         internal int UnopenedChests => worldRewards.UnopenedChests;
         internal RewardSource Reward => rewards.Source;
@@ -234,7 +234,7 @@ namespace S.Battle
             if (practiceRange)
             {
                 Run = new RunState(Environment.TickCount, Parts.Count);
-                Run.SetPracticeTier(1);
+                Run.SetPracticeTier(Math.Min(3, ItemFusion.MaxLevel));
             }
             else
             {
@@ -333,7 +333,7 @@ namespace S.Battle
 
         void Update()
         {
-            if (InRoomRange && !roomWalker.isActiveAndEnabled) return;
+            if (S.UI.SceneLoadingView.PortalActive || (InRoomRange && !roomWalker.isActiveAndEnabled)) return;
             if (BattleFinished) Summons?.Clear();
             var input = BattleInputSnapshot.Sample();
 
@@ -357,6 +357,7 @@ namespace S.Battle
             }
             if (!Playing) return;
 
+            if (input.InteractDown && TryOpenRoomStation()) return;
             if (practiceRange && input.ResetStatsDown) Range.Reset();
             bool rackKeys = AtWeaponRack;
             if (input.UseItemDown && !rackKeys) ItemUseRequested?.Invoke();
@@ -434,7 +435,8 @@ namespace S.Battle
         void LateUpdate()
         {
             if (saving && (saveRequested || Playing && Time.unscaledTime >= nextSave)) SaveProgress();
-            if (!Playing || UIPointer || Clearing || IsRolling || InRoomRange && !roomWalker.isActiveAndEnabled)
+            if (S.UI.SceneLoadingView.PortalActive || !Playing || UIPointer || Clearing || IsRolling ||
+                InRoomRange && !roomWalker.isActiveAndEnabled)
             {
                 Gun.CancelCharge();
                 DrawStoredShots(0);
@@ -675,7 +677,9 @@ namespace S.Battle
 
         public Vector2 ClampToMap(Vector2 point, float inset) => area.ClampPosition(point, inset);
 
-        public void DamagePlayer(float damage)
+        public void DamagePlayer(float damage) => DamagePlayer(damage, Vector3.zero);
+
+        internal void DamagePlayer(float damage, Vector3 impactDirection, float strength = 1f)
         {
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             if (BattleFrameTrace.Mode == "crowd" || BattleFrameTrace.Mode == "crowdMiss") return;
@@ -694,7 +698,7 @@ namespace S.Battle
             damage -= absorbed;
             Hp = Mathf.Max(0f, Hp - damage);
             TimeUntilRegen = RegenDelay;
-            playerView.NotifyDamage();
+            playerView.NotifyDamage(impactDirection, damage > 0f ? strength : strength * .55f);
             Hud.AnimateHealth(Hp, PlayerDef.MaxHp);
             grace = PlayerDef.HitGrace * (Restricted(ContractKind.Pursuit) ? .5f : 1f);
             if (Hp <= 0f) Show(ScreenState.Defeat);

@@ -144,14 +144,14 @@ namespace S.Player
 #endif
 
         internal void Apply(float dt, Vector3 localVelocity, bool grounded, bool visible, Quaternion look,
-            bool hit = false, float readyWeight = 0f, float greetingTime = 0f)
+            bool hit = false, float readyWeight = 0f, float greetingTime = 0f, Vector3 hitTilt = default)
         {
             // Sample the gesture at the same point as the gait. Its impulse goes through
             // the clip's volume compensation and foot solve, before posing the visible rig.
             var gesture = visible ? Performance : null;
             gesture?.Sample(dt, grounded && greetingTime <= 0f, RunWeight);
             Elastic.Apply(dt, localVelocity, grounded, hit, visible, look, readyWeight,
-                gesture?.Extension ?? 0f, gesture?.OnSofa ?? false);
+                gesture?.Extension ?? 0f, gesture?.OnSofa ?? false, hitTilt);
             Retarget?.Apply(dt, !visible, Elastic.FloorOffsets);
             if (visible) unarmed?.Step(dt, RunWeight, grounded, greetingTime, Elastic.Inertia);
         }

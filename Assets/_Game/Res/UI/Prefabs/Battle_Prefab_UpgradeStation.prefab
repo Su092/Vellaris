@@ -4659,6 +4659,9 @@ MonoBehaviour:
   discard: {fileID: 25849554545797373}
   previousWeapon: {fileID: 2928283870193325283}
   nextWeapon: {fileID: 5605250830825404081}
+  tabGlass: {fileID: 1638810395432706135, guid: c52e9f4ee21f9344483f98ef6fd62f36, type: 3}
+  tabFill: {fileID: 1184540989757086823, guid: 8e79747a42de4054b91160337173a613, type: 3}
+  pageArrow: {fileID: 4465523487478166409, guid: 456a13e7c16d85245b860f8bee990943, type: 3}
   weaponChoices:
   - {fileID: 8676316713657851108, guid: 93333366d0235654ebdb7410bbdf63d4, type: 3}
   - {fileID: 8516045215725126730, guid: b8eef0f6c27072f4aba8e08fc330e9cb, type: 3}

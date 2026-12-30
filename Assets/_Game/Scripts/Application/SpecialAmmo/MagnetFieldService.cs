@@ -221,7 +221,8 @@ namespace S.AppServices.SpecialAmmoServices
             Shards(crown.Position, Vector3.up, true, true);
             game.InstrumentImpacts.Get().PlayTwin(game, TwinEvent.Resonance, crown.Position,
                 Vector3.up, a.enemy, crown.Bone, a.shot.Positive, b.shot.Positive);
-            game.Combat.Secondary(a.shot, a.enemy, a.shot.FromBase(sp.PrimaryRatio), DamageKind.Magnet);
+            game.Combat.Secondary(a.shot, a.enemy, a.shot.FromBase(sp.PrimaryRatio), DamageKind.Magnet,
+                reactionDirection: a.enemy.Aim - crown.Position);
         }
 
         static float SwimAngle(float age) => OrbitDegreesPerSecond * age - 8f * Mathf.Sin(age * (4f * Mathf.PI / 3f));
@@ -331,7 +332,7 @@ namespace S.AppServices.SpecialAmmoServices
                                 game.InstrumentImpacts.Get().PlayTwin(game, TwinEvent.Link, surface.Position,
                                     view, e, surface.Bone, a.shot.Positive, b.shot.Positive);
                             }
-                            game.Combat.Secondary(a.shot, e, damage, DamageKind.Magnet);
+                            game.Combat.Secondary(a.shot, e, damage, DamageKind.Magnet, reactionDirection: e.Aim - hit);
                         }
                     }
                     yield return null;

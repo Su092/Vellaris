@@ -11,6 +11,7 @@ namespace S.Battle
         internal sealed class Agent
         {
             public Rigidbody body;
+            public bool braced;
             public BoxCollider box;
             public Vector2 right, forward, centre, half, origin;
             public float y, halfHeight, width, depth;
@@ -73,9 +74,10 @@ namespace S.Battle
                             continue;
                         if (minDepth < .001f) continue;
 
-                        Vector2 push = normal * (.5f * minDepth);
-                        a.centre -= push;
-                        b.centre += push;
+                        if (a.braced && b.braced) continue;
+                        Vector2 push = normal * ((a.braced || b.braced ? 1f : .5f) * minDepth);
+                        if (!a.braced) a.centre -= push;
+                        if (!b.braced) b.centre += push;
                         changed = true;
                     }
                 }

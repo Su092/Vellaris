@@ -229,7 +229,22 @@ public static class SaveSlotPlayCheck
         game.waves.bossAt = 0;
         while (!game.Boss) yield return null;
         game.Boss.Hit(float.MaxValue);
-        Check(game.Screen == ScreenState.Victory, "victory screen");
+        while (game.Clearing) yield return null;
+        Check(game.Playing && game.CanExit && !game.AlternatePortal && game.SaveProgress() &&
+            SaveSlots.Current.inBattle && SaveSlots.Current.battle.world.exit, "premature settlement");
+        SceneFlowService.Load(SceneId.StartMenu);
+        while (SceneLoadingView.IsLoading) yield return null;
+        Click("Start Game");
+        Click("读取存档 1");
+        while (SceneLoadingView.IsLoading) yield return null;
+        game = Object.FindAnyObjectByType<BattleSession>();
+        Check(game.FinalStage && game.CanExit && game.ExitPortal && !game.AlternatePortal, "lost final exit");
+        Check(game.Travel() && game.Screen == ScreenState.Victory, "victory screen");
+        var back = Object.FindAnyObjectByType<S.Battle.UI.BattleSettlementView>().layout.Find("Return").GetComponent<Button>();
+        while (!back.interactable) yield return null;
+        back.onClick.Invoke();
+        while (SceneLoadingView.IsLoading) yield return null;
+        Debug.Log("FINAL PORTAL RESUME PASS");
         SceneFlowService.Load(SceneId.StartMenu);
         while (SceneLoadingView.IsLoading) yield return null;
         Check(!SaveSlots.At(0).inBattle && SaveSlots.At(0).result == GameSave.Victory, "stale victory");

@@ -30,20 +30,21 @@ namespace S.AppServices
         }
 
         public bool ApplySecondaryHit(BattleEnemy enemy, float amount, Part sourceFrame,
-            DamageKind kind, Vector3 direction = default, int summonerId = 0)
+            DamageKind kind, Vector3 direction = default, int summonerId = 0, Vector3? reactionDirection = null)
         {
             if (!enemy) return false;
             int breaks = enemy.PracticeBreaks;
-            if (!enemy.Hit(amount, direction, sourceFrame, kind, summonerId)) return false;
+            if (!enemy.Hit(amount, direction, sourceFrame, kind, summonerId, reactionDirection: reactionDirection)) return false;
             bool killed = enemy.Hp <= 0f;
             session.Hud.ConfirmHit(killed);
             return killed || enemy.PracticeBreaks != breaks;
         }
 
         // Damage from a secondary effect can deliver the finishing blow, but does not spawn another copy of itself.
-        internal void Secondary(Shot shot, BattleEnemy enemy, float amount, DamageKind kind, Vector3 direction = default)
+        internal void Secondary(Shot shot, BattleEnemy enemy, float amount, DamageKind kind,
+            Vector3 direction = default, Vector3? reactionDirection = null)
         {
-            if (ApplySecondaryHit(enemy, amount, shot.SourceFrame, kind, direction, shot.SummonerId))
+            if (ApplySecondaryHit(enemy, amount, shot.SourceFrame, kind, direction, shot.SummonerId, reactionDirection))
                 OnKill(shot, enemy.Aim, direction);
         }
 
@@ -59,7 +60,7 @@ namespace S.AppServices
         }
 
         bool HitTarget(Shot shot, BattleEnemy target, Vector3 point, Vector3 dir, float amount, bool direct, bool suppressSplit = false,
-            GravityFieldParticles gravity = null)
+            GravityFieldParticles gravity = null, Vector3? reactionDirection = null)
         {
             if (!target || target.IsDead || target.Hp <= 0f || !session.Playing) return false;
             int breaks = target.PracticeBreaks;
@@ -86,7 +87,7 @@ namespace S.AppServices
                         session.SourceGun(shot.SourceFrame)?.LuckyRefund(fx.CriticalRefund, fx.RefundCooldown);
                 }
             }
-            if (direct && !target.Hit(amount, dir, shot.SourceFrame, kind, shot.SummonerId, shot.PassiveButterfly)) return false;
+            if (direct && !target.Hit(amount, dir, shot.SourceFrame, kind, shot.SummonerId, shot.PassiveButterfly, reactionDirection)) return false;
             gravity?.Hit(point);
             if (fx?.MoveBonus > 0f) session.GrantMovement(fx.MoveBonus, fx.MoveTime * shot.Duration);
             if (target.Hp > 0f)
@@ -116,7 +117,7 @@ namespace S.AppServices
             var point = target.Aim;
             // Ordinary melee should not acquire projectile recoil without a knockback part.
             var dir = attack.Effects?.Knockback > 0f ? direction : Vector3.zero;
-            if (!HitTarget(attack, target, point, dir, attack.Damage, true, suppressSplit: !dash)) return false;
+            if (!HitTarget(attack, target, point, dir, attack.Damage, true, suppressSplit: !dash, reactionDirection: direction)) return false;
             if (dash) Impact(attack, target, point, Vector3.up, direction, attack.Damage);
             Chain(attack, target, point, attack.Damage);
             return true;
@@ -359,7 +360,7 @@ namespace S.AppServices
                             if (ticks > 0)
                             {
                                 if (!e.IsDead && tick > 0f) field.Hit(e.Aim);
-                                Secondary(shot, e, ticks * tick, DamageKind.Gravity);
+                                Secondary(shot, e, ticks * tick, DamageKind.Gravity, reactionDirection: point - e.Aim);
                             }
                         }
                     }

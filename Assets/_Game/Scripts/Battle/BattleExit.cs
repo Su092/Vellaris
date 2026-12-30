@@ -32,13 +32,23 @@ namespace S.Battle
             // Clone just the vortex. The frame, its LODs and the start-room interaction stay behind.
             var veil = Object.Instantiate(prefab.transform.Find("C1_MoonGate"), root, false);
             veil.localScale = new Vector3(2.1f, 3.3f, 1f);
-            var (current, ground) = Palette(map);
+            var surface = veil.GetComponent<MeshRenderer>();
             var props = new MaterialPropertyBlock();
             props.SetFloat("_BattleExit", 1f);
             props.SetFloat("_TimeOffset", alternate ? 2.4f : 0f);
-            props.SetColor("_Current", current);
-            props.SetColor("_Porcelain", ground);
-            veil.GetComponent<MeshRenderer>().SetPropertyBlock(props);
+            // The return gate keeps the tavern material's own currents and highlights.
+            Color current;
+            if (map == S.Infrastructure.Flow.SceneFlowService.StartRoomName)
+                current = surface.sharedMaterial.GetColor("_Current");
+            else
+            {
+                var palette = Palette(map);
+                current = palette.current;
+                props.SetFloat("_MapPalette", 1f);
+                props.SetColor("_Current", current);
+                props.SetColor("_Porcelain", palette.ground);
+            }
+            surface.SetPropertyBlock(props);
 
             var beacon = Color.Lerp(current, Color.white, .22f);
             game.Hud.AddMarker(root, BattleHudView.Marker.Exit, beacon);

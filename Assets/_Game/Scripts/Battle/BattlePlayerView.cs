@@ -41,7 +41,13 @@ namespace S.Battle
         const float RangeDrawDuration = .65f;
         float rangeDrawLeft;
         bool hitPending;
-        internal void NotifyDamage() => hitPending = true;
+        HitReaction hitReaction;
+
+        internal void NotifyDamage(Vector3 direction, float strength)
+        {
+            hitPending = true;
+            hitReaction.Strike(direction, strength);
+        }
 
         internal const float ModelScale = 1.155f;
         internal AnimationClip Idle => idle;
@@ -209,6 +215,8 @@ namespace S.Battle
             roll = null;
             armRotation = Quaternion.identity;
             readyWeight = shotRecovery = swing = restWeight = 0f;
+            hitPending = false;
+            hitReaction = default;
             battle = owner;
             BuildBody(next);
             if (!battle) skin.enabled = ShowingBody && movement.isActiveAndEnabled;
@@ -406,8 +414,15 @@ namespace S.Battle
 
         void ApplyBodyPose(float dt, Vector3 velocity, bool grounded)
         {
+            var push = hitReaction.Sample(transform, dt);
+            if (IsRolling) push *= .25f;
+            // Camera-space hands have no visible chest. Move them before resolving
+            // the grip so the weapon follows without rotating the camera.
+            if (!ShowingBody)
+                bodyRoot.localPosition += new Vector3(.055f * push.x, .025f * push.z, .05f * push.z);
             locomotion.Apply(dt, transform.InverseTransformDirection(velocity), grounded,
-                ShowingBody, viewCamera.transform.rotation, hitPending, readyWeight);
+                ShowingBody, viewCamera.transform.rotation, hitPending, readyWeight,
+                hitTilt: HitReaction.Tilt(push) * 15f);
         }
 
         void UpdateWeaponMount()

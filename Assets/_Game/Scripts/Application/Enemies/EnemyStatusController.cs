@@ -16,7 +16,7 @@ namespace S.AppServices.Enemies
         public float SlowUntil { get; private set; }
         float burnNext, burnDamage, burnBurst, burnRadius;
         float plagueEnd, plagueNext, plagueDamage, spreadRadius, spreadRatio, plagueLife;
-        float frostEnd;
+        float frostEnd, frostSlowEnd;
         int frostLayers, icicles;
         Shot fire, poison, ice;
         bool burnTicking, poisonTicking, thawPending;
@@ -31,6 +31,7 @@ namespace S.AppServices.Enemies
             public float frost, frozen, slow, icePower, iceSpeed, iceLife, iceArea, iceFreeze;
             public Part burnSource, plagueSource, iceSource;
             public int frostLayers, iceCount;
+            public bool frostSuppressed;
             public Part[] sources;
             public int[] layers;
         }
@@ -44,7 +45,7 @@ namespace S.AppServices.Enemies
                 burnBurst = burnBurst, burnRadius = burnRadius,
                 plague = plagueEnd - now, plagueNext = plagueNext - now, plagueDamage = plagueDamage,
                 plagueSource = poison.SourceFrame, spreadRatio = spreadRatio, spreadRadius = spreadRadius, plagueLife = plagueLife,
-                frost = frostEnd - now, frostLayers = frostLayers, frozen = FrozenUntil - now, slow = SlowUntil - now,
+                frost = frostEnd - now, frostSuppressed = frostSlowEnd < frostEnd, frostLayers = frostLayers, frozen = FrozenUntil - now, slow = SlowUntil - now,
                 iceSource = ice.SourceFrame, iceCount = icicles, iceSpeed = ice.Speed, icePower = ice.Damage,
                 iceLife = ice.Life, iceArea = ice.Area, iceFreeze = ice.Freeze
             };
@@ -98,6 +99,7 @@ namespace S.AppServices.Enemies
                 }
             }
             frostEnd = now + saved.frost;
+            frostSlowEnd = saved.frostSuppressed ? 0 : frostEnd;
             frostLayers = saved.frostLayers;
             FrozenUntil = now + saved.frozen;
             SlowUntil = now + saved.slow;
@@ -118,7 +120,7 @@ namespace S.AppServices.Enemies
             {
                 var db = GameDataCatalog.Current;
                 float speed = Time.time < SlowUntil ? db.BellSlowStatus.MoveSpeedScale : 1f;
-                return frostLayers > 0 && Time.time < frostEnd ? Mathf.Min(speed, db.FreezeStatus.MoveSpeedScale) : speed;
+                return frostLayers > 0 && Time.time < frostSlowEnd ? Mathf.Min(speed, db.FreezeStatus.MoveSpeedScale) : speed;
             }
         }
 
@@ -133,12 +135,18 @@ namespace S.AppServices.Enemies
         public void Reset()
         {
             BurnEnd = burnNext = burnDamage = burnBurst = burnRadius = 0f;
-            plagueEnd = plagueNext = plagueDamage = frostEnd = FrozenUntil = SlowUntil = pullUntil = pulseUntil = 0f;
+            plagueEnd = plagueNext = plagueDamage = frostSlowEnd = frostEnd = FrozenUntil = SlowUntil = pullUntil = pulseUntil = 0f;
             PlagueLayers = frostLayers = icicles = 0;
             PlagueSources?.Clear();
             pullVelocity = Vector3.zero;
             burnTicking = poisonTicking = thawPending = false;
             fire = poison = ice = default;
+        }
+
+        internal void ClearDisplacement()
+        {
+            pullUntil = pulseUntil = SlowUntil = frostSlowEnd = 0f;
+            pullVelocity = Vector3.zero;
         }
 
         public void PullToward(Vector3 motorPos, Vector3 point, float speed)
@@ -220,12 +228,13 @@ namespace S.AppServices.Enemies
             ref readonly var frost = ref catalog.FreezeStatus;
             if (now >= frostEnd) frostLayers = 0;
             frostEnd = now + frost.BaseDuration * shot.Duration;
+            frostSlowEnd = owner.Armored ? 0f : frostEnd;
             if (++frostLayers < frost.MaxStacks) return;
             frostLayers = 0;
             // Further sets of five still deal damage. Keep the scheduled thaw and icicles.
-            if (!thawPending)
+            if (!thawPending && !owner.Armored)
             {
-                FrozenUntil = now + frost.ControlDuration * shot.Duration;
+                FrozenUntil = now + frost.ControlDuration * shot.Duration * owner.ControlScale;
                 thawPending = true;
                 icicles = fx?.IceCount ?? 0;
                 if (icicles > 0)

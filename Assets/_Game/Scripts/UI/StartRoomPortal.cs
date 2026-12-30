@@ -22,7 +22,7 @@ namespace S.UI
 
         internal bool CanInteract()
         {
-            if (loading || !player) return false;
+            if (loading || !player || SceneLoadingView.IsLoading) return false;
             Vector3 offset = player.EyePosition - InteractionPoint;
             return Mathf.Abs(offset.y) <= 2f && offset.x * offset.x + offset.z * offset.z <= interactionRadius * interactionRadius;
         }
@@ -34,6 +34,7 @@ namespace S.UI
             try
             {
                 S.AppServices.RunContext.Begin();
+                SceneLoadingView.FromPortal(transform.Find("C1_MoonGate"), Camera.main);
                 return true;
             }
             catch (System.Exception ex)

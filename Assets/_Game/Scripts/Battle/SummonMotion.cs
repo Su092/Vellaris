@@ -17,6 +17,7 @@ namespace S.Battle
         readonly EnemyCharacterPose pose;
         readonly Part kind;
         readonly float seed, cadence, entry;
+        HitReaction reaction;
         Vector3 follow, followRate;
         float age, yaw, bank, bankRate, side, look, lookRate, glanceIn, glance;
         float release = 10f, hit = 10f, swim, dash, fill, pulse, pulseRate;
@@ -56,7 +57,11 @@ namespace S.Battle
             pose.Dispose();
         }
 
-        internal void Hit() => hit = 0f;
+        internal void Hit(Vector3 direction)
+        {
+            hit = 0f;
+            reaction.Strike(direction);
+        }
         internal void Attack()
         {
             release = 0f;
@@ -107,6 +112,7 @@ namespace S.Battle
 
             // Contact is frame zero of the release. The rebound travels through the
             // soft parts after the main body has already changed direction.
+            var push = reaction.Sample(root, dt);
             float flinch = Ease(0f, .055f, hit) * (1 - Ease(.074f, .235f, hit));
             float strike = 1 - Ease(.04f, .205f, release);
             float rebound = Ease(.043f, .19f, release) * (1 - Ease(.19f, .39f, release));
@@ -124,20 +130,20 @@ namespace S.Battle
                 // Anticipate the next contact early, without changing the AI windup.
                 float lead = windup > 0f ? windup : aiming && !charging && charge <= 0f && exhausted <= 0f
                     && attackIn > SummonAgent.Windup ? attackIn : 0f;
-                Ram(h, Mathf.Min(SummonAgent.Windup, lead * PlaybackRate), appear, balance, bounce, flinch, strike, rebound, phase, charging, charge, exhausted);
+                Ram(h, Mathf.Min(SummonAgent.Windup, lead * PlaybackRate), appear, balance, bounce, push, strike, rebound, phase, charging, charge, exhausted);
             }
             else if (kind == Part.MushroomCore)
             {
                 attackIn *= PlaybackRate;
                 float load = aiming && attackIn > 0 ? Ease(.255f, .062f, attackIn) * Ease(0, .064f, attackIn) : 0;
-                Mushroom(h, load, appear, balance, bounce, flinch, strike, rebound, phase);
+                Mushroom(h, load, appear, balance, bounce, push, strike, rebound, phase);
             }
             else
             {
                 // Swelling represents stack count and must still reach the final
                 // form before the combat explosion. Swimming and pulses use half time.
                 fill = Mathf.MoveTowards(fill, stacks, gameDt * 1.5f);
-                Fish(h, appear, balance, bounce, flinch, strike, rebound);
+                Fish(h, appear, balance, bounce, push, strike, rebound);
             }
             release += dt;
             hit += dt;
@@ -185,7 +191,7 @@ namespace S.Battle
         }
 
         void Ram(float dt, float windup, float appear, Vector3 balance, float bounce,
-            float flinch, float strike, float rebound, float phase, bool rushing, float charge, float exhausted)
+            Vector3 push, float strike, float rebound, float phase, bool rushing, float charge, float exhausted)
         {
             float elapsed = SummonAgent.Windup - windup;
             float set = Ease(0, .055f, elapsed) * (1 - Ease(.055f, .135f, elapsed));
@@ -204,9 +210,9 @@ namespace S.Battle
             float crouch = (rushing ? 1f : Ease(.28f, .95f, charge)) * (1f - dash);
             float brace = 1 - dash;
             appear *= 1f + swell;
-            float pitch = -42f * rear + 6f * set + 5f * strike - 4f * rebound + 10f * dash - 6f * flinch;
+            float pitch = -42f * rear + 6f * set + 5f * strike - 4f * rebound + 10f * dash + 8f * push.z;
             pitch += Mathf.Clamp(balance.x * .17f, -3f, 4f) + 1.6f * crouch + 9f * tired + 2.5f * pant - (32f - 14f * plant) * flex;
-            float tilt = entry * 13f * (1f - Ease(.09f, .46f, age)) + bank * .41f + Mathf.Sin(phase) * pose.Run * 3f + side * (3f * rear - 6f * flinch);
+            float tilt = entry * 13f * (1f - Ease(.09f, .46f, age)) + bank * .41f + Mathf.Sin(phase) * pose.Run * 3f + 3f * side * rear - 8f * push.x;
             var rotation = Quaternion.Euler(pitch, balance.y * .42f + 3f * side * rear, tilt);
             var scale = Volume(1 + bounce - .13f * set + .087f * rear - .21f * strike + .07f * rebound - .105f * dash
                 - .105f * crouch - .14f * tired + .055f * pant + flex);
@@ -221,8 +227,9 @@ namespace S.Battle
             float sole = Mathf.Min(backFoot.y, frontFoot.y) - .09f * Mathf.Abs((rotation * Vector3.right).y);
             float rise = Mathf.Max(0, pose.Offset.y - .041f * pose.Run) * .4f;
             var shift = new Vector3(pose.Offset.x * .35f, -sole + rise * brace, rear * (hind.z - backFoot.z)
-                + .057f * strike - .021f * rebound - .035f * flinch - .085f * crouch + .20f * flex
+                + .057f * strike - .021f * rebound - .085f * crouch + .20f * flex
                 + .11f * Pulse(0f, .12f, .32f, restTime) - .045f * Pulse(.12f, .32f, .51f, restTime));
+            shift += .035f * push;
             body.localPosition = shift * appear;
             float gait = pose.Run * (1 - rear) * (1 - tired) * (1 - load);
             Foot(2, true, 0, gait, .034f * rear);
@@ -242,19 +249,19 @@ namespace S.Battle
                 joints[4].localPosition += Vector3.Scale(hindDrop, weight);
                 joints[5].localPosition += Vector3.Scale(hindDrop, weight);
             }
-            Follow(new Vector3(-pitch * .29f + 13f * dash + 18f * crouch + 17f * tired + 4f * pant - 46f * flex + 8f * strike - 7f * flinch,
+            Follow(new Vector3(-pitch * .29f + 13f * dash + 18f * crouch + 17f * tired + 4f * pant - 46f * flex + 8f * strike + 7f * push.z,
                 look + pose.Head.y * .42f + bank * .48f, -tilt * .65f), dt, 27f);
         }
 
         void Mushroom(float dt, float load, float appear, Vector3 balance, float bounce,
-            float flinch, float strike, float rebound, float phase)
+            Vector3 push, float strike, float rebound, float phase)
         {
             float sway = Mathf.Sin(phase) * pose.Run;
             float step = Mathf.Abs(sway);
             float rise = .079f * step * (1 - .7f * load) + Mathf.Max(0, pose.Offset.y) * .25f;
             float impulse = strike - .72f * load - .24f * rebound;
-            float roll = entry * 16f * (1f - Ease(.08f, .48f, age)) - 6f * sway + bank * .56f + 6f * side * flinch;
-            float pitch = Mathf.Clamp(balance.x * .54f, -10, 10) + 10f * impulse - 6f * flinch;
+            float roll = entry * 16f * (1f - Ease(.08f, .48f, age)) - 6f * sway + bank * .56f - 10f * push.x;
+            float pitch = Mathf.Clamp(balance.x * .54f, -10, 10) + 10f * impulse + 10f * push.z;
             var turn = Quaternion.Euler(pitch, balance.y * .42f, roll);
             var scale = Volume(1 + bounce + .07f * step - .205f * load + .152f * strike - .074f * rebound);
             body.localScale = scale * appear;
@@ -263,13 +270,13 @@ namespace S.Battle
             body.localPosition = (new Vector3(.018f * sway, rise, .023f * impulse) - turn * Vector3.Scale(pivot, scale)) * appear;
             Foot(2, true, 0, pose.Run * .62f, 0);
             Foot(3, false, 0, pose.Run * .62f, 0);
-            Follow(new Vector3(12f * impulse - .52f * pitch - 11f * flinch,
+            Follow(new Vector3(12f * impulse - .52f * pitch + 11f * push.z,
                 look + bank * .8f + 4f * load * side, -roll * .82f + pose.Head.z * .51f), dt, 23f);
             joints[1].localScale = Volume(1 - .095f * load + .09f * strike - .045f * rebound);
         }
 
         void Fish(float dt, float appear, Vector3 balance, float bounce,
-            float flinch, float strike, float rebound)
+            Vector3 push, float strike, float rebound)
         {
             // Swap at the squeeze, with matching body radii. Only one face is
             // visible. The new skin shares the tail phase, then extends its spines.
@@ -281,11 +288,11 @@ namespace S.Battle
             float thrust = strike - .35f * rebound;
             Spring(ref pulse, ref pulseRate, thrust, 29f, .48f, dt);
             float quiver = tense * Mathf.Sin(40f * age);
-            float pitch = 5f * Mathf.Sin(swim * .5f + seed) + balance.x * .28f + 8f * pulse - 6f * flinch;
+            float pitch = 5f * Mathf.Sin(swim * .5f + seed) + balance.x * .28f + 8f * pulse + 10f * push.z;
             var rot = Quaternion.Euler(pitch, look + beat * (3 + gain * 5) + bank * .43f,
-                entry * 17f * (1f - Ease(.1f, .58f, age)) + 6f * beat + bank * .87f + 10f * flinch + 4f * quiver);
+                entry * 17f * (1f - Ease(.1f, .58f, age)) + 6f * beat + bank * .87f - 10f * push.x + 4f * quiver);
             var pos = new Vector3(.028f * beat, .61f + .063f * Mathf.Sin(age * 4f * cadence + seed * 6f)
-                + .019f * beat - .045f * pulse, .069f * pulse - .038f * flinch);
+                + .019f * beat - .045f * pulse, .069f * pulse) + .038f * push;
             var scale = Volume(1 + bounce * .62f - .092f * pulse + .034f * quiver)
                 * (appear * (1 + .073f * pulse + .025f * quiver));
             float squeeze = Ease(.46f, .52f, fill) * (1 - Ease(.52f, .60f, fill));

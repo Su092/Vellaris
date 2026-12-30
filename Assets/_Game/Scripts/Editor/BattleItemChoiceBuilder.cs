@@ -162,7 +162,8 @@ public static class BattleItemChoiceBuilder
         bagFullText.fontSize = 22;
         bagFullText.alignment = TextAnchor.MiddleCenter;
         bagFullText.color = BattleItemChoiceView.IvoryInk;
-        bagFullText.text = "背包已满（15/15）";
+        int bagCapacity = S.Core.Balance.GameDataCatalog.Current.Economy.BagCapacity;
+        bagFullText.text = $"背包已满（{bagCapacity}/{bagCapacity}）";
         bagFullText.raycastTarget = false;
         bagFullGo.SetActive(false);
 

@@ -116,7 +116,7 @@ namespace S.Player
         }
 
         public void Apply(float dt, Vector3 velocity, bool grounded, bool hit, bool visible, Quaternion viewRotation, float readyWeight,
-            float gestureExtension = 0f, bool onSofa = false)
+            float gestureExtension = 0f, bool onSofa = false, Vector3 hitTilt = default)
         {
             if (!visible || !settings.enabled || dt <= 0f || !left.foot || !right.foot)
             {
@@ -170,11 +170,7 @@ namespace S.Player
             // it forward on a stop. Keep the spring state through rapid reversals.
             leanRate -= change * 18f;
             if (!flying) stretchRate -= change.magnitude * 2.6f;
-            if (hit)
-            {
-                stretchRate -= 4f;
-                leanRate.z -= 19f;
-            }
+            if (hit) stretchRate -= 4f;
             stretchRate = Mathf.Clamp(stretchRate, -10f, 8f);
             var target = planar * (1f - air * .55f);
             float extension = air * Mathf.Clamp(velocity.y * .012f, -.045f, .09f) + gestureExtension;
@@ -203,7 +199,7 @@ namespace S.Player
             var tilt = Vector3.ClampMagnitude(lean, 1.55f) * settings.leanDegrees;
             // Let the upper body share the look motion, especially at steep pitch.
             float look = Mathf.Clamp(carryPitch * .24f, -13f, 11f);
-            Rotate(chest, new Vector3(tilt.z + look, twist, -tilt.x));
+            Rotate(chest, new Vector3(tilt.z + look, twist, -tilt.x) + hitTilt);
             var lag = Vector3.ClampMagnitude(trail - lean, 1.3f) * (settings.hornFollow * 7f);
             Inertia = new Vector3(lag.z, twist * .48f, -lag.x);
             Sway(leftHorn, lag, -1f);

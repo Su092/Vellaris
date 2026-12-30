@@ -167,6 +167,11 @@ public static class BattleHudPlayCheck
             var station = Object.FindAnyObjectByType<UpgradeStationView>();
             Require(game.Screen == ScreenState.Bag && station && !hud.PauseButton.gameObject.activeInHierarchy,
                     "The loadout must hide the underlying HUD pause button");
+            Require(!station.layout.Find("Catalogue") && station.bag.Length == 20,
+                    "Normal loadout must show a single 20-slot bag without practice controls");
+            for (int i = 0; i < station.bag.Length; i++)
+                Require(station.bag[i].root.gameObject.activeInHierarchy &&
+                        station.bag[i].target.Index == game.Run.Equipment.Length + i, "Missing bag slot " + i);
             var reference = station.bag[0].icon.rectTransform;
             var iconSize = reference.TransformVector(reference.rect.size);
             for (int i = 0; i < game.Run.ActiveSlots; i++)
@@ -214,10 +219,12 @@ public static class BattleHudPlayCheck
                 bossText.text == $"{Mathf.CeilToInt(game.Boss.Hp)} / {Mathf.CeilToInt(game.Boss.MaxHp)}" &&
                 !edge.enabled, "Boss damage should update HP and leave a trail without flashing the player vignette");
         ShootAt(game,game.Boss,game.Boss.MaxHp+1);
-        while (game.Screen!=ScreenState.Victory) yield return null;
-        foreach (var frame in VerifyResultIntro(hud, S.Loc.T("stats.win"))) yield return frame;
-        while (hud.BossBar.gameObject.activeSelf) yield return null;
-        var victory = hud.transform.Find("Battle_Prefab_Settlement(Clone)/Result");
+        while (!game.CanExit || hud.BossBar.gameObject.activeSelf) yield return null;
+        Require(game.Travel() && game.Screen == ScreenState.Victory, "Missing victory portal");
+        var report = Object.FindAnyObjectByType<BattleSettlementView>();
+        while (!report.transform.Find("Result cue")) yield return null;
+        foreach (var frame in VerifyResultIntro(report.transform.parent, S.Loc.T("stats.win"))) yield return frame;
+        var victory = report.layout;
         Require(menus.enabled && victory && victory.Find("Summary/Heading").GetComponent<Text>().text == S.Loc.T("stats.win"),
             "Victory opens the successful settlement");
         Require(victory.Find("Summary/Breakdown/Damage 1 Value").GetComponent<Text>().text == expectedDamage.ToString("0.#") &&
@@ -228,9 +235,12 @@ public static class BattleHudPlayCheck
         var elite = (BattleEnemy)spawn.Invoke(game, new object[]{ eliteKind, false, game.transform.position + Vector3.forward * 8 });
         VerifyEliteContour(elite, eliteKind);
 
-        game.Restart();
-        while (game) yield return null;
+        victory.Find("Return").GetComponent<Button>().onClick.Invoke();
+        while (S.UI.SceneLoadingView.IsLoading) yield return null;
+        S.AppServices.RunContext.Begin(restart: true);
+        while (S.UI.SceneLoadingView.IsLoading) yield return null;
         game = Object.FindAnyObjectByType<BattleSession>();
+        pointer = new PointerEventData(EventSystem.current) { button=PointerEventData.InputButton.Left };
         Require(game && game.Hp == 100f, "Restart did not reset player health");
         var newHud = Object.FindAnyObjectByType<BattleHudView>();
         Require(newHud, "Restart did not create a HUD");
@@ -241,7 +251,7 @@ public static class BattleHudPlayCheck
         game.DamagePlayer(100f);
         Require(game.Screen == ScreenState.Defeat && newEdge.enabled &&
                 newBar.Find("Health Value").GetComponent<Text>().text == "0 / 100", "Lethal hit lost its feedback");
-        foreach (var frame in VerifyResultIntro(newHud, S.Loc.T("stats.loss"))) yield return frame;
+        foreach (var frame in VerifyResultIntro(newHud.transform, S.Loc.T("stats.loss"))) yield return frame;
         while (newEdge.enabled || newBar.Find("Fill Mask/Damage Trail").GetComponent<Image>().enabled) yield return null;
         Require(!newBar.Find("Fill Mask/Fill").GetComponent<Image>().enabled, "Zero HP still shows a fill");
         var defeat = newHud.transform.Find("Battle_Prefab_Settlement(Clone)/Result");
@@ -258,7 +268,7 @@ public static class BattleHudPlayCheck
         ExecuteEvents.Execute(pause.buttons[1].gameObject, pointer, ExecuteEvents.pointerClickHandler);
         while (game.Screen == ScreenState.Pause) yield return null;
         var finalHud = Object.FindAnyObjectByType<BattleHudView>();
-        foreach (var frame in VerifyResultIntro(finalHud, S.Loc.T("stats.loss"))) yield return frame;
+        foreach (var frame in VerifyResultIntro(finalHud.transform, S.Loc.T("stats.loss"))) yield return frame;
         var screen = finalHud.transform.Find("Battle_Prefab_Settlement(Clone)/Result");
         Require(game.Screen == ScreenState.Defeat && game.Hp == 100 && screen && !pause.gameObject.activeSelf,
             "Giving up opens the settlement prefab");
@@ -288,9 +298,9 @@ public static class BattleHudPlayCheck
             "Settlement return destination");
     }
 
-    static IEnumerable VerifyResultIntro(BattleHudView hud, string outcome)
+    static IEnumerable VerifyResultIntro(Transform hud, string outcome)
     {
-        var overlay = hud.transform.Find("Battle_Prefab_Settlement(Clone)");
+        var overlay = hud.Find("Battle_Prefab_Settlement(Clone)");
         var sheet = overlay.Find("Result").GetComponent<CanvasGroup>();
         var cue = overlay.Find("Result cue").GetComponent<Text>();
         var back = sheet.transform.Find("Return").GetComponent<Button>();

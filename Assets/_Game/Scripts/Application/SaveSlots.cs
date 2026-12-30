@@ -74,10 +74,48 @@ namespace S.AppServices
             Array.Clear(occupied, 0, Count);
         }
 
+        // Unity uses the product name for the Windows save directory. Publish the
+        // imported slots together, only when this installation has no Saves folder.
+        internal static void ImportPreviousSlots(string productFolder)
+        {
+            var product = new DirectoryInfo(productFolder);
+            if (product.Name != "Vellaris" || product.Parent == null) return;
+            string target = Path.Combine(product.FullName, "Saves");
+            if (Directory.Exists(target)) return;
+            string previous = Path.Combine(product.Parent.FullName, "Balabababa", "Saves");
+            if (!Directory.Exists(previous)) return;
+            string staging = Path.Combine(product.FullName, "Saves-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(staging);
+                for (int i = 1; i <= Count; i++)
+                {
+                    string name = $"slot-{i}.json";
+                    string source = Path.Combine(previous, name);
+                    if (File.Exists(source)) File.Copy(source, Path.Combine(staging, name));
+                }
+                Directory.Move(staging, target);
+            }
+            finally
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, true);
+            }
+        }
+
         internal static void ReadMenu()
         {
             Reset();
             if (!Enabled) return;
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            if (TestFolder == null && !Application.isBatchMode)
+            {
+                try { ImportPreviousSlots(Application.persistentDataPath); }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    Debug.LogWarning($"无法导入旧版存档，原文件已保留。{ex.Message}");
+                }
+            }
+#endif
             for (int i = 0; i < Count; i++)
             {
                 string path = FileName(i);

@@ -80,9 +80,14 @@ namespace S.Battle
         Pose previousBounce;
         Vector3 previousScale;
         float previousFloor, deathGround;
-        Vector3 strideDirection;
+        Vector3 strideDirection, push, killingBlow;
+        HitReaction reaction;
 
         internal float FlightHeight { get; private set; }
+        internal BossMotion BossPose { get; private set; }
+        internal BossAction Action;
+        internal float ActionAge;
+        internal bool Enraged;
         internal Vector3 Muzzle => ring != null ? ring.bone.position : core.bone.position;
 
         internal EnemyMotion(Transform model, EnemySpec spec, float height, QingciMotionSource source, MeshCollider ground)
@@ -121,6 +126,7 @@ namespace S.Battle
                 }
             }
             if (moons) moonFlow = new MoonFlow(skin);
+            if (spec.boss) BossPose = new BossMotion(model, cobra);
             core = joints[0];
             tripod = count == 3;
             feet = new Foot[count];
@@ -148,11 +154,15 @@ namespace S.Battle
         {
             if (!(cycleMeters > 0f) || !float.IsFinite(cycleMeters))
                 throw new ArgumentOutOfRangeException(nameof(cycleMeters));
+            Action = BossAction.None;
+            Enraged = false;
             noise = new System.Random(seed);
             float tempo = Range(.92f, 1.08f);
             // Hovering creatures already vary each stroke via flapRate.
             cyclesPerMeter = (floating || flying ? 1f : tempo) / cycleMeters;
             strideDirection = Vector3.forward;
+            reaction = default;
+            push = killingBlow = Vector3.zero;
             trot = swimGain = swimPulse = 0f;
             pose.Reset(Range(0, 1), Range(0, 1), Range(.84f, 1.13f));
             moodTime = Range(.13f, 1.02f);
@@ -179,6 +189,21 @@ namespace S.Battle
         public void Dispose() => pose.Dispose();
 
         internal void Hit() => hitImpulse = true;
+
+        internal void React(Vector3 direction, DamageKind kind, bool armored, bool lethal = false)
+        {
+            float strength = kind switch
+            {
+                DamageKind.Critical or DamageKind.Blast or DamageKind.Collision => 1.22f,
+                DamageKind.Gravity or DamageKind.Trail or DamageKind.Magnet => .48f,
+                _ => 1f
+            };
+            strength *= armored ? .22f : spec.boss ? .65f : spec.elite ? .85f : 1f;
+            if (lethal)
+                killingBlow = HitReaction.Planar(direction) * strength;
+            else
+                reaction.Strike(direction, strength);
+        }
 
         void Neutral()
         {
@@ -250,7 +275,7 @@ namespace S.Battle
                     recoil = Ease(release + .05f, release + settle, t) *
                         (1f - Ease(release + settle, clip.length - .025f, t));
                 }
-                power = strike - .72f * load - .21f * recoil - .76f * flinch;
+                power = strike - .72f * load - .21f * recoil;
             }
         }
 
@@ -305,17 +330,19 @@ namespace S.Battle
             }
             bool walk = clip == spec.walk;
             // A newly spawned or recycled model is in its bind pose until the first tick.
-            if (fresh && walk && dt <= 0f) return;
+            if (fresh && walk && dt <= 0f && Action == BossAction.None) return;
             bool shot = clip == spec.attack && spec.role == EnemyRole.Ranged;
             if (clip == spec.attack && time == 0f)
                 lungeSide = Mathf.Abs(weight) > .19f ? Mathf.Sign(weight) : -lungeSide;
             float h = Mathf.Min(.14f, dt);
+            push = reaction.Sample(model, dt);
             var g = new Gesture(this, clip, time);
             float relax = walk ? 1f - .88f * pose.Run : 0f;
             Attend(h, aim, relax);
             // Only planar travel advances gait. Status, strafing and collision slowdown
             // are already in the motor velocity. Never scale the combat or spring clock.
-            var travel = walk ? Vector3.ProjectOnPlane(localVelocity, Vector3.up) : Vector3.zero;
+            // Charge drives its own four-beat gait at the dash cadence.
+            var travel = walk && Action != BossAction.Charge ? Vector3.ProjectOnPlane(localVelocity, Vector3.up) : Vector3.zero;
             if (flying && !ray && dt > 0f)
                 landingCarry = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(localVelocity, Vector3.up) * .14f,
                     height * model.lossyScale.y * (moons ? .11f : .25f));
@@ -327,6 +354,9 @@ namespace S.Battle
             {
                 Neutral();
                 AimRing(time / clip.length);
+                // Keep the launch socket on the authored path at release.
+                float release = spec.impactTime * clip.length;
+                core.Turn(HitReaction.Tilt(push) * (6f * Ease(0f, .09f, Mathf.Abs(time - release))));
                 wasShot = true;
                 foreach (var foot in feet) foot.Reset();
                 fresh = true;
@@ -372,7 +402,13 @@ namespace S.Battle
             else Appendages(h, reach, g);
             foreach (var foot in feet) foot.Place(this, h, g);
             if (feet.Length >= 3) BalanceFeet(g);
-            if (!flying) Ground(g);
+            if (BossPose != null && (Action != BossAction.None || Enraged))
+            {
+                BossPose.Apply(Action, ActionAge, Enraged);
+                Ground(g);
+                bounce.position += model.TransformVector(new Vector3(0, BossPose.Lift, BossPose.Offset));
+            }
+            else if (!flying) Ground(g);
             fresh = false;
         }
 
@@ -422,7 +458,7 @@ namespace S.Battle
             else if (moons)
             {
                 // Only the actor facing the target can turn the model.
-                shift = new Vector3(.011f * tipBeat, -.012f * g.strike, .037f * g.power);
+                shift = new Vector3(.011f * tipBeat, -.012f * g.strike, .037f * g.power) + .09f * push;
                 bounce.position = model.TransformPoint(shift * height);
                 return;
             }
@@ -433,6 +469,7 @@ namespace S.Battle
             }
             else if (flying) shift.y = beat * .045f - g.strike * .196f;
             else shift.y = Mathf.Max(0f, pose.Offset.y - .060f * pose.Run) * .72f;
+            shift += push * (cobra ? .024f : feet.Length >= 3 ? .045f : flying ? .12f : .078f);
             bounce.position = model.TransformPoint(shift * height);
 
             // The weight-bearing body leads. The upper joints and ornaments absorb
@@ -442,7 +479,7 @@ namespace S.Battle
             balance.z += support * 3.7f - weight * 4.9f + gaze.z * .56f;
             balance.x += (spec.boss ? 18f : flying ? 20f : neck ? 9f : 13f) * g.power;
             balance.y += lungeSide * (9f * g.load - 4f * g.strike);
-            balance.z += lungeSide * (3f * g.load - 6.5f * g.flinch);
+            balance.z += lungeSide * 3f * g.load;
             if (feet.Length >= 3)
             {
                 // The character can lean over a single hip. On a wide stance
@@ -464,6 +501,7 @@ namespace S.Battle
                 balance.x *= .56f;
                 balance.z = .6f * balance.z + 3f * tipBeat;
             }
+            if (!cobra) balance += HitReaction.Tilt(push) * (feet.Length >= 3 ? 8f : 14f);
             Ornament.Follow(ref upper, ref upperVelocity, balance, spec.boss ? 15f : 19f, 35f, dt, fresh);
             core.Turn(balance);
             core.angle = balance;
@@ -514,6 +552,10 @@ namespace S.Battle
             float scale = 1f - .20f * compress + .40f * expand;
             bounce.SetLocalPositionAndRotation(previousBounce.position * scale, previousBounce.rotation);
             bounce.localScale = previousScale * scale;
+            // One-shot kills skip the stun clip. Carry the blow into compression,
+            // then return to the original burst position on the death clock.
+            float kick = Ease(0f, .065f, time) * (1f - Ease(.09f, Mathf.Min(.32f, BurstTime), time));
+            bounce.position += killingBlow * (.115f * height * model.lossyScale.y * kick);
             if (flying)
             {
                 Land(time);

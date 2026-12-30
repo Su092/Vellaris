@@ -528,16 +528,17 @@ public static class WeaponCyclePlayCheck
             while(Time.time<end) yield return null;
         }
         Array.Clear(game.Run.Bag,0,game.Run.Bag.Length);
-        for (int i=0;i<14;i++) game.Run.StoreReward(Part.DewCore);
+        int lastBagSlot = game.Run.Bag.Length - 1;
+        for (int i=0;i<lastBagSlot;i++) game.Run.StoreReward(Part.DewCore);
         Call("OpenChestReward",0,null);
         Check(game.Offers.Length==4 && game.Offers.Distinct().Count()==4,"four distinct chest parts");
         var selected=game.Offers[1];
         game.Choose(1);
-        Check(!game.Playing && game.Run.Bag[14]==null,"first chest pick remains pending");
+        Check(!game.Playing && game.Run.Bag[lastBagSlot]==null,"first chest pick remains pending");
         VerifyDescriptions(true);
         game.Choose(4);
         Call("ConfirmChest");
-        Check(game.Playing && game.Run.Bag[14].Kind==selected,"confirmation grants both picks");
+        Check(game.Playing && game.Run.Bag[lastBagSlot].Kind==selected,"confirmation grants both picks");
         Call("OpenChestReward",game.Run.Need,null);
         game.Choose(0);
         Check(game.Screen==ScreenState.Upgrade && game.Run.Pending==1,"full bag blocks collection");

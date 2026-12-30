@@ -68,8 +68,17 @@ namespace S.Battle
                 }
                 if (stage == 4)
                 {
-                    if (game.Screen != ScreenState.Victory || game.ExitPortal || run.FreeBagSlots != run.Bag.Length - 8)
-                        throw new Exception("Wrong settlement");
+                    while (game.Clearing) yield return null;
+                    if (!game.CanExit || game.AlternatePortal || run.FreeBagSlots != run.Bag.Length - 8 ||
+                        !game.Travel() || game.Screen != ScreenState.Victory)
+                        throw new Exception("Wrong final portal");
+                    var report = FindAnyObjectByType<S.Battle.UI.BattleSettlementView>();
+                    var back = report.layout.Find("Return").GetComponent<UnityEngine.UI.Button>();
+                    while (!back.interactable) yield return null;
+                    back.onClick.Invoke();
+                    while (SceneLoadingView.IsLoading) yield return null;
+                    if (!FindAnyObjectByType<StartRoomPortal>() || report)
+                        throw new Exception("Missing tavern arrival");
                     Debug.Log("WINDOWS ROUTE PLAY PASS");
                     Application.Quit(0);
                     yield break;

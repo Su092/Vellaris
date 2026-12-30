@@ -109,6 +109,7 @@ namespace S.AppServices
                 if ((p - new Vector2(session.transform.position.x, session.transform.position.z)).magnitude < 20 ||
                     !session.ground.Raycast(ray, out var hit, 120) || SpawnBlocked(bossSpec, hit.point, Quaternion.identity)) continue;
                 var actor = SpawnAt(bossSpec, true, hit.point);
+                actor.EnterArena();
                 nightEnemies.Add(actor);
                 if (palette) palette.SetNight(true);
                 return true;
@@ -208,8 +209,16 @@ namespace S.AppServices
             for (int attempt = 0; attempt < 10; attempt++)
             {
                 float angle = Random.value * 2f * Mathf.PI;
+                // Prefer the visible part of the spawn annulus without taking the camera from the player.
+                if (asBoss && attempt < 7 && session.eyes)
+                {
+                    var view = session.eyes.transform.forward;
+                    angle = Mathf.Atan2(view.z, view.x) + (angle - Mathf.PI) * .12f;
+                }
                 if (!TrySpawnGround(player, angle, Vector2.zero, out var point)) continue;
 
+                if (asBoss && attempt < 7 && session.eyes && Physics.Linecast(session.eyes.transform.position,
+                    point + Vector3.up, BattleSession.MapMask, QueryTriggerInteraction.Ignore)) continue;
                 bool measured = spec.restBounds.size != Vector3.zero;
                 if (measured && SpawnBlocked(spec, point, Quaternion.identity)) continue;
                 var actor = SpawnAt(spec, asBoss, point);
@@ -220,6 +229,7 @@ namespace S.AppServices
                     Retire(actor, spec);
                     continue;
                 }
+                if (asBoss) actor.EnterArena();
                 if (palette && (asBoss || spec.elite))
                 {
                     nightEnemies.Add(actor);

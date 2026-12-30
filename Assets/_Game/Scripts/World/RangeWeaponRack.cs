@@ -15,6 +15,7 @@ namespace S.World
         [SerializeField] Transform[] shutter;
         [SerializeField] Transform liner;
         [SerializeField] BoxCollider previous, next;
+        [SerializeField] Transform upgradeStation;
 
         const float Duration = 1.16f;
         const float SeatedAt = .42f;
@@ -173,6 +174,16 @@ namespace S.World
             var p = transform.InverseTransformPoint(viewer);
             return p.z >= .55f && p.z <= .55f + interactionSize.y &&
                    Mathf.Abs(p.x) <= interactionSize.x * .5f && Mathf.Abs(p.y) <= 1.7f;
+        }
+
+        internal bool InStationReach(Transform viewer)
+        {
+            if (!upgradeStation || !upgradeStation.gameObject.activeInHierarchy || Engaged || InReach(viewer.position))
+                return false;
+            // The stand faces the firing floor. Keep the archway behind it free of prompts.
+            Vector3 delta = viewer.position - upgradeStation.position;
+            return delta.sqrMagnitude <= 1.65f * 1.65f && Vector3.Dot(delta, transform.forward) >= -.15f &&
+                   Vector3.Dot(delta, viewer.forward) <= 0f;
         }
 
         // Project the local bounds onto the face of the rack, including the tilt of each gun.

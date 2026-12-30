@@ -350,13 +350,18 @@ public static class QingciMotionCheck
                 float hp = game.Hp;
                 Debug.Log($"QINGCI HIT hp={hp} grace={Read<float>(game, "grace")}");
                 Write(game, "grace", 0f);
-                game.DamagePlayer(5f);
+                game.DamagePlayer(5f, view.transform.right);
                 Check(game.Hp < hp && Read<bool>(view, "hitPending"), "Damage did not reach pose");
             }
             if (i == 589) game.Pause();
             if (i == 593) game.Resume();
             if (i >= 579 && i < 604) view.transform.Rotate(0, 4, 0);
             if (i == 614) Write(view, "thirdPerson", false);
+            if (i == 690)
+            {
+                Write(game, "grace", 0f);
+                game.DamagePlayer(1f, -view.transform.right);
+            }
             if (i == 40 && Array.IndexOf(Environment.GetCommandLineArgs(), "-qcProfile") >= 0)
             {
                 Profile(update, settings, false);
@@ -395,6 +400,12 @@ public static class QingciMotionCheck
             Vector3 before = view.transform.position;
             Vector3 beforeScale = bounce.localScale;
             update();
+            if (i == 562)
+                Check(Vector3.Dot(bounce.Find("Hips/Chest").up, view.transform.right) > .1f,
+                    "Hit from left did not lean right");
+            if (i == 693)
+                Check(model.localPosition.x < Read<Vector3>(view, "handsOffset").x + view.Roster.Qingci.handViewOffset.x - .025f,
+                    "Hit from right did not move first-person hands left");
             if (i == 40 || i == 635)
             {
                 var carry = Read<Quaternion>(view, "armRotation");

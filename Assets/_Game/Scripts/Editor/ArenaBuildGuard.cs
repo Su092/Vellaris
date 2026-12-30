@@ -60,7 +60,7 @@ namespace S.EditorTools
             {
                 scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),
                 target = BuildTarget.StandaloneWindows64,
-                locationPathName = smoke ? "Builds/RouteSmoke/RouteSmoke.exe" : "Builds/FourMaps/Balabababa.exe",
+                locationPathName = smoke ? "Builds/RouteSmoke/RouteSmoke.exe" : "Builds/FourMaps/Vellaris.exe",
                 extraScriptingDefines = smoke ? new[] { "ARENA_ROUTE_SMOKE" } : Array.Empty<string>(),
                 options = BuildOptions.None
             });

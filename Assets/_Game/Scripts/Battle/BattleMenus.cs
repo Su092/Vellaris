@@ -100,7 +100,6 @@ namespace S.Battle
         {
             PartVisualLibrary.ToggleIconStyle();
             itemChoice.RefreshIcons(transform);
-            if (station) station.ShowIconStyle();
         }
 
         void SyncItemChoice()

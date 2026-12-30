@@ -104,6 +104,9 @@ public static class UpgradeStationBuilder
             layout.anchorMin=layout.anchorMax=new Vector2(.5f,.5f);
             layout.anchoredPosition=Vector2.zero;
             station.layout=layout;
+            station.tabGlass=Art("inside/com_btn_mian_3_1");
+            station.tabFill=Art("inside/com_btn_mian_2_1");
+            station.pageArrow=Art("start/com_btn_shezhi_jiantou");
             var rack=Node(layout,"Weapon slots",345,215,1230,132);
             station.weaponSurface=rack;
             Card(rack).raycastTarget=true;
