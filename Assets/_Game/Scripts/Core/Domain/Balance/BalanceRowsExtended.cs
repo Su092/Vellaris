@@ -148,6 +148,18 @@ namespace S.Core.Balance
         public readonly float FirstStationMin, FirstStationMax, StationCheckMin, StationCheckMax;
         public readonly float StationWeibullScale, StationWeibullPower, StationGuaranteeAt;
 
+        public readonly int WeightCommon, WeightFine, WeightRare, WeightEpic, WeightAmmo;
+
+        public int RewardWeight(PartRarity rarity) => rarity switch
+        {
+            PartRarity.Common => WeightCommon,
+            PartRarity.Fine => WeightFine,
+            PartRarity.Rare => WeightRare,
+            PartRarity.Epic => WeightEpic,
+            PartRarity.Ammo => WeightAmmo,
+            _ => throw new ArgumentOutOfRangeException(nameof(rarity))
+        };
+
         public EconomyWorldRow(string id, int maxLevel, int xpQuadA, int xpLinearB, int xpConstC,
             int bagCapacity, int gunLimit, int maxPartLevel, int normalXp, int eliteXp, int bossXp, int chestOpenXp,
             float magnetDropChance, float normalHeartChance, bool eliteGuaranteedHeart, float heartHealRatio,
@@ -157,7 +169,8 @@ namespace S.Core.Balance
             int priceCommon, int priceFine, int priceAmmo, int priceRare, int priceEpic,
             int shopMergeFirstPct, int shopMergeSecondPct, int shopMergeDecayPct, int shopMergeRefundPct,
             float firstStationMin, float firstStationMax, float stationCheckMin, float stationCheckMax,
-            float stationWeibullScale, float stationWeibullPower, float stationGuaranteeAt)
+            float stationWeibullScale, float stationWeibullPower, float stationGuaranteeAt,
+            int weightCommon, int weightFine, int weightRare, int weightEpic, int weightAmmo)
         {
             Id = id; MaxLevel = maxLevel; XpQuadA = xpQuadA; XpLinearB = xpLinearB; XpConstC = xpConstC;
             BagCapacity = bagCapacity; GunLimit = gunLimit; MaxPartLevel = maxPartLevel;
@@ -177,6 +190,8 @@ namespace S.Core.Balance
             StationCheckMin = stationCheckMin; StationCheckMax = stationCheckMax;
             StationWeibullScale = stationWeibullScale; StationWeibullPower = stationWeibullPower;
             StationGuaranteeAt = stationGuaranteeAt;
+            WeightCommon = weightCommon; WeightFine = weightFine; WeightRare = weightRare;
+            WeightEpic = weightEpic; WeightAmmo = weightAmmo;
         }
     }
 

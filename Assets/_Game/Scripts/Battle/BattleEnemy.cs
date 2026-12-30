@@ -54,7 +54,6 @@ namespace S.Battle
         Vector3 inkSize, obstacleNormal;
         float nextPose, poseElapsed, probeLeft, compressionDuration;
         float interruptedClipAge, nextHitTime;
-        GameObject bossGuide;
         bool dropHeart, dropMagnet;
         bool attacking, resolved, dead, splashPending, lootPending;
         bool killedByPlayer;
@@ -173,8 +172,6 @@ namespace S.Battle
             session = owner;
             spec = definition;
             IsBoss = asBoss;
-            if (asBoss && !bossGuide) bossGuide = StationGuide.Attach(owner, transform, StationGuide.Kind.Boss);
-            if (bossGuide) bossGuide.SetActive(asBoss);
             if (!motor) BuildModel();
 
             var catalog = owner.Catalog;
@@ -782,7 +779,6 @@ namespace S.Battle
             warning.Cancel(session.Sounds);
             focusHits = 0;
             if (session.AmmoArt) session.AmmoArt.ClearFocus(this);
-            if (bossGuide) bossGuide.SetActive(false);
             Hp = 0f;
             box.enabled = false;
             session.Crowd.Remove(crowdAgent);

@@ -39,6 +39,8 @@ namespace S.Core.Balance
                 "EconomyAndWorld.tsv 升级台时间区间或分布参数非法。");
             Require(db.AvailableParts.Count >= Math.Max(5, Math.Max(ec.ShopSlots, ec.ChestPartOffers)),
                 "Parts.tsv 可用奖励不足，无法无重复抽取。");
+            foreach (PartRarity rarity in Enum.GetValues(typeof(PartRarity)))
+                Require(ec.RewardWeight(rarity) > 0, $"EconomyAndWorld.tsv {rarity} 抽取权重必须为正。");
             Require(ec.ChestRarityStep >= 1 && ec.MaxLevel <= 10000, "EconomyAndWorld.tsv 品质步长或等级上限非法。");
             for (int level = 1; level <= ec.MaxLevel; level++)
             {

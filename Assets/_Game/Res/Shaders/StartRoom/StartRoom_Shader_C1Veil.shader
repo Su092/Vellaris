@@ -4,6 +4,7 @@ Shader "S/StartRoom/C1 Vortex"
     {
         _Porcelain ("Porcelain", Color) = (.998,.976,.946,1)
         _Current ("Lilac current", Color) = (.636,.595,.778,1)
+        [HideInInspector] _BattleExit ("Frameless exit", Float) = 0
         _Speed ("Flow speed", Range(0,2)) = 1
         _TimeOffset ("Time offset", Float) = 0
     }
@@ -22,7 +23,7 @@ Shader "S/StartRoom/C1 Vortex"
             #include "StartRoom_Shader_C1Hover.cginc"
 
             half4 _Porcelain, _Current;
-            float _ArenaNightBlend, _TimeOffset, _Speed;
+            float _ArenaNightBlend, _TimeOffset, _Speed, _BattleExit;
 
             struct Varyings
             {
@@ -61,6 +62,14 @@ Shader "S/StartRoom/C1 Vortex"
                 float wave = .022*sin(3*drift+.83*t) + .013*sin(7*drift-.84*flow+.7*sin(a+.43*t));
                 float bottom = p.y - .012 - .006*sin(16*p.x+flow) - .004*cos(22*p.x-1.2*t);
                 float gap = max(.049 + wave - min(side,roof), -bottom);
+                // Leave a margin for travelling crests and detached streaks on the battle quad.
+                if (_BattleExit > .5)
+                {
+                    float2 oval = (p - float2(0,1.55)) / float2(.54,1.395);
+                    float ripple = .044*sin(4*drift-.93*flow) + .025*cos(7*a+1.34*t)
+                                 + .015*sin(11*a-.78*flow);
+                    gap = .54*(length(oval) - 1.0 - ripple);
+                }
                 float lift = smoothstep(.25,.97,sin(3*a-.85*t+1.3*sin(2*a+.39*t)));
                 float wisp = .010*lift - abs(gap-.036*lift);
                 clip(min(bottom,max(-gap,wisp)));
@@ -92,6 +101,11 @@ Shader "S/StartRoom/C1 Vortex"
                 half3 ivory = _Porcelain.rgb * lerp(half3(1,1,1),half3(.96,.944,.99),night);
                 half3 lilac = _Current.rgb * lerp(half3(1,1,1),half3(.71,.74,.92),night);
                 half3 rose = lerp(half3(.955,.81,.797),half3(.82,.69,.77),night);
+                if (_BattleExit > .5)
+                {
+                    rose = lerp(lilac,ivory,.54);
+                    ivory = lerp(ivory,half3(1,1,1),.20);
+                }
                 half3 shine = half3(1,.997,.974);
                 half3 tint = lerp(lilac,rose,.44+.37*sin(2.7*p.y + 2.2*p.x + .56*t));
                 half3 col = lerp(ivory,tint,fade*(.12+.38*curl));
@@ -102,7 +116,10 @@ Shader "S/StartRoom/C1 Vortex"
 
                 float rim = 1-smoothstep(.0,.16,-gap);
                 col = lerp(col,lilac,rim*(.68+.17*sin(5*drift-flow)));
-                col = lerp(col,shine,smoothstep(-.029,-.009,gap));
+                half3 crest = shine;
+                if (_BattleExit > .5)
+                    crest = lerp(lilac,shine,.5+.45*sin(5*drift-flow));
+                col = lerp(col,crest,smoothstep(-.029,-.009,gap));
                 return half4(col,1);
             }
             ENDCG

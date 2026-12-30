@@ -18,6 +18,22 @@ namespace S.Core.Spawning
             return route;
         }
 
+        internal bool CanOffer(int next, string id) =>
+            next > 0 && next < Length && !string.IsNullOrWhiteSpace(id) &&
+            Array.IndexOf(maps, id, 0, next + 1) < 0;
+
+        // Keep the current route intact until the new scene accepts the transfer.
+        internal MapRoute Choose(int next, string id)
+        {
+            if (maps[next] == id) return this;
+            if (!CanOffer(next, id)) throw new ArgumentException(nameof(id));
+            var route = Restore(maps, Seed);
+            int later = Array.IndexOf(maps, id, next + 1);
+            if (later >= 0) route.maps[later] = maps[next];
+            route.maps[next] = id;
+            return route;
+        }
+
         public MapRoute(IReadOnlyList<string> pool, int seed, string first = null)
         {
             if (pool.Count < Length)

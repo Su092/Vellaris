@@ -163,6 +163,8 @@ namespace S.Battle
             saved.player.position = Locate(saved.player.position, .65f, .035f);
             saved.player.vertical = 0;
             if (saved.world.exit) saved.world.portal = Locate(saved.world.portal, 2f, .024f);
+            if (!string.IsNullOrEmpty(saved.world.alternateMap))
+                saved.world.alternatePortal = Locate(saved.world.alternatePortal, 2f, .024f);
             void GroundSites(Vector3[] sites)
             {
                 if (sites == null) return;

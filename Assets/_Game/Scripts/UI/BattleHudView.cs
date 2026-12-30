@@ -597,7 +597,7 @@ namespace S.Battle.UI
 
         static readonly Color32 ExitColor = new Color32(96, 255, 207, 255);
 
-        public void AddMarker(Transform target, Marker kind)
+        public void AddMarker(Transform target, Marker kind, Color? exitTint = null)
         {
             if (!target) return;
             RemoveMarker(target);
@@ -607,7 +607,7 @@ namespace S.Battle.UI
             if (kind == Marker.Shop) icon.sprite = shopMarker;
             if (kind == Marker.Exit)
             {
-                icon.color = ExitColor;
+                icon.color = exitTint ?? ExitColor;
                 icon.rectTransform.sizeDelta *= 1.4f;
             }
             icon.enabled = false;
@@ -698,6 +698,7 @@ namespace S.Battle.UI
             bossFeedback?.Tick(Time.unscaledTimeAsDouble);
             if (player) playerArrow.rectTransform.localRotation = GameSettings.Current.followPlayer ? Quaternion.identity : Quaternion.Euler(0f, 0f, -player.eulerAngles.y);
             var exit = game ? game.ExitPortal : null;
+            var alternate = game ? game.AlternatePortal : null;
             foreach (var pair in markers)
             {
                 if (!pair.Key) { expired.Add(pair.Key); continue; }
@@ -705,7 +706,7 @@ namespace S.Battle.UI
                 if (visible)
                 {
                     var position = MapOffset(pair.Key.position);
-                    if (pair.Key == exit) position = Vector2.ClampMagnitude(position, 1f);
+                    if (pair.Key == exit || pair.Key == alternate) position = Vector2.ClampMagnitude(position, 1f);
                     else visible = position.sqrMagnitude <= 1f;
                     float limit = (Mathf.Min(map.rect.width, map.rect.height) * .74f - pair.Value.rectTransform.rect.width) * .5f;
                     if (visible) pair.Value.rectTransform.anchoredPosition = position * limit;

@@ -122,7 +122,8 @@ namespace S.Core.Balance
                 er.GetInt("shopMergeDecayPct"), er.GetInt("shopMergeRefundPct"),
                 er.GetFloat("firstStationMin"), er.GetFloat("firstStationMax"), er.GetFloat("stationCheckMin"),
                 er.GetFloat("stationCheckMax"), er.GetFloat("stationWeibullScale"), er.GetFloat("stationWeibullPower"),
-                er.GetFloat("stationGuaranteeAt"));
+                er.GetFloat("stationGuaranteeAt"), er.GetInt("weightCommon"), er.GetInt("weightFine"),
+                er.GetInt("weightRare"), er.GetInt("weightEpic"), er.GetInt("weightAmmo"));
         }
 
         IReadOnlyList<Part> ReadParts(in TsvBundle bundle)

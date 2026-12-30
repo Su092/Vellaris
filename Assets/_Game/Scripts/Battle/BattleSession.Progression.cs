@@ -28,6 +28,19 @@ namespace S.Battle
             !pendingBoss && !Boss && (phase == MapPhase.Ready || phase == MapPhase.Fighting) &&
             Offers == null && Run.Pending == 0 && !worldRewards.Opening;
         internal Transform ExitPortal => worldRewards.Exit;
+        internal Transform AlternatePortal => worldRewards.Alternate;
+        internal string NextMap => context.Route[Stage];
+
+        internal bool CanOfferAlternate(string id) =>
+            context.Route.CanOffer(Stage, id) && RunContext.AvailableMaps().Contains(id);
+
+        internal string RollAlternate()
+        {
+            if (UnityEngine.Random.Range(0, 5) != 0) return null;
+            var choices = RunContext.AvailableMaps();
+            choices.RemoveAll(id => !context.Route.CanOffer(Stage, id));
+            return choices.Count == 0 ? null : choices[UnityEngine.Random.Range(0, choices.Count)];
+        }
 #if UNITY_EDITOR
         internal void InteractNearby() => worldRewards.Tick(0f, true);
 #endif
@@ -116,16 +129,17 @@ namespace S.Battle
 
         internal AttackMode ModeFor(Part frame) => weaponConfigs[frame].gun.Mode;
 
-        internal bool Travel()
+        internal bool Travel(bool alternate = false)
         {
-            if (!CanExit) return false;
+            if (!CanExit || !(alternate ? AlternatePortal : ExitPortal)) return false;
+            string destination = alternate ? worldRewards.AlternateMap : NextMap;
             SaveProgress();
             phase = MapPhase.Loading;
             var racks = new Dictionary<Part, ChainItem[]>();
             foreach (var entry in weaponConfigs) racks.Add(entry.Key, entry.Value.rack);
             try
             {
-                new RunContext(context, this, racks, playerView.WeaponPrefab.Frame, damageLedger).Load();
+                new RunContext(context, this, racks, playerView.WeaponPrefab.Frame, damageLedger, destination).Load();
                 Show(ScreenState.Loading);
                 return true;
             }

@@ -38,6 +38,8 @@ namespace S.Battle
 
 
         internal Transform Exit { get; private set; }
+        internal Transform Alternate { get; private set; }
+        internal string AlternateMap { get; private set; }
         internal bool Opening => opening;
         internal int UnopenedChests => chests.Count + unplacedChests;
         int unplacedChests;
@@ -70,7 +72,9 @@ namespace S.Battle
             public int unplaced;
             public bool exit, hasBossDeath;
             public Vector3 bossDeath;
-            public Vector3 portal;
+            public Vector3 portal, alternatePortal;
+            public string alternateMap;
+            public float portalYaw;
             public Vector3[] stations, chests, shops;
             public RunState.ShopStock.Snapshot[] stock;
             public int activeShop;
@@ -88,6 +92,8 @@ namespace S.Battle
                 retryStation = retryStation, retryShop = retryShop, unplaced = unplacedChests,
                 hasBossDeath = bossDeath.HasValue, bossDeath = bossDeath.GetValueOrDefault(),
                 exit = Exit, portal = Exit ? Exit.position : default,
+                portalYaw = Exit ? Exit.eulerAngles.y : 0f,
+                alternateMap = AlternateMap, alternatePortal = Alternate ? Alternate.position : default,
                 stations = stations.ConvertAll(x => x.transform.position).ToArray(),
                 chests = boxes.ToArray(),
                 shops = shops.ConvertAll(x => x.transform.position).ToArray(),
@@ -115,7 +121,11 @@ namespace S.Battle
                 shopCursor = Math.Max(state.shops.Length, Array.FindAll(shopNodes, Due).Length);
             }
             bossDeath = state.hasBossDeath ? state.bossDeath : (Vector3?)null;
-            if (state.exit) PlacePortal(state.portal);
+            if (state.exit && !game.FinalStage)
+            {
+                string other = game.CanOfferAlternate(state.alternateMap) ? state.alternateMap : null;
+                PlacePortals(state.portal, state.portalYaw, other, state.alternatePortal);
+            }
             foreach (var position in state.stations) RegisterStation(Place(stationPrefab, position));
             foreach (var position in state.chests) DropChest(position);
             for (int i = 0; i < state.shops.Length; i++)
@@ -204,13 +214,16 @@ namespace S.Battle
             FindNearby(stations, Site.Station, ref nearest);
             FindNearby(chests, Site.Chest, ref nearest);
             FindNearby(shops, Site.Shop, ref nearest);
-            if (Exit && game.CanExit && (Exit.position - game.transform.position).sqrMagnitude < nearest &&
-                (!Physics.Linecast(game.PlayerAimPosition, Exit.position + Vector3.up, out var hit,
-                     BattleSession.MapMask, QueryTriggerInteraction.Ignore) || hit.transform == Exit))
+            if (Exit && game.CanExit)
             {
-                nearby = null;
-                if (interact) game.Travel();
-                return;
+                bool primary = InReach(Exit, ref nearest);
+                bool alternate = InReach(Alternate, ref nearest);
+                if (primary || alternate)
+                {
+                    nearby = null;
+                    if (interact) game.Travel(alternate);
+                    return;
+                }
             }
             if (!interact || !nearby) return;
 
@@ -236,6 +249,17 @@ namespace S.Battle
                 UnityEngine.Object.Destroy(item.gameObject);
                 game.OpenStationLoadout();
             }
+        }
+
+        bool InReach(Transform portal, ref float nearest)
+        {
+            if (!portal) return false;
+            float distance = (portal.position - game.transform.position).sqrMagnitude;
+            if (distance >= nearest || (Physics.Linecast(game.PlayerAimPosition, portal.position + Vector3.up,
+                out var hit, BattleSession.MapMask, QueryTriggerInteraction.Ignore) && hit.transform != portal))
+                return false;
+            nearest = distance;
+            return true;
         }
 
         void FindNearby(List<Animator> items, Site kind, ref float nearest)
@@ -279,10 +303,14 @@ namespace S.Battle
         internal void OpenExit()
         {
             if (Exit && !bossDeath.HasValue) return;
+            RemovePortal(Exit);
+            RemovePortal(Alternate);
+            Exit = Alternate = null;
+            AlternateMap = null;
             // Older saves made during reward selection have no recorded death position.
             Vector3 anchor = bossDeath ?? entry;
             var origin = new Vector2(anchor.x, anchor.z);
-            if (!TryGround(origin, out var location, true))
+            if (!TryGround(origin, out var location))
             {
                 // Search outwards only if the portal would overlap the player or an obstacle.
                 location = game.GroundBelow(anchor);
@@ -290,24 +318,66 @@ namespace S.Battle
                 {
                     float angle = i * 2.39996f;
                     var p = origin + new Vector2(Mathf.Sin(angle), Mathf.Cos(angle)) * (.75f * Mathf.Sqrt(i));
-                    if (TryGround(p, out var spot, true)) { location = spot; break; }
+                    if (TryGround(p, out var spot)) { location = spot; break; }
                 }
             }
             bossDeath = null;
             var position = location + Vector3.up * .024f;
-            if (Exit) Exit.position = position;
-            else PlacePortal(position);
+            var facing = Vector3.ProjectOnPlane(position - game.transform.position, Vector3.up);
+            float yaw = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
+            string other = game.RollAlternate();
+            Vector3 second = default;
+            if (other != null && !FindAlternate(position, ref yaw, out second)) other = null;
+            PlacePortals(position, yaw, other, second);
         }
 
-        void PlacePortal(Vector3 position)
+        // Prefer side-by-side portals with disjoint 2.5 m interaction radii.
+        bool FindAlternate(Vector3 first, ref float yaw, out Vector3 second)
         {
-            Exit = UnityEngine.Object.Instantiate(portalPrefab, position, Quaternion.identity).transform;
-            Exit.name = "Map exit";
-            game.Hud.AddMarker(Exit, BattleHudView.Marker.Exit);
-            StationGuide.Attach(game, Exit, StationGuide.Kind.Exit);
+            var center = new Vector2(first.x, first.z);
+            float reach = area.Radius + Vector2.Distance(center, area.Centre);
+            for (float distance = 5.2f; distance <= reach; distance += 1.5f)
+            {
+                for (int i = 0; i < 24; i++)
+                {
+                    // Try right and left first, then turn the pair in 15 degree steps.
+                    float angle = yaw + (i / 2) * 15f;
+                    float radians = angle * Mathf.Deg2Rad;
+                    var side = new Vector2(Mathf.Cos(radians), -Mathf.Sin(radians));
+                    var point = center + side * (i % 2 == 0 ? distance : -distance);
+                    if (!TryGround(point, out second)) continue;
+                    if (Physics.Linecast(first + Vector3.up, second + Vector3.up,
+                        BattleSession.MapMask, QueryTriggerInteraction.Ignore))
+                    {
+                        // In a narrow clearing, allow a second spot visible from the player.
+                        if (Physics.Linecast(game.PlayerAimPosition, second + Vector3.up,
+                            BattleSession.MapMask, QueryTriggerInteraction.Ignore)) continue;
+                    }
+                    second += Vector3.up * .024f;
+                    yaw = angle;
+                    return true;
+                }
+            }
+            second = default;
+            return false;
         }
 
-        bool TryGround(Vector2 p, out Vector3 point, bool placingExit = false)
+        void RemovePortal(Transform portal)
+        {
+            if (!portal) return;
+            game.Hud.RemoveMarker(portal);
+            portal.gameObject.SetActive(false);
+            UnityEngine.Object.Destroy(portal.gameObject);
+        }
+
+        void PlacePortals(Vector3 first, float yaw, string other, Vector3 second)
+        {
+            Exit = BattleExit.Create(game, portalPrefab, first, yaw, game.NextMap, false);
+            AlternateMap = other;
+            if (other != null) Alternate = BattleExit.Create(game, portalPrefab, second, yaw, other, true);
+        }
+
+        bool TryGround(Vector2 p, out Vector3 point)
         {
             point = default;
             if (!area.Contains(p, 2f)) return false;
@@ -319,7 +389,7 @@ namespace S.Battle
                 BattleSession.MapMask | (1 << BattleSession.PlayerLayer)))
             {
                 for (int i = 0; i < scope.Count; i++)
-                    if (scope.Buffer[i] != game.ground && !(placingExit && Exit && scope.Buffer[i].transform.IsChildOf(Exit))) return false;
+                    if (scope.Buffer[i] != game.ground) return false;
             }
 
             for (int i = 0; i < stations.Count; i++)
@@ -329,7 +399,8 @@ namespace S.Battle
             for (int i = 0; i < shops.Count; i++)
                 if ((hit.point - shops[i].transform.position).sqrMagnitude < 9f) return false;
 
-            if (!placingExit && Exit && (Exit.position - hit.point).sqrMagnitude < 9f) return false;
+            if (Exit && (Exit.position - hit.point).sqrMagnitude < 9f) return false;
+            if (Alternate && (Alternate.position - hit.point).sqrMagnitude < 9f) return false;
             point = hit.point;
             return true;
         }

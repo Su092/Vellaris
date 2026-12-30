@@ -134,12 +134,35 @@ public static class SaveSlotPlayCheck
         Check(game.Screen == ScreenState.Upgrade && game.Offers.SequenceEqual(offers) &&
             game.ChestSelected[1] && game.Run.FusionCharges == 1, "boss reward");
         game.Choose(2);
+        MapProgressionCheck.PrimeExitRoll(true);
         game.ConfirmChest();
         Check(game.ExitPortal && Vector3.Distance(game.ExitPortal.position, deathGround) < .1f, "lost boss death on resume");
-        Check(game.CanExit && game.Travel(), "exit");
+        step = "resume portal choice";
+        var gates = game.CaptureBattle().world;
+        Check(game.AlternatePortal && gates.alternateMap != game.NextMap, "missing alternate");
+        string next = game.NextMap;
+        game.SendMessage("OnApplicationQuit");
+        SceneFlowService.Load(SceneId.StartMenu);
+        while (SceneLoadingView.IsLoading) yield return null;
+        Click("Start Game");
+        Click("读取存档 1");
         while (SceneLoadingView.IsLoading) yield return null;
         game = Object.FindAnyObjectByType<BattleSession>();
-        Check(game.Stage == 2 && SaveSlots.Current.battle.index == 1, "travel");
+        Check(game.ExitPortal && game.AlternatePortal && game.NextMap == next &&
+            game.CaptureBattle().world.alternateMap == gates.alternateMap &&
+            Vector3.Distance(game.ExitPortal.position, gates.portal) < .01f &&
+            Vector3.Distance(game.AlternatePortal.position, gates.alternatePortal) < .01f, "portal choice changed");
+        Debug.Log("PORTAL RESUME PASS");
+        var controller = game.GetComponent<CharacterController>();
+        controller.enabled = false;
+        game.transform.position = game.ExitPortal.position - game.ExitPortal.forward * 1.1f;
+        controller.enabled = true;
+        Physics.SyncTransforms();
+        game.InteractNearby();
+        Check(game.Screen == ScreenState.Loading, "primary portal interaction");
+        while (SceneLoadingView.IsLoading) yield return null;
+        game = Object.FindAnyObjectByType<BattleSession>();
+        Check(game.Stage == 2 && game.MapId == next && SaveSlots.Current.battle.index == 1, "travel");
         if (game.Screen == ScreenState.Contract) game.SelectContract(-1);
 
         step = "resume level without replay";

@@ -27,10 +27,45 @@ public static class MapProgressionCheck
         if (!ok) throw new InvalidOperationException(step + " / " + detail);
     }
 
+    internal static void PrimeExitRoll(bool pair)
+    {
+        // Rewind to the matching draw so the actual reward flow performs the roll.
+        for (int seed = 0; seed < 100; seed++)
+        {
+            UnityEngine.Random.InitState(seed);
+            var state = UnityEngine.Random.state;
+            if ((UnityEngine.Random.Range(0, 5) == 0) != pair) continue;
+            UnityEngine.Random.state = state;
+            return;
+        }
+        throw new InvalidOperationException("Missing exit roll");
+    }
+
+    static void CheckPortal(Transform portal)
+    {
+        var veil = portal.GetComponentsInChildren<MeshRenderer>().Single();
+        var props = new MaterialPropertyBlock();
+        veil.GetPropertyBlock(props);
+        Check(!portal.GetComponent<StartRoomPortal>() && !portal.GetComponent<LODGroup>() &&
+            veil.sharedMaterial.shader.name == "S/StartRoom/C1 Vortex" &&
+            !ShaderUtil.ShaderHasError(veil.sharedMaterial.shader) && props.GetFloat("_BattleExit") == 1f,
+            "expected frameless C1 vortex");
+        var tint = Color.Lerp(props.GetColor("_Current"), Color.white, .22f);
+        var beam = portal.Find("Exit guide").GetComponent<LineRenderer>().startColor;
+        beam.a = 1f;
+        Check(Vector4.Distance(tint, beam) < .015f, "exit beam palette");
+    }
+
     public static void Run()
     {
         if (!Application.isBatchMode) throw new InvalidOperationException("Use batch mode");
         Rules();
+        RunPlay();
+    }
+
+    public static void RunPlay()
+    {
+        if (!Application.isBatchMode) throw new InvalidOperationException("Use batch mode");
         EditorSceneManager.OpenScene("Assets/_Game/Res/Scene/StartRoom/StartRoom_Scene_Interior.unity");
         SessionState.SetBool(Armed,true);
         EditorApplication.EnterPlaymode();
@@ -116,6 +151,9 @@ public static class MapProgressionCheck
             var a = new MapRoute(ids, seed);
             openings.Add(a[0]);
             var b = new MapRoute(ids.Reverse().ToArray(), seed);
+            var branch = a.Choose(1, a[3]);
+            Check(branch[0] == a[0] && branch[1] == a[3] && branch[2] == a[2] &&
+                branch[3] == a[1] && !branch.CanOffer(2, a[0]), "portal route swap");
             Check(Enumerable.Range(0,4).All(i => a[i] == b[i]) &&
                 Enumerable.Range(0,4).Select(i => a[i]).Distinct().Count() == 4, "seed or duplicates");
         }
@@ -248,6 +286,7 @@ public static class MapProgressionCheck
         S.AppServices.RunContext.TestSeed = 731;
         Check(portal.TryInteract() && !portal.TryInteract(),"start portal");
         var seen = new HashSet<string>();
+        string expectedMap = null;
         RunState run = null;
         int water = 0, kills = 0;
         float hp = 0, elapsed = 0;
@@ -262,6 +301,7 @@ public static class MapProgressionCheck
             Check(game.Screen != ScreenState.Contract && game.ContractOffers == null && game.Contract == null,
                 "contracts suspended");
             Check(game.Playing && !game.IsTestBattle && game.Stage == stage && seen.Add(game.MapId), "route or HUD");
+            Check(expectedMap == null || game.MapId == expectedMap, "wrong portal destination");
             Check(game.Director.Pressure >= (stage - 1f) / MapRoute.Length &&
                 game.Director.Pressure < stage / (float)MapRoute.Length, "route pressure");
             CheckLiquid(game);
@@ -315,13 +355,13 @@ public static class MapProgressionCheck
             game.waves.bossAt = 0f;
             while (!game.Boss) yield return null;
             var boss = game.Boss;
-            var bossBeam = boss.transform.Find("Boss guide").GetComponent<LineRenderer>();
-            Check(bossBeam.enabled && bossBeam.startColor.r > .9f && bossBeam.startColor.g < .3f, "red boss beacon");
+            Check(!boss.transform.Find("Boss guide"), "Boss should have no guide beam");
+            Check(game.Contours.TracksBoss(boss.BodyRenderer), "Missing boss contour");
             int before = game.Kills;
             int reveals = sound.Stats[(int)S.SfxId.CardReveal].requests;
             var deathGround = game.GroundBelow(boss.transform.position);
             boss.Hit(float.MaxValue, Vector3.zero, active);
-            Check(!bossBeam.gameObject.activeSelf && game.UnopenedChests == 2, "death beacon or chest count");
+            Check(game.UnopenedChests == 2, "chest count after boss death");
             Check(run.FusionCharges == stage, "boss fusion grant");
             var saved = S.AppServices.PreparationStore.Load();
             Check(saved.Has(MagicItem.Bell) && saved.Has(MagicItem.Prism) && saved.Equipped == MagicItem.Purse,
@@ -362,6 +402,7 @@ public static class MapProgressionCheck
             if (stage == 2) while (run.FreeBagSlots > 0) run.StoreReward(Parts.Available[0]);
             Check(sound.Stats[(int)S.SfxId.CardReveal].requests == reveals, "boss replayed level cards");
             int free = run.FreeBagSlots;
+            if (free >= 2) PrimeExitRoll(stage > 1);
             claim.onClick.Invoke();
             if (free < 2)
             {
@@ -378,6 +419,7 @@ public static class MapProgressionCheck
                 yield return null;
                 var layout = view.Find("Replacement layout");
                 for (int i=0;i<2-free;i++) layout.Find("Bag " + i).GetComponent<Button>().onClick.Invoke();
+                PrimeExitRoll(stage > 1);
                 layout.Find("确认替换并领取").GetComponent<Button>().onClick.Invoke();
             }
             Check(game.CanExit && game.ExitPortal && run.FreeBagSlots == Math.Max(0,free-2),"exit locked");
@@ -385,9 +427,22 @@ public static class MapProgressionCheck
             step = "travel " + stage;
             yield return null;
             Check(!game.Hud.transform.Find("Exit direction"), "unexpected exit label");
-            var exitBeam = game.ExitPortal.Find("Exit guide").GetComponent<LineRenderer>();
-            Check(exitBeam && exitBeam.enabled && exitBeam.startColor.g > exitBeam.startColor.r &&
-                exitBeam.GetPosition(1).y > exitBeam.GetPosition(0).y, "missing exit beam");
+            var alternate = game.AlternatePortal;
+            Check((alternate != null) == (stage > 1), "wrong portal count");
+            CheckPortal(game.ExitPortal);
+            var portalState = game.CaptureBattle().world;
+            if (alternate)
+            {
+                CheckPortal(alternate);
+                Check(Vector3.Distance(alternate.position, game.ExitPortal.position) >= 5f, "overlapping exits");
+                Check(!seen.Contains(portalState.alternateMap) && portalState.alternateMap != game.NextMap,
+                    "duplicate portal target");
+            }
+            var selected = alternate ? alternate : game.ExitPortal;
+            expectedMap = alternate ? portalState.alternateMap : game.NextMap;
+            Debug.Log($"PORTAL {stage} primary={game.NextMap} alternate={portalState.alternateMap} selected={expectedMap}");
+            var exitBeam = selected.Find("Exit guide").GetComponent<LineRenderer>();
+            Check(exitBeam && exitBeam.enabled && exitBeam.GetPosition(1).y > exitBeam.GetPosition(0).y, "missing exit beam");
             game.DamagePlayer(1000);
             Check(game.Playing,"unsafe after victory");
             hp = game.Hp; water = run.WaterPoints; kills = game.Kills;
@@ -395,15 +450,16 @@ public static class MapProgressionCheck
             controller = game.GetComponent<CharacterController>();
             controller.enabled = false;
             // Approach from outside the solid door so the visibility ray hits the exit.
-            game.transform.position = game.ExitPortal.position - game.ExitPortal.forward * 1.1f;
+            game.transform.position = selected.position - selected.forward * 1.1f;
             controller.enabled = true;
             Physics.SyncTransforms();
-            Check(Physics.Linecast(game.PlayerAimPosition, game.ExitPortal.position + Vector3.up, out var doorHit,
-                BattleSession.MapMask, QueryTriggerInteraction.Ignore) && doorHit.transform == game.ExitPortal,
+            Check(Physics.Linecast(game.PlayerAimPosition, selected.position + Vector3.up, out var doorHit,
+                BattleSession.MapMask, QueryTriggerInteraction.Ignore) && doorHit.transform == selected,
                 "exit collision missing");
             var wall = new GameObject("Test wall").AddComponent<BoxCollider>();
             wall.size = new Vector3(2f, 3f, .08f);
-            wall.transform.position = (game.PlayerAimPosition + game.ExitPortal.position + Vector3.up) * .5f;
+            wall.transform.rotation = selected.rotation;
+            wall.transform.position = (game.PlayerAimPosition + selected.position + Vector3.up) * .5f;
             Physics.SyncTransforms();
             game.InteractNearby();
             Check(game.Playing, "portal used through a wall");

@@ -80,11 +80,11 @@ namespace S.AppServices
         }
 
         internal RunContext(RunContext previous, BattleSession game, Dictionary<Part, ChainItem[]> racks,
-            Part active, DamageLedger ledger)
+            Part active, DamageLedger ledger, string destination)
         {
-            Route = previous.Route;
             Index = previous.Index + 1;
             if (Index >= MapRoute.Length) throw new InvalidOperationException("已到达最终关");
+            Route = previous.Route.Choose(Index, destination);
             State = game.Run;
             Hp = game.Hp;
             Shield = game.Shield;

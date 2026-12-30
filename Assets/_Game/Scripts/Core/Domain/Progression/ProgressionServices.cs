@@ -88,6 +88,23 @@ namespace S.Core.Progression
             return catalog.HasPart(kind) && catalog.GetPart(kind).InRewardPool;
         }
 
+        // Each remaining item contributes its rarity weight, including in a preferred pool.
+        int DrawIndex()
+        {
+            ref readonly var economy = ref GameDataCatalog.Current.Economy;
+            long total = 0;
+            foreach (var part in poolBuffer)
+                total += economy.RewardWeight(Parts.Rarity(part));
+
+            double ticket = random.NextDouble() * total;
+            for (int i = 0; i < poolBuffer.Count; i++)
+            {
+                ticket -= economy.RewardWeight(Parts.Rarity(poolBuffer[i]));
+                if (ticket < 0) return i;
+            }
+            throw new InvalidOperationException("奖励池为空或权重无效");
+        }
+
         public Part[] Roll(int count, Part[] preferred = null)
         {
             var available = Parts.Available;
@@ -117,7 +134,7 @@ namespace S.Core.Progression
                             poolBuffer.Add(kind);
                     }
                 }
-                int index = random.Next(poolBuffer.Count);
+                int index = DrawIndex();
                 choices[i] = poolBuffer[index];
                 poolBuffer.RemoveAt(index);
             }
@@ -134,7 +151,7 @@ namespace S.Core.Progression
                 if (Allows(part) && Parts.IsBullet(part) == bullet) poolBuffer.Add(part);
             if (poolBuffer.Count == 0) return false;
             if (random.NextDouble() < chance)
-                result = new ChainItem(poolBuffer[random.Next(poolBuffer.Count)]) { Level = first.Level + 1 };
+                result = new ChainItem(poolBuffer[DrawIndex()]) { Level = first.Level + 1 };
             return true;
         }
 

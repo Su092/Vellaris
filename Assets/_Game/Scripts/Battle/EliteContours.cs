@@ -11,6 +11,7 @@ namespace S.Battle
         const CameraEvent DrawEvent = CameraEvent.BeforeForwardAlpha;
         static readonly int Mask = Shader.PropertyToID("_EliteSilhouetteMask");
         static readonly int Identity = Shader.PropertyToID("_EliteSilhouetteId");
+        static readonly int BossCenter = Shader.PropertyToID("_BossContourCenter");
         static readonly int SampleStep = Shader.PropertyToID("_EliteSilhouetteStep");
 
         readonly List<SkinnedMeshRenderer> bodies = new List<SkinnedMeshRenderer>();
@@ -84,7 +85,10 @@ namespace S.Battle
             {
                 var body = visible[i];
                 // The signed float mask keeps each silhouette unique and marks bosses without an extra pass.
-                commands.SetGlobalFloat(Identity, bosses.Contains(body) ? -(i + 1) : i + 1);
+                bool boss = bosses.Contains(body);
+                commands.SetGlobalFloat(Identity, boss ? -(i + 1) : i + 1);
+                if (boss && pass == 1)
+                    commands.SetGlobalVector(BossCenter, view.WorldToViewportPoint(body.bounds.center));
                 int subMeshCount = body.sharedMesh.subMeshCount;
                 for (int part = 0; part < subMeshCount; part++)
                     commands.DrawRenderer(body, contour, part, pass);

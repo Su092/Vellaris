@@ -5,7 +5,7 @@ Shader "Hidden/Battle/Elite Silhouette"
         CGINCLUDE
         #include "../Res/Shaders/Arena/Arena_Shader_Palette.cginc"
         float _EliteSilhouetteId, _ArenaNightBlend;
-        float4 _EliteSilhouetteStep;
+        float4 _EliteSilhouetteStep, _BossContourCenter;
         sampler2D _EliteSilhouetteMask;
 
         float4 vert(appdata_base v) : SV_POSITION { return UnityObjectToClipPos(v.vertex); }
@@ -21,22 +21,37 @@ Shader "Hidden/Battle/Elite Silhouette"
             };
             bool boss = _EliteSilhouetteId < 0;
             float radius = _EliteSilhouetteStep.z * (boss ? 1.55 : 1.0);
+            float lift = 0;
+            if (boss)
+            {
+                // Anchor the rising crests to the boss as the camera moves.
+                float2 p = uv;
+                #if UNITY_UV_STARTS_AT_TOP
+                    p.y = 1 - p.y;
+                #endif
+                p = (p - _BossContourCenter.xy) / (texel * _EliteSilhouetteStep.z);
+                float t = _EliteSilhouetteStep.w;
+                float rise = p.y * .24 - t * 3.2;
+                float curl = sin(p.x * .63 + .8 * sin(rise));
+                float crest = saturate(.45 + .4 * curl + .3 * sin(rise + p.x * .21));
+                float pulse = .5 + .5 * sin(t * 1.8 + .035 * p.x);
+                lift = 2.6 * _EliteSilhouetteStep.z * crest * crest * smoothstep(.38, 1., pulse);
+            }
             float different = 0;
             [unroll] for (int i = 0; i < 8; i++)
             {
-                float2 offset = round(directions[i] * radius) * texel;
+                // Sample below the pixel so the lower rim grows upward into tapered tongues.
+                float2 dir = directions[i];
+                float down = dir.y;
+                #if !UNITY_UV_STARTS_AT_TOP
+                    down = -down;
+                #endif
+                float2 offset = round(dir * (radius + lift * saturate(.45 + down))) * texel;
                 float id = tex2D(_EliteSilhouetteMask, clamp(uv + offset, .5 * texel, 1 - .5 * texel)).r;
                 different = max(different, abs(id - _EliteSilhouetteId));
             }
             clip(different - .5);
-            // Move the highlight along the rim without shifting the silhouette or its depth.
-            float seconds = _EliteSilhouetteStep.w;
-            float phase = uv.y * 2.5 + uv.x * .35 - seconds * (boss ? .80 : .55);
-            float wave = .5 + .5 * sin(6.2831853 * phase);
-            float3 coral = EnemyEyeCoral(_ArenaNightBlend);
-            float3 low = boss ? float3(212, 35, 54) : coral * .88;
-            float3 high = boss ? float3(255, 152, 93) : lerp(coral, float3(255, 140, 105), .65);
-            return OutputColour(lerp(low, high, wave) / 255.);
+            return OutputColour(EnemyEyeCoral(_ArenaNightBlend) / 255.);
         }
         ENDCG
 

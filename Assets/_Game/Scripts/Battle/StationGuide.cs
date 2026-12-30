@@ -6,41 +6,39 @@ namespace S.Battle
 {
     internal sealed class StationGuide : MonoBehaviour
     {
-        internal enum Kind { Station, Exit, Boss, Chest }
+        internal enum Kind { Station, Exit, Chest }
         BattleHudView hud;
         LineRenderer column;
         Color tint;
-        float minAlpha, width, baseHeight, topHeight;
+        float minAlpha, width, topHeight;
 
-        internal static GameObject Attach(BattleSession game, Transform target, Kind kind)
+        internal static GameObject Attach(BattleSession game, Transform target, Kind kind, Color? exitTint = null)
         {
             if (!game.GuideMaterial) return null;
             var guide = new GameObject(kind + " guide");
             guide.transform.SetParent(target, false);
-            guide.AddComponent<StationGuide>().Bind(game, kind);
+            guide.AddComponent<StationGuide>().Bind(game, kind, exitTint);
             return guide;
         }
 
-        void Bind(BattleSession game, Kind kind)
+        void Bind(BattleSession game, Kind kind, Color? exitTint)
         {
             hud = game.Hud;
             tint = kind switch
             {
-                Kind.Boss => new Color32(255, 47, 85, 255),
                 Kind.Chest => new Color32(255, 203, 16, 255),
-                Kind.Exit => new Color32(72, 255, 212, 255),
+                Kind.Exit => exitTint ?? new Color32(72, 255, 212, 255),
                 _ => Color.white
             };
             bool site = kind == Kind.Station || kind == Kind.Exit;
             minAlpha = site ? 0f : .72f;
-            width = kind == Kind.Chest ? 1.2f : site ? 1.65f : 2f;
+            width = site ? 1.65f : 1.2f;
             column = gameObject.AddComponent<LineRenderer>();
             column.sharedMaterial = game.GuideMaterial;
             column.shadowCastingMode = ShadowCastingMode.Off;
             column.receiveShadows = false;
             column.useWorldSpace = true;
             column.positionCount = 2;
-            baseHeight = kind == Kind.Boss ? 1.4f : .2f;
             topHeight = game.eyes.farClipPlane * 1.5f;
             LateUpdate();
         }
@@ -49,7 +47,7 @@ namespace S.Battle
         {
             // Follow the target's position without inheriting its model-axis rotation or scale.
             var origin = transform.position;
-            column.SetPosition(0, origin + Vector3.up * baseHeight);
+            column.SetPosition(0, origin + Vector3.up * .2f);
             column.SetPosition(1, origin + Vector3.up * topHeight);
             float distance = hud.MapOffset(origin).magnitude;
             tint.a = Mathf.SmoothStep(minAlpha, 1f, Mathf.InverseLerp(.2f, 1f, distance));
