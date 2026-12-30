@@ -42,7 +42,7 @@ namespace S.Battle
         {
             var setup = context.Setup;
             var before = setup.Unlocked;
-            if (!testBattle && setup.RecordKill(Kills, elite, boss))
+            if (!testBattle && !IsChallenge && setup.RecordKill(Kills, elite, boss))
             {
                 PreparationStore.Save(setup);
                 foreach (var item in Preparation.Items)

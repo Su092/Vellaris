@@ -28,6 +28,7 @@ namespace S.AppServices
         public readonly double TimeUntilRegen;
         public readonly DamageLedger Ledger;
         public readonly TrialLoadout Trial;
+        public readonly BattleSession.RangeLoadout ChallengeLoadout;
         public readonly bool IsMapTest;
         public readonly Preparation Setup;
         public string MapId => Route[Index];
@@ -35,12 +36,14 @@ namespace S.AppServices
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         internal static void Reset() { pending = null; opening = null; }
 
-        RunContext(MapRoute route, TrialLoadout trial, bool isMapTest = false)
+        RunContext(MapRoute route, TrialLoadout trial, bool isMapTest = false, BattleSession.RangeLoadout challenge = null)
         {
             Route = route;
             IsMapTest = isMapTest;
             Trial = trial;
-            Setup = PreparationStore.Load();
+            ChallengeLoadout = challenge;
+            // A challenge keeps the exact equipment assembled at the range.
+            Setup = challenge == null ? PreparationStore.Load() : new Preparation();
         }
 
         internal readonly BattleSession.Snapshot Resume;
@@ -113,6 +116,13 @@ namespace S.AppServices
         {
             var route = new MapRoute(AvailableMaps(), 0, mapId);
             new RunContext(route, BattleSession.StartingLoadout, isMapTest: true).Load();
+        }
+
+        internal static void BeginChallenge(string mapId, BattleSession.RangeLoadout loadout)
+        {
+            if (loadout == null) throw new ArgumentNullException(nameof(loadout));
+            var route = new MapRoute(AvailableMaps(), Guid.NewGuid().GetHashCode(), mapId);
+            new RunContext(route, null, challenge: loadout).Load();
         }
 
         internal static void Begin(bool restart = false)

@@ -12,6 +12,7 @@ namespace S.Core.Spawning
         readonly IGameDataCatalog catalog;
         readonly SpawnRuleRow map;
         internal readonly AdventureStage Stage;
+        internal readonly ChallengeWaves Challenge;
         Snapshot state;
 
         [Serializable]
@@ -47,20 +48,24 @@ namespace S.Core.Spawning
         internal bool BossPhase => state.bossIssued;
         internal float Budget => state.budget;
         // Allow queued leaders to overlap before the remaining 35s windows run out.
-        internal int EliteLimit => Progress >= .92f || (1 - Progress) * Stage.Seconds * .8f <=
+        internal int EliteLimit => Challenge != null ? 2 : Progress >= .92f || (1 - Progress) * Stage.Seconds * .8f <=
             35 * (Stage.Elites.Length - state.placedElites) ? Stage.Elites.Length : stageIndex < 2 ? 1 : 2;
-        internal bool EliteReady => !BossPhase && state.eliteDelay <= 0;
-        bool EliteDue => state.eliteCursor < Stage.Elites.Length && Progress * 100 >= Stage.Elites[state.eliteCursor];
+        internal bool EliteReady => !BossPhase && state.eliteDelay <= 0 && Challenge?.Resting != true;
+        bool EliteDue => Challenge != null ? Challenge.EliteDue(state.eliteCursor, Progress) :
+            state.eliteCursor < Stage.Elites.Length && Progress * 100 >= Stage.Elites[state.eliteCursor];
         float EliteContribution => 500f * Math.Min(EliteKills, Stage.Elites.Length) / Stage.Elites.Length;
         float WavePressure => trial ? 1 : Pressure;
 
-        public int Cap => BossPhase ? Stage.BossCap : BlendCount(rules.startCap, rules.endCap);
+        public int Cap => BossPhase ? Stage.BossCap :
+            BlendCount(rules.startCap, rules.endCap) + (Challenge?.Current.CapBonus ?? 0);
+        internal int[] PackWeights => BossPhase || Challenge == null ? Stage.Weights : Challenge.Current.Weights;
+        internal int RangedCap => (int)Math.Floor(Stage.Ranged * (Challenge == null ? Cap : Math.Min(Cap, rules.endCap)));
         public int WaveSize => BossPhase ? Stage.BossBatch : BlendCount(rules.startCount, rules.endCount);
         public float Interval => BossPhase ? Stage.BossInterval : Math.Max(.8f,
             (rules.startInterval + (rules.endInterval - rules.startInterval) * WavePressure) *
-            (trial ? 1 : catalog.Adventure.Phase(Progress).interval));
+            (Challenge?.Current.Interval ?? (trial ? 1 : catalog.Adventure.Phase(Progress).interval)));
 
-        public WaveTimeline(SpawnRules rules, bool trial, int stage)
+        public WaveTimeline(SpawnRules rules, bool trial, int stage, bool challenge = false)
         {
             if (stage < 1 || stage > MapRoute.Length) throw new ArgumentOutOfRangeException(nameof(stage));
             stageIndex = stage - 1;
@@ -70,6 +75,12 @@ namespace S.Core.Spawning
             Stage = catalog.Adventure[stage];
             bossScale = (float)Math.Pow(map.BossStageHpMul, stageIndex);
             this.trial = trial;
+            if (challenge)
+            {
+                if (trial || stage != MapRoute.Length) throw new ArgumentException(nameof(challenge));
+                Challenge = new ChallengeWaves();
+                Challenge.Update(0, Stage.Seconds);
+            }
             state.version = 1;
         }
 
@@ -79,7 +90,7 @@ namespace S.Core.Spawning
         }
         internal void RecordKill(float normalizedWeight)
         {
-            if (!BossPhase && !state.repeat && normalizedWeight > 0)
+            if (Challenge == null && !BossPhase && !state.repeat && normalizedWeight > 0)
                 state.queued += normalizedWeight * 3000f / Stage.Kills;
         }
         internal void ElitePlaced()
@@ -134,7 +145,20 @@ namespace S.Core.Spawning
             state.waveLeft -= dt;
             state.eliteDelay = Math.Max(0, state.eliteDelay - dt);
             state.relief = Math.Max(0, state.relief - dt);
-            if (!BossPhase && !state.repeat)
+            if (Challenge != null && !BossPhase)
+            {
+                state.progress = Math.Min(1, Elapsed / Stage.Seconds);
+                Challenge.Update(Progress, Stage.Seconds);
+                while (EliteDue) { state.eliteCursor++; elites++; }
+                // Let crowded arenas drain ahead of the break. Clear credit too,
+                // or a single kill can immediately refill the whole pack.
+                if (Progress < 1 && (Challenge.Resting || Challenge.UntilChange <= 8 && regularAlive > Cap / 2))
+                {
+                    state.budget = state.waveLeft = 0;
+                    return;
+                }
+            }
+            else if (!BossPhase && !state.repeat)
             {
                 float released = Math.Min(state.queued, 60 * dt);
                 state.queued -= released;
@@ -154,7 +178,7 @@ namespace S.Core.Spawning
                 state.progress = 1;
                 state.bossIssued = boss = true;
                 state.budget = state.queued = 0;
-                state.waveLeft = Stage.BossInterval;
+                state.waveLeft = Challenge == null ? Stage.BossInterval : 3 * Stage.BossInterval;
                 state.rewardsLeft = (int)(60 / Stage.BossInterval) * Stage.BossBatch;
                 elites = 0;
                 return;
@@ -164,7 +188,7 @@ namespace S.Core.Spawning
             {
                 float rate = trial ? catalog.Adventure[MapRoute.Length].BudgetEnd :
                     Stage.BudgetStart + (Stage.BudgetEnd - Stage.BudgetStart) * Progress;
-                float multiplier = trial ? 1 : catalog.Adventure.Phase(Progress).budget;
+                float multiplier = Challenge?.Rate ?? (trial ? 1 : catalog.Adventure.Phase(Progress).budget);
                 state.budget = Math.Min(Stage.Bank, state.budget + dt * rate * multiplier * (state.relief > 0 ? .7f : 1));
             }
             if (state.waveLeft > 0 || rules.endCount <= 0) return;

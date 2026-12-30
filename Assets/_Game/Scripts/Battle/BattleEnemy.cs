@@ -680,9 +680,11 @@ namespace S.Battle
             if (spec.role == EnemyRole.Ranged)
             {
                 if (!clear) return;
+                float shotSpeed = stats.EnemyShotSpeed > 0f ? stats.EnemyShotSpeed : 9f;
+                if (victim == null && session.IsChallenge)
+                    target += session.InterceptOffset(Vector3.Distance(start, target) / shotSpeed);
                 Vector3 dir = (target - start).normalized;
                 if (dir == Vector3.zero) dir = transform.forward;
-                float shotSpeed = stats.EnemyShotSpeed > 0f ? stats.EnemyShotSpeed : 9f;
                 float shotRadius = stats.EnemyShotRadius > 0f ? stats.EnemyShotRadius : .12f;
                 float shotRange = stats.EnemyShotRange > 0f ? stats.EnemyShotRange : 25f;
                 BattleProjectile.Launch(session, start, dir,

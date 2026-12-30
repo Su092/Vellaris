@@ -60,7 +60,7 @@ namespace S.AppServices
         internal int BeginPack(int limit)
         {
             var director = session.Director;
-            var weights = director.Timeline.Stage.Weights;
+            var weights = director.Timeline.PackWeights;
             int total = 0, selected = 0;
             for (int i = 0; i < weights.Length; i++)
             {
@@ -110,7 +110,7 @@ namespace S.AppServices
                 var s = local.stats;
                 if (!d.BossPhase && s.SpawnCost > d.Timeline.Budget) continue;
                 int count = counts[(int)s.PackRole];
-                if (s.PackRole == PackRole.Ranged && count >= Mathf.FloorToInt(stage.Ranged * d.Cap)) continue;
+                if (s.PackRole == PackRole.Ranged && count >= d.Timeline.RangedCap) continue;
                 if (s.PackRole == PackRole.Heavy && count >= stage.Heavy) continue;
                 if (s.PackRole == PackRole.Bomber && (count >= stage.Bombers || d.Elapsed < pack.bomberUntil)) continue;
                 int weight = s.DrawWeight * (s.PackRole == preferred ? 16 : 1);
@@ -141,6 +141,17 @@ namespace S.AppServices
             if (pack.placed % 4 == 0) pack.heading = Direction();
             pack.gap = pack.kind == 6 ? .1f : .055f;
             remaining--;
+        }
+
+        internal Vector3 InterceptOffset(float flightTime)
+        {
+            // Use the existing movement sample. A turn, stop or roll after
+            // launch beats the shot. Never predict close-range snap shots.
+            if (travelDirection == Vector2.zero || flightTime < .7f ||
+                !session.Director.Timeline.Challenge.TryIntercept(session.Director.Elapsed))
+                return Vector3.zero;
+            return new Vector3(travelDirection.x, 0f, travelDirection.y) *
+                (session.Catalog.Player.WalkSpeed * Mathf.Min(1.4f, flightTime));
         }
 
         float Heading(Vector3 location)

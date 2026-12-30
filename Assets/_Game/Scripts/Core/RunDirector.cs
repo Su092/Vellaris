@@ -59,9 +59,9 @@ namespace S.Core
         public int WaveSize => timeline.WaveSize;
         public float Interval => timeline.Interval;
 
-        public RunDirector(SpawnRules rules, bool trial = false, int stage = 1)
+        public RunDirector(SpawnRules rules, bool trial = false, int stage = 1, bool challenge = false)
         {
-            timeline = new WaveTimeline(rules, trial, stage);
+            timeline = new WaveTimeline(rules, trial, stage, challenge);
         }
 
         public float SpawnHealth(bool boss, bool elite, bool bomber) =>

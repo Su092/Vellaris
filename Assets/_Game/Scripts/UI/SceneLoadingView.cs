@@ -10,7 +10,8 @@ namespace S.UI
         const int AtlasColumns = 4, AtlasRows = 4;
         const float StrideSeconds = .75f;
         static SceneLoadingView current;
-        public static bool IsLoading => current;
+        // A challenge report can cover the arena before the player chooses a destination.
+        public static bool IsLoading => current && current.operation != null;
         internal static bool PortalActive => current && current.vortex;
         const float ExpandTime = .68f, RevealTime = .66f;
         Material vortex;
@@ -101,16 +102,21 @@ namespace S.UI
             return Begin(() => SceneManager.LoadSceneAsync(scene.buildIndex));
         }
 
-        static AsyncOperation Begin(Func<AsyncOperation> start)
+        internal static void PrepareOverlay()
         {
-            if (current) return current.operation;
-
+            if (current) return;
             var prefab = Resources.Load<SceneLoadingView>("Common_Prefab_Loading");
             if (!prefab) throw new InvalidOperationException("Missing Common_Prefab_Loading.");
             current = Instantiate(prefab);
             var root = current.gameObject;
             root.name = "Scene loading";
             DontDestroyOnLoad(root);
+        }
+
+        static AsyncOperation Begin(Func<AsyncOperation> start)
+        {
+            if (IsLoading) return current.operation;
+            PrepareOverlay();
             try
             {
                 current.Draw();
@@ -121,8 +127,11 @@ namespace S.UI
             }
             catch
             {
-                current = null;
-                Destroy(root);
+                if (!current.victory)
+                {
+                    Destroy(current.gameObject);
+                    current = null;
+                }
                 throw;
             }
         }
@@ -147,7 +156,7 @@ namespace S.UI
                     elapsed += dt;
                     vortex.SetFloat("_Expand", Mathf.Clamp01(elapsed / ExpandTime));
                     // Render at least one fully covered frame before the scene can swap.
-                    if (Covered && !victory && operation.progress >= .9f) operation.allowSceneActivation = true;
+                    if (Covered && !victory && operation != null && operation.progress >= .9f) operation.allowSceneActivation = true;
                 }
                 else
                 {
@@ -158,6 +167,7 @@ namespace S.UI
                 return;
             }
             elapsed += Time.unscaledDeltaTime;
+            if (operation == null) return;
             // Unity reports 0.9 when the scene is ready for activation.
             float ready = Mathf.Clamp01(operation.progress / .9f);
             // Keep a hitch during asset integration from skipping the entire fill animation.

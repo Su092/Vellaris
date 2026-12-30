@@ -80,7 +80,8 @@ namespace S.Battle
         DamageLedger damageLedger = new DamageLedger();
         readonly Dictionary<Part, (ChainItem[] rack, GunRuntime gun)> weaponConfigs = new();
         // Only carried guns tick or grant reserve effects. Keep returned builds off the active list.
-        BattleHeldWeapon[] practiceSlots;
+        // The range and its challenge keep the player's slot order rather than catalogue order.
+        BattleHeldWeapon[] rangeSlots;
         Dictionary<Part, (ChainItem[] rack, GunRuntime gun)> storedPracticeGuns;
         EnemyRegistry enemyRegistry;
         BattleMenus menus;
@@ -158,6 +159,7 @@ namespace S.Battle
         internal Vector3 MuzzleEffectPoint(Vector3 origin, Vector3 direction, float firstPersonLead) =>
             playerView.ShowingBody ? origin : origin + direction * firstPersonLead;
         internal Vector3 PlayerAimPosition => playerView.EyePosition;
+        internal Vector3 InterceptOffset(float flightTime) => enemyRegistry.InterceptOffset(flightTime);
         internal EliteContours Contours { get; private set; }
         internal BattleCrowd Crowd { get; private set; }
 
@@ -237,7 +239,7 @@ namespace S.Battle
             }
             if (context != null) pickupRadius += context.Setup.PickupRadiusBonus;
             var preset = context?.Trial;
-            Director = new RunDirector(waves, trial: preset != null, stage: Stage);
+            Director = new RunDirector(waves, trial: context?.Trial != null, stage: Stage, challenge: IsChallenge);
             if (practiceRange)
             {
                 Run = new RunState(Environment.TickCount, Parts.Count);
@@ -245,12 +247,14 @@ namespace S.Battle
             }
             else
             {
-                Run = context.State ?? new RunState(Environment.TickCount, startingLevel: preset != null ? RunState.MaxLevel : 1, setup: context.Setup);
+                int level = IsChallenge || preset != null ? RunState.MaxLevel : 1;
+                Run = context.State ?? new RunState(Environment.TickCount, startingLevel: level, setup: context.Setup);
             }
 
             rewards = new RewardFlow(Run, GunFits, Catalog.Economy.ChestMaxQuota);
             ContentCatalog.EnsureLoaded();
             if (context?.State != null) RestoreRun();
+            else if (IsChallenge) context.ChallengeLoadout.Equip(this);
             else if (!InRoomRange) InitializeLoadout(preset);
 
             InitializeWorld();
@@ -259,7 +263,7 @@ namespace S.Battle
             if (!practiceRange && RunContext.Unclaimed == null)
             {
                 if (context.Resume == null) BeginMapBonuses();
-                saving = !testBattle && SaveSlots.Current != null;
+                saving = !testBattle && !IsChallenge && SaveSlots.Current != null;
                 SaveProgress();
             }
         }
@@ -281,8 +285,8 @@ namespace S.Battle
             weaponConfigs.Add(frame, (Run.Equipment, Gun));
             if (practiceRange)
             {
-                practiceSlots = new BattleHeldWeapon[2];
-                practiceSlots[0] = playerView.WeaponPrefab;
+                rangeSlots = new BattleHeldWeapon[2];
+                rangeSlots[0] = playerView.WeaponPrefab;
                 storedPracticeGuns = new();
             }
             if (roomRack) roomRack.SetEquipped(frame);
@@ -364,18 +368,18 @@ namespace S.Battle
             }
             if (!Playing) return;
 
-            if (input.InteractDown && TryOpenRoomStation()) return;
+            if (input.InteractDown && InRoomRange && TryOpenRoomInteraction()) return;
             if (practiceRange && input.ResetStatsDown) Range.Reset();
             bool rackKeys = AtWeaponRack;
             if (input.UseItemDown && !rackKeys) ItemUseRequested?.Invoke();
             if (input.CycleItemDown) ItemCycleRequested?.Invoke();
-            if (practiceRange)
+            if (rangeSlots != null && input.QuickSlot > 0)
             {
                 int index = input.QuickSlot - 1;
                 // The rack consumes slot keys after resolving the current gaze in LateUpdate.
-                if (!rackKeys && index >= 0 && index < practiceSlots.Length && practiceSlots[index] &&
-                    practiceSlots[index].Frame != EquippedFrame)
-                    EquipConfigured(practiceSlots[index]);
+                if (!rackKeys && index < rangeSlots.Length && rangeSlots[index] &&
+                    rangeSlots[index].Frame != EquippedFrame)
+                    EquipConfigured(rangeSlots[index]);
             }
             else if (input.QuickSlot > 0)
             {
@@ -387,7 +391,7 @@ namespace S.Battle
                     break;
                 }
             }
-            else if (weaponConfigs.Count == Catalog.Economy.GunLimit && input.QuickSwapWeaponDown)
+            else if (!practiceRange && weaponConfigs.Count == Catalog.Economy.GunLimit && input.QuickSwapWeaponDown)
             {
                 var next = Array.Find(menus.WeaponChoices, w => CanSelectWeapon(w) && w.Frame != playerView.WeaponPrefab.Frame);
                 if (next) EquipConfigured(next);
@@ -422,6 +426,11 @@ namespace S.Battle
             if (Contract?.Tick(dt) == true) CompleteContract();
             Director.Tick(dt, enemyRegistry.RegularAlive + pendingRegular, out int wave, out int elites, out bool boss);
             pendingElites += elites;
+            if (!Director.BossPhase && Director.Timeline.Challenge?.Resting == true)
+            {
+                pendingRegular = 0;
+                return;
+            }
             if (boss)
             {
                 pendingBoss = true;
@@ -918,6 +927,12 @@ namespace S.Battle
         void ReceiveGun(ChainItem[] rack)
         {
             var frame = ChestGun.Frame;
+            if (IsChallenge)
+            {
+                // Fill the empty slot, or the slot vacated by the weapon just traded in.
+                int index = Array.FindIndex(rangeSlots, w => !w || !OwnsWeapon(w));
+                rangeSlots[index] = ChestGun;
+            }
             weaponConfigs.Add(frame, (rack, new GunRuntime(rack, frame)));
             EquipConfigured(ChestGun);
             ReplacingGun = false;
@@ -952,10 +967,10 @@ namespace S.Battle
             {
                 if (!practiceRange) return;
                 // The stand-alone practice station still fills the spare slot first.
-                int index = targetSlot ?? (!practiceSlots[1] ? 1 : practiceSlots[0].Frame == EquippedFrame ? 0 : 1);
-                if (practiceSlots[index])
+                int index = targetSlot ?? (!rangeSlots[1] ? 1 : rangeSlots[0].Frame == EquippedFrame ? 0 : 1);
+                if (rangeSlots[index])
                 {
-                    var returned = practiceSlots[index].Frame;
+                    var returned = rangeSlots[index].Frame;
                     storedPracticeGuns[returned] = weaponConfigs[returned];
                     weaponConfigs.Remove(returned);
                 }
@@ -966,7 +981,7 @@ namespace S.Battle
                     config = (rack, new GunRuntime(rack, frame));
                 }
                 weaponConfigs.Add(frame, config);
-                practiceSlots[index] = prefab;
+                rangeSlots[index] = prefab;
             }
             EquipConfigured(prefab);
         }
@@ -981,7 +996,7 @@ namespace S.Battle
             playerView.EquipWeapon(prefab);
             Run.EquipRack(config.rack, frame);
             Gun = config.gun;
-            if (roomRack) roomRack.SetEquipped(practiceSlots[0].Frame, practiceSlots[1]?.Frame);
+            if (roomRack) roomRack.SetEquipped(rangeSlots[0].Frame, rangeSlots[1]?.Frame);
             if (frame == Part.JellyfishFrame || !weaponConfigs.ContainsKey(Part.JellyfishFrame)) HideCompanion();
             Gun.Draw();
         }
@@ -1086,7 +1101,8 @@ namespace S.Battle
         public void Restart()
         {
             Time.timeScale = 1f;
-            if (context?.IsMapTest == true) RunContext.BeginMapTest(mapId);
+            if (IsChallenge) RunContext.BeginChallenge(mapId, context.ChallengeLoadout);
+            else if (context?.IsMapTest == true) RunContext.BeginMapTest(mapId);
             else if (practiceRange || testBattle) SceneFlowService.Reload(gameObject.scene);
             else RunContext.Begin(restart: true);
         }

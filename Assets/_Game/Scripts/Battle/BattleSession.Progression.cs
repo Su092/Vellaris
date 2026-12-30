@@ -11,7 +11,8 @@ namespace S.Battle
     {
         RunContext context;
         internal string MapId => mapId;
-        internal int Stage => (context?.Index ?? 0) + 1;
+        internal bool IsChallenge => context?.ChallengeLoadout != null;
+        internal int Stage => IsChallenge ? MapRoute.Length : (context?.Index ?? 0) + 1;
 #if UNITY_EDITOR
         internal void TestFinalStage() => context = context.AsFinalStage();
 #endif
@@ -136,7 +137,13 @@ namespace S.Battle
             if (!CanExit || !portal || S.UI.SceneLoadingView.IsLoading) return false;
             if (FinalStage)
             {
-                try { S.UI.StartMenuPlay.LoadStartRoom(); }
+                try
+                {
+                    // Use the tavern portal transition for both modes. A challenge can
+                    // also restart from its report, so wait to load the chosen scene.
+                    if (IsChallenge) S.UI.SceneLoadingView.PrepareOverlay();
+                    else S.UI.StartMenuPlay.LoadStartRoom();
+                }
                 catch (Exception ex)
                 {
                     Debug.LogWarning(ex.Message);

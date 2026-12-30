@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using S.Core;
 using S.Core.Progression;
+using S.Core.Spawning;
 using S.World;
 using UnityEngine;
 using UnityEngine.UI;
@@ -47,6 +48,7 @@ namespace S.Battle.UI
         [SerializeField] RectTransform waterIconRect;
         int shownWater = -1;
         Text interactionPromptLabel;
+        Outline challengeOutline;
         string shownPrompt;
 
         readonly Dictionary<Transform, Image> markers = new Dictionary<Transform, Image>();
@@ -198,9 +200,9 @@ namespace S.Battle.UI
         internal void Bind(BattleSession session)
         {
             game = session;
-            if (game.IsTestBattle)
+            if (game.IsTestBattle || game.IsChallenge)
             {
-                tonePreview = game.eyes.GetComponent<LandscapeTonePreview>();
+                if (game.IsTestBattle) tonePreview = game.eyes.GetComponent<LandscapeTonePreview>();
                 // Keep the white counters readable against the pale test skies.
                 OutlineCounter(timerText);
                 OutlineCounter(waterLabel);
@@ -257,7 +259,7 @@ namespace S.Battle.UI
                 visibility.interactable = !hidden;
             }
             bool clearCorners = game.Screen == ScreenState.Pause ||
-                game.IsTestBattle && (game.Screen == ScreenState.Victory || game.Screen == ScreenState.Defeat);
+                (game.IsTestBattle || game.IsChallenge) && (game.Screen == ScreenState.Victory || game.Screen == ScreenState.Defeat);
             foreach (var corner in cornerGroups)
                 corner.alpha = clearCorners ? 0 : 1;
             if (!game.IsPractice)
@@ -351,6 +353,40 @@ namespace S.Battle.UI
                 $"{GameText.ContractName(contract)}  ·  {GameText.Goal(contract)} {value}/{contract.Target}\n{GameText.Penalty(contract)}";
         }
 
+        Text challengeHint;
+        (int wave, bool resting, int left, bool exit, GameLanguage language) lastTide;
+
+        void SyncChallenge()
+        {
+            if (!challengeHint)
+            {
+                challengeHint = CreateHint("Challenge wave", 28, TextAnchor.MiddleRight);
+                var rect = challengeHint.rectTransform;
+                rect.pivot = new Vector2(1f, .5f);
+                rect.sizeDelta = new Vector2(440f, 54f);
+                var timer = timerText.rectTransform;
+                rect.anchoredPosition = timer.anchoredPosition + Vector2.right * (timer.rect.xMin - 20f);
+            }
+            challengeHint.enabled = game.Playing && !game.Clearing;
+            if (!challengeHint.enabled) return;
+            var tide = game.Director.Timeline.Challenge;
+            int left = Mathf.CeilToInt(tide.UntilChange);
+            var current = (tide.Number, tide.Resting, left, game.CanExit, Loc.Current);
+            if (current == lastTide) return;
+            lastTide = current;
+            LanguageFonts.Apply(challengeHint);
+            challengeHint.color = tide.Resting && !game.Director.BossPhase
+                ? new Color32(169, 255, 223, 255) : Color.white;
+            if (game.CanExit) challengeHint.text = Loc.T("challenge.exit");
+            else if (game.Director.BossPhase) challengeHint.text = Loc.T("challenge.boss");
+            else if (!tide.Resting)
+                challengeHint.text = Loc.Format("challenge.wave", tide.Number, ChallengeWaves.Count,
+                    Loc.T($"challenge.tide{tide.Number}"), left);
+            else if (tide.Number == ChallengeWaves.Count)
+                challengeHint.text = Loc.Format("challenge.warning", left);
+            else challengeHint.text = Loc.Format("challenge.rest", left, Loc.T($"challenge.tide{tide.Number + 1}"));
+        }
+
         LandscapeTonePreview tonePreview;
         Text toneHint;
         int shownTone = -1;
@@ -404,7 +440,22 @@ namespace S.Battle.UI
                     bool showPrompt = !string.IsNullOrEmpty(prompt);
                     if (interactionPromptLabel.gameObject.activeSelf != showPrompt)
                         interactionPromptLabel.gameObject.SetActive(showPrompt);
-                    if (showPrompt) interactionPromptLabel.text = prompt;
+                    if (showPrompt)
+                    {
+                        interactionPromptLabel.text = prompt;
+                        if (game.InRoomRange)
+                        {
+                            bool gate = game.ChallengePromptVisible;
+                            if (gate && !challengeOutline)
+                            {
+                                challengeOutline = interactionPromptLabel.gameObject.AddComponent<Outline>();
+                                challengeOutline.effectColor = new Color32(38, 33, 73, 228);
+                                challengeOutline.effectDistance = new Vector2(2f, -2f);
+                            }
+                            if (challengeOutline) challengeOutline.enabled = gate;
+                            interactionPromptLabel.fontSize = gate ? 36 : 42;
+                        }
+                    }
                 }
             }
 
@@ -420,8 +471,10 @@ namespace S.Battle.UI
                     float halfWidth = .5f * interactionPromptLabel.preferredWidth + 16f;
                     float margin = Mathf.Min(.5f, halfWidth / Mathf.Max(1f, area.x));
                     point.x = Mathf.Clamp(point.x, margin, 1f - margin);
-                    label.anchorMin = label.anchorMax = point;
-                    label.anchoredPosition = Vector2.up * (point.y * area.y < 132f ? 86f : -86f);
+                    // Keep the gate and the player's silhouette clear in shoulder view.
+                    bool gate = game.ChallengePromptVisible;
+                    label.anchorMin = label.anchorMax = gate ? new Vector2(.5f, .08f) : point;
+                    label.anchoredPosition = gate ? Vector2.zero : Vector2.up * (point.y * area.y < 132f ? 86f : -86f);
                 }
             }
 
@@ -442,6 +495,7 @@ namespace S.Battle.UI
                     Mathf.Lerp(experienceFrom, experienceTarget, 1f - (1f - t) * (1f - t)));
             }
             if (tonePreview) SyncToneHint();
+            if (game.IsChallenge) SyncChallenge();
             SyncContract();
             int seconds = Mathf.FloorToInt(game.TotalElapsed);
             if (seconds != shownSeconds)

@@ -34,6 +34,28 @@ room.switch	换成{0}   {1}	換成{0}   {1}	Play as {0}   {1}
 room.switched	已切换为{0}	已切換為{0}	Switched to {0}
 room.wait	再等等   Esc	再等等   Esc	Not yet   Esc
 room.retry	进入失败，请重试	進入失敗，請重試	Could not enter. Try again.
+challenge.title	潮汐挑战	潮汐挑戰	Tide Trial
+challenge.retry	再次挑战	再次挑戰	Retry
+challenge.map1	绯红草甸	緋紅草甸	Rose Meadow
+challenge.map2	星月原野	星月原野	Moonfield
+challenge.map3	浮光水母	浮光水母	Jellyfish Sea
+challenge.map4	青芽遗迹	青芽遺跡	Moss Ruins
+challenge.map5	枫庭鸟居	楓庭鳥居	Maple Shrine
+challenge.map6	雪夜松林	雪夜松林	Frost Pines
+challenge.map7	落日峡谷	落日峽谷	Sunset Mesa
+challenge.map8	巨菇密林	巨菇密林	Giant Caps
+challenge.tide1	疾行追击	疾行追擊	Pursuit
+challenge.tide2	预判射击，注意变向	預判射擊，注意變向	Lead shots · Turn to dodge
+challenge.tide3	重甲推进	重甲推進	Heavy Assault
+challenge.tide4	侧翼包抄	側翼包抄	Flanking
+challenge.tide5	终潮围攻	終潮圍攻	Last Stand
+challenge.wave	{0}/{1}  {2}  ·  {3} 秒	{0}/{1}  {2}  ·  {3} 秒	{0}/{1}  {2}  ·  {3}s
+challenge.rest	整备  {0} 秒  ·  下轮 {1}	整備  {0} 秒  ·  下輪 {1}	Regroup  {0}s  ·  Next {1}
+challenge.warning	首领即将现身  ·  {0} 秒	首領即將現身  ·  {0} 秒	Boss arrives in {0}s
+challenge.boss	击败首领	擊敗首領	Defeat the boss
+challenge.exit	进入传送门结算	進入傳送門結算	Use the portal to finish
+challenge.win	挑战成功	挑戰成功	Trial Won
+challenge.loss	挑战失败	挑戰失敗	Trial Lost
 room.testTitle	地图测试	地圖測試	Map Test
 room.testLine	按 1–8 选择地图，单关测试不写入存档。	按 1–8 選擇地圖，單關測試不寫入存檔。	Press 1–8 to test a map. Progress won't be saved.
 room.testRandom	0  随机地图	0  隨機地圖	0  Random Map

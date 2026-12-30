@@ -80,7 +80,8 @@ namespace S.Battle.UI
             buttons[3].onClick.AddListener(() =>
             {
                 if (session && !session.SaveProgress()) return;
-                if (returnToLobby) Close(RoomTestVisit.ReturnToLobby);
+                if (session && session.IsChallenge) Close(session.ReturnFromChallenge);
+                else if (returnToLobby) Close(RoomTestVisit.ReturnToLobby);
                 else Close(() => SceneFlowService.Load(SceneId.StartMenu));
             });
         }
@@ -96,7 +97,7 @@ namespace S.Battle.UI
             }
 
             if (returnToLobby) return;
-            returnToLobby = game.IsTestBattle || game.IsPractice && game.eyes.TryGetComponent<RoomTestVisit>(out _);
+            returnToLobby = game.IsTestBattle || game.IsChallenge || game.IsPractice && game.eyes.TryGetComponent<RoomTestVisit>(out _);
             if (!returnToLobby) return;
             LocalizedText.Button(buttons[3], "room.testReturn");
         }

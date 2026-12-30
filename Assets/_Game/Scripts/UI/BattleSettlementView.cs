@@ -34,7 +34,11 @@ namespace S.Battle.UI
             bool won = game.Screen == ScreenState.Victory;
             var heading = summary.Find("Heading").GetComponent<Text>();
             LanguageFonts.Apply(heading);
-            heading.text = Loc.T(won ? "stats.win" : "stats.loss");
+            // The longer challenge title needs the wide centre of the curved panel.
+            if (game.IsChallenge)
+                heading.rectTransform.anchoredPosition = new Vector2(0f, heading.rectTransform.anchoredPosition.y);
+            heading.text = game.IsChallenge ? Loc.T(won ? "challenge.win" : "challenge.loss")
+                : Loc.T(won ? "stats.win" : "stats.loss");
             LocalizedText.Bind(summary, "Time/Label", "stats.time");
             LocalizedText.Bind(summary, "Kills/Label", "stats.kills");
             LocalizedText.Button(statistics, "stats.damage");
@@ -69,12 +73,29 @@ namespace S.Battle.UI
             var back = layout.Find("Return").GetComponent<Button>();
             LocalizedText.Button(back, "common.back");
             back.navigation = new Navigation { mode = Navigation.Mode.None };
+            if (game.IsChallenge)
+            {
+                var retry = Instantiate(back, layout, false);
+                retry.name = "Challenge retry";
+                ((RectTransform)retry.transform).anchoredPosition += Vector2.left * 400f;
+                LocalizedText.Button(retry, "challenge.retry");
+                back.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = retry };
+                retry.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnRight = back };
+                retry.onClick.AddListener(() =>
+                {
+                    if (!back.interactable || S.UI.SceneLoadingView.IsLoading) return;
+                    game.Restart();
+                    back.interactable = retry.interactable = false;
+                    if (won) Destroy(gameObject);
+                });
+            }
             void ReturnToRoom()
             {
                 if (!back.interactable) return;
+                if (game.IsChallenge) game.ReturnFromChallenge();
+                else if (!won) S.UI.StartMenuPlay.LoadStartRoom();
                 back.interactable = false;
                 if (won) Destroy(gameObject);
-                else S.UI.StartMenuPlay.LoadStartRoom();
             }
             back.onClick.AddListener(ReturnToRoom);
             if (won) S.UI.SceneLoadingView.HoldForVictory(this);

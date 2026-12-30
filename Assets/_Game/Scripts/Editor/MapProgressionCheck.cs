@@ -6,6 +6,7 @@ using S.Battle;
 using S.Battle.UI;
 using S.Core;
 using S.Core.Spawning;
+using S.Core.Balance;
 using S.Core.Progression;
 using S.UI;
 using UnityEditor;
@@ -99,11 +100,13 @@ public static class MapProgressionCheck
 
     static void CheckAdventureCurve(string[] ids)
     {
-        var db = S.Core.Balance.GameDataCatalog.Current;
+        var db = GameDataCatalog.Current;
+        float baseHp = db.GetEnemyStats(null, EnemyArchetypeRole.Melee, false, false).BaseHp;
         foreach (string id in ids)
         {
             var rules = new SpawnRules();
-            rules.Apply(db.GetSpawnRule(id));
+            var map = db.GetSpawnRule(id);
+            rules.Apply(map);
             float lastHp = 0, lastBoss = 0;
             for (int stage = 1; stage <= MapRoute.Length; stage++)
             {
@@ -121,13 +124,16 @@ public static class MapProgressionCheck
                 float hp = resumed.SpawnHealth(false, false, false);
                 float boss = resumed.SpawnHealth(true, true, false);
                 Check(due && hp > lastHp && boss > lastBoss && resumed.Cap == spec.BossCap &&
-                    Mathf.Approximately(hp, 84 * (1 + .8f * stage)), "difficulty curve " + id);
+                    Mathf.Approximately(hp, baseHp * (1 + map.NormalHpThreatBonus * stage / MapRoute.Length)), "difficulty curve " + id);
                 lastHp = hp;
                 lastBoss = boss;
             }
         }
         var run = new RunState(1);
-        const int cost = 49196; // 40 * (1 + ... + 49) + 4 * 49
+        var economy = db.Economy;
+        int cost = 0;
+        for (int level = 1; level < economy.MaxLevel; level++)
+            cost += economy.XpQuadA * level * level + economy.XpLinearB * level + economy.XpConstC;
         run.AddXp(cost - 1);
         Check(run.Level == RunState.MaxLevel - 1 && run.Xp == run.Need - 1, "last upgrade threshold");
         run.AddXp(1);

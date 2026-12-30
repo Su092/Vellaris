@@ -1,3 +1,4 @@
+using System;
 using S.Core;
 using S.Player;
 using S.World;
@@ -8,6 +9,7 @@ namespace S.Battle
     public sealed partial class BattleSession
     {
         RangeWeaponRack roomRack;
+        S.UI.ChallengePortal roomChallenge;
         LandscapeWalkTest roomWalker;
         internal bool InRoomRange => roomWalker != null;
         internal float RackFocus => roomRack ? roomRack.FocusAmount : 0f;
@@ -18,8 +20,39 @@ namespace S.Battle
         internal bool CanUseRoomStation => RoomRack && isActiveAndEnabled && Playing &&
             roomWalker.isActiveAndEnabled && roomRack.InStationReach(transform) && !IsRolling && !UIPointer;
 
-        // The station uses the tavern keycap. Only the rack draws a prompt beside the reticle.
-        string RoomInteractionPrompt => RoomRack ? roomRack.Prompt : null;
+        bool CanUseRoomChallenge => roomChallenge && isActiveAndEnabled && Playing &&
+            roomWalker.isActiveAndEnabled && !AtWeaponRack && !IsRolling && !UIPointer &&
+            roomChallenge.InReach(playerView.EyePosition, eyes);
+
+        (GameLanguage language, KeyCode key) roomBinding;
+        string roomPrompt;
+        internal bool ChallengePromptVisible { get; private set; }
+        string RoomInteractionPrompt
+        {
+            get
+            {
+                // StartRoomKeyPrompt handles the station using the tavern keycap.
+                ChallengePromptVisible = !CanUseRoomStation && CanUseRoomChallenge;
+                if (!ChallengePromptVisible) return RoomRack ? roomRack.Prompt : null;
+                var key = GameSettings.Key(GameAction.Interact);
+                if (roomPrompt == null || roomBinding != (Loc.Current, key))
+                {
+                    roomBinding = (Loc.Current, key);
+                    roomPrompt = $"[{GameSettings.Caption(key)}]";
+                }
+                return roomPrompt;
+            }
+        }
+
+        // The workbench and weapon rack own their existing interaction zones.
+        internal bool TryOpenRoomInteraction()
+        {
+            if (TryOpenRoomStation()) return true;
+            if (!CanUseRoomChallenge) return false;
+            waitForAttackRelease = true;
+            roomChallenge.Open(roomWalker);
+            return true;
+        }
 
         internal bool TryOpenRoomStation()
         {
@@ -43,12 +76,68 @@ namespace S.Battle
             return true;
         }
 
+        // Copy only the carried slots. The range bag is an unlimited parts catalogue.
+        // Value snapshots keep a retry independent of edits made during combat.
+        internal sealed class RangeLoadout
+        {
+            readonly (Part frame, AttackMode mode, Item[] rack)[] slots;
+            readonly int active;
+
+            internal RangeLoadout(BattleSession range)
+            {
+                if (!range || !range.InRoomRange || range.rangeSlots == null)
+                    throw new InvalidOperationException("靶场配装尚未就绪");
+                slots = new (Part, AttackMode, Item[])[range.rangeSlots.Length];
+                active = Array.FindIndex(range.rangeSlots, w => w && w.Frame == range.EquippedFrame);
+                if (active < 0) throw new InvalidOperationException("未找到当前靶场武器");
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    var weapon = range.rangeSlots[i];
+                    if (!weapon) continue;
+                    slots[i] = (weapon.Frame, range.ModeFor(weapon.Frame), Item.Capture(range.RackFor(weapon)));
+                }
+            }
+
+            internal void Equip(BattleSession game)
+            {
+                var choices = game.hudPrefab.GetComponent<BattleMenus>().WeaponChoices;
+                game.rangeSlots = new BattleHeldWeapon[slots.Length];
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    var slot = slots[i];
+                    if (slot.rack == null) continue;
+                    var weapon = Array.Find(choices, w => w.Frame == slot.frame);
+                    if (!weapon) throw new InvalidOperationException("缺少靶场武器 " + slot.frame);
+                    var rack = new ChainItem[slot.rack.Length];
+                    Item.Restore(slot.rack, rack);
+                    var gun = new GunRuntime(rack, slot.frame);
+                    gun.SelectMode(slot.mode);
+                    if (i != active) gun.Stow();
+                    game.weaponConfigs.Add(slot.frame, (rack, gun));
+                    game.rangeSlots[i] = weapon;
+                }
+                var selected = game.rangeSlots[active];
+                if (game.InRoomRange)
+                {
+                    game.storedPracticeGuns = new();
+                    game.playerView.SetRangeWeapon(game, selected);
+                    game.roomRack.SetEquipped(game.rangeSlots[0].Frame, game.rangeSlots[1]?.Frame);
+                }
+                else if (selected != game.playerView.WeaponPrefab) game.playerView.EquipWeapon(selected);
+                game.Run.EquipRack(game.RackFor(selected), selected.Frame);
+                game.Gun = game.GunFor(selected);
+            }
+        }
+
+        internal void ReturnFromChallenge() => S.UI.ChallengePortal.ReturnToRoom(context.ChallengeLoadout);
+
         internal void PrepareRoomRange(RangeWeaponRack rack, WaterDropRound drop, Mesh pearl,
             CapsuleCollider[] targets)
         {
             enabled = false;
             roomWalker = GetComponent<LandscapeWalkTest>();
             roomRack = rack;
+            roomChallenge = FindAnyObjectByType<S.UI.ChallengePortal>();
             practiceRange = true;
             waterDrop = drop;
             dewPearlMesh = pearl;
@@ -65,9 +154,17 @@ namespace S.Battle
             if (Gun == null)
             {
                 gameObject.layer = PlayerLayer;
-                var first = playerView.Character.initialWeapon;
-                playerView.SetRangeWeapon(this, first ? first : fallback);
-                InitializeLoadout(null);
+                if (roomChallenge && roomChallenge.ReturnedLoadout != null)
+                {
+                    roomChallenge.ReturnedLoadout.Equip(this);
+                    roomChallenge.ReturnedLoadout = null;
+                }
+                else
+                {
+                    var first = playerView.Character.initialWeapon;
+                    playerView.SetRangeWeapon(this, first ? first : fallback);
+                    InitializeLoadout(null);
+                }
                 foreach (var target in Range.Targets) target.enabled = true;
             }
             else
@@ -103,12 +200,12 @@ namespace S.Battle
             LandscapeWalkTest.SetCursor(true);
         }
 
-        internal BattleHeldWeapon PracticeWeaponAt(int index) => practiceSlots[index];
+        internal BattleHeldWeapon PracticeWeaponAt(int index) => rangeSlots[index];
 
         internal void TakeFromRack(Part frame, int index)
         {
             if (!InRoomRange || !enabled || !Playing || UIPointer || IsRolling ||
-                index < 0 || index >= practiceSlots.Length || weaponConfigs.ContainsKey(frame) ||
+                index < 0 || index >= rangeSlots.Length || weaponConfigs.ContainsKey(frame) ||
                 !RoomRack || !roomRack.Focused || roomRack.Turning || roomRack.InspectedFrame != frame ||
                 !roomRack.InReach(transform.position)) return;
             foreach (var choice in menus.WeaponChoices)

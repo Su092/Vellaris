@@ -33,6 +33,17 @@ namespace S.Battle
             var veil = Object.Instantiate(prefab.transform.Find("C1_MoonGate"), root, false);
             veil.localScale = new Vector3(2.1f, 3.3f, 1f);
             var surface = veil.GetComponent<MeshRenderer>();
+            Color current = ConfigureVortex(surface, map, alternate);
+            var beacon = Color.Lerp(current, Color.white, .22f);
+            game.Hud.AddMarker(root, BattleHudView.Marker.Exit, beacon);
+            StationGuide.Attach(game, root, StationGuide.Kind.Exit, beacon);
+            return root;
+        }
+
+        // Both the field exits and the challenge gate use the same frameless C1
+        // material. FromPortal reads these renderer overrides for the transition.
+        internal static Color ConfigureVortex(MeshRenderer surface, string map, bool alternate = false)
+        {
             var props = new MaterialPropertyBlock();
             props.SetFloat("_BattleExit", 1f);
             props.SetFloat("_TimeOffset", alternate ? 2.4f : 0f);
@@ -49,11 +60,7 @@ namespace S.Battle
                 props.SetColor("_Porcelain", palette.ground);
             }
             surface.SetPropertyBlock(props);
-
-            var beacon = Color.Lerp(current, Color.white, .22f);
-            game.Hud.AddMarker(root, BattleHudView.Marker.Exit, beacon);
-            StationGuide.Attach(game, root, StationGuide.Kind.Exit, beacon);
-            return root;
+            return current;
         }
     }
 }
