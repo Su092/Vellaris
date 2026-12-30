@@ -155,7 +155,7 @@ namespace S.Core.Balance
                 Part.HornCore => sp.EffectRadius > 0f && sp.MaxCount >= 0,
                 Part.ChargeLaser => sp.TickInterval > 0f && sp.Duration > .1f && sp.MaxCount > 0 && sp.ExtraParam >= 0f,
                 Part.Bubble => sp.TickInterval > 0f && sp.EffectRadius > 0f && sp.SecondaryRatio >= 0f,
-                Part.Meteor => sp.MaxCount == 1 && sp.Duration > 0f && sp.ExtraParam > 0f && sp.EffectRadius > 0f &&
+                Part.Meteor => sp.MaxCount == 1 && sp.TickInterval > 0f && sp.Duration >= sp.TickInterval && sp.ExtraParam > 0f && sp.EffectRadius > 0f &&
                     sp.SecondaryRatio > 0f && sp.PrimaryRatio > sp.SecondaryRatio * sp.Duration,
                 Part.GrenadeCore => sp.EffectRadius > 0f && sp.SecondaryRatio > 0f,
                 Part.Lance => sp.PrimaryRatio > 0f,

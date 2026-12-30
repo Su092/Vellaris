@@ -80,6 +80,7 @@ namespace S.AppServices.SpecialAmmoServices
             this.coroutineHost = coroutineHost;
         }
 
+        internal bool UpcomingPole => !positive;
         public bool NextPole() => positive = !positive;
 
         public void Attach(Shot shot, BattleEnemy target, Vector3 point, Vector3 normal)

@@ -188,7 +188,7 @@ namespace S.Core.Weapons
                     bool kill = mod.Kind == Part.KillRelay;
                     affected[j, i] = affected[j, next] = true;
                     rounds[next].Skip = true;
-                    r.Cost += fx.CostAdd;
+                    costMul *= fx.CostMul;
                     (links ??= new List<ShotLink>()).Add(new ShotLink
                     {
                         Right = rounds[next].Shot, DamageScale = fx.DamageMul * strength[j],
@@ -200,7 +200,7 @@ namespace S.Core.Weapons
                 shot.Damage *= (1f + shot.Effects.GenericBonus) * shot.CarrierScale;
                 if (shot.IsBeam) shot.Damage *= 1f + shot.Effects.BeamBonus;
                 shot.RangeBonus = shot.Duration - 1f;
-                shot.Life = ammo.Lifetime * shot.Duration;
+                shot.Life = ammo.Lifetime * shot.Duration * (1f + shot.Effects.OrbitLifeBonus);
                 shot.Range = ammo.Speed > 0f ? shot.Speed * shot.Life : ammo.DefaultRange * shot.Duration;
                 shot.Radius = ammo.BaseRadius * shot.Area;
                 gun.Duration = Math.Max(gun.Duration, shot.Duration);
@@ -308,7 +308,11 @@ namespace S.Core.Weapons
                     if (s.Trajectory == default) s.Trajectory = Part.Homing;
                     s.Speed *= 1f + bonus;
                     break;
-                case Part.Orbit: s.Trajectory = Part.Orbit; s.OrbitSpeed = fx.Value * strength; break;
+                case Part.Orbit:
+                    s.Trajectory = Part.Orbit;
+                    s.OrbitSpeed = fx.Value * strength;
+                    f.OrbitLifeBonus = Math.Max(f.OrbitLifeBonus, bonus);
+                    break;
                 case Part.Encore: (f.Encores ??= new List<float>()).Add(fx.Chance * strength); break;
                 case Part.Trail:
                     f.TrailRatio += bonus;

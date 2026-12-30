@@ -216,7 +216,14 @@ namespace S.Battle
                 transform, white, black, waterDrop.flight,
                 heartCandyMaterial, heartCandyMesh, crystal, dewPearlMesh);
             Scheduler = new BattleScheduler(
-                (s, orig, d, muz) => Volley(s, muz && !s.Prepaid ? MuzzlePosition : orig, d, muz, false),
+                (s, orig, d, muz) =>
+                {
+                    var from = muz && !s.Prepaid ? MuzzlePosition : orig;
+                    if (s.ReplayDelay <= 0f) { Volley(s, from, d, muz, false); return; }
+                    s.ReplayDelay = 0f;
+                    Sounds.Fire(Catalog.GetWeapon(s.SourceFrame).WeaponAssetKey, playerView.ThirdPerson);
+                    Emit(s, from, d, muz, false);
+                },
                 (s, orig, d) => specialAmmo.TraceLaserPulse(s, orig, d));
             Combat = new CombatResolver(this, ObjectFactory);
             Summons = new BattleSummons(this);
@@ -491,9 +498,14 @@ namespace S.Battle
             void FireOne(Shot current, bool primary)
             {
                 bool stored = current.Prepaid && current.StoredIndex < storedMarkers.Count;
-                var origin = stored ? storedMarkers[current.StoredIndex].position : MuzzlePosition;
+                var origin = stored ? storedMarkers[current.StoredIndex].root.position : MuzzlePosition;
                 var dir = target.HasValue ? (target.Value - origin).normalized : Aim(origin, current.Range);
                 current.FixedAim = target.HasValue;
+                if (current.ReplayDelay > 0f)
+                {
+                    Scheduler.ScheduleReplay(current, origin, dir);
+                    return;
+                }
                 if (current.Kind == Part.ChargeLaser)
                 {
                     specialAmmo.BeginLaser(current, origin, dir, true, paying ? Gun : null, !target.HasValue && !stored);

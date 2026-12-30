@@ -6,6 +6,7 @@ namespace S.Core
     // A shot keeps the bonuses of its own weapon, even if the player switches before impact.
     internal sealed class ShotEffects
     {
+        internal float OrbitLifeBonus;
         public float PierceBonus, SpreadDegrees, PullRadius, PullSpeed, PullCooldown, BlastRadius;
         public int SplitCount;
         public float SplitRatio, SplitJitter, SplitRadius;

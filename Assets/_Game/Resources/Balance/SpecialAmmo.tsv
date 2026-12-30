@@ -20,10 +20,10 @@ ChargeLaser_L3	ChargeLaser	1.2	0.2	0	0.48	0	3	9
 Bubble_L1	Bubble	0	0.8	4	1	1.2	0	0
 Bubble_L2	Bubble	0	0.8	4.5	1.45	1.2	0	0
 Bubble_L3	Bubble	0	0.8	5	1.7	1.2	0	0
-# B13 陨星　duration 为预警至命中秒数，effectRadius 为落点半径，primaryRatio 为下落高度（米），secondaryRatio 为下落初速（米/秒），extraParam 为回返弹速度（米/秒），单次固定一颗
-Meteor_L1	Meteor	0.8	0	3.8	28.35	18	1	45
-Meteor_L2	Meteor	0.8	0	4.6	28.35	18	1	45
-Meteor_L3	Meteor	0.8	0	5.4	28.35	18	1	45
+# B13 陨星　tickInterval / duration 为预警至命中的最短 / 最长秒数，effectRadius 为落点半径，primaryRatio 为下落高度（米），secondaryRatio 为下落初速（米/秒），extraParam 为回返弹速度（米/秒），单次固定一颗
+Meteor_L1	Meteor	0.9	0.6	3.8	28.35	18	1	45
+Meteor_L2	Meteor	0.9	0.6	4.6	28.35	18	1	45
+Meteor_L3	Meteor	0.9	0.6	5.4	28.35	18	1	45
 # B02 水花弹　爆炸半径、初速抬升、重力系数
 WaterGrenade_L1	WaterGrenade	0	0	4	3	1.35	0	0
 WaterGrenade_L2	WaterGrenade	0	0	4.5	3	1.35	0	0
@@ -37,9 +37,9 @@ TwinLeaf_L1	TwinLeaf	0	0	0.216	0.4	1.4285714	2	0
 TwinLeaf_L2	TwinLeaf	0	0	0.216	0.6	1.4285714	2	0
 TwinLeaf_L3	TwinLeaf	0	0	0.216	0.9	1.4285714	2	0
 # B11 蝶舞曲　子蝶寿命、索敌半径（effectRadius）、单蝶基础倍率、子蝶速度、数量、展开角度
-Butterfly_L1	Butterfly	2	0	2	0.18	3	3	110
-Butterfly_L2	Butterfly	2	0	2	0.2	3	4	110
-Butterfly_L3	Butterfly	2	0	2	0.22	3	5	110
+Butterfly_L1	Butterfly	3.5	0	2	0.18	3	3	110
+Butterfly_L2	Butterfly	3.5	0	2	0.2	3	4	110
+Butterfly_L3	Butterfly	3.5	0	2	0.22	3	5	110
 # B06 引力黑洞　持续、跳伤间隔、半径、跳伤相对本弹倍率、保留、保留、牵引速度
 GravityOrb_L1	GravityOrb	3	1	4	0.5	0	0	3
 GravityOrb_L2	GravityOrb	4	1	4.5	0.5	0	0	3

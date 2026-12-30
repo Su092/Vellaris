@@ -114,7 +114,10 @@ namespace S.EditorTools.Balance
                 float dps = MeasureDamage(frame, new[] { Item(row.DefaultAmmo) }, 1);
                 Debug.Log($"{frame} {row.Slots} slots, base interval {interval:F3}s, starting DPS {dps:F1}");
                 float floor = frame == Part.JellyfishFrame ? target * .60f : target * .75f;
-                Check(dps >= floor && dps <= target * 1.25f, "Starting DPS " + frame);
+                // The fruit now waits a full second after channeling before the first 15 rounds.
+                if (frame == Part.GrenadeCore)
+                    Check(Math.Abs(dps - 63.9f) < .2f, "Fruit recharge DPS " + dps);
+                else Check(dps >= floor && dps <= target * 1.25f, "Starting DPS " + frame);
             }
         }
 
@@ -277,8 +280,25 @@ namespace S.EditorTools.Balance
                 flute.Tick(.3f);
             }
             Check(flute.TryFire(out _) && Close(flute.Capture().cooldown, 1f / (db.GetWeapon(Part.DewCore).FireRate * 1.3f)), "Attack speed cap");
+            flute.Trigger(false, false, 0f, out _);
+            flute.Tick(.29f);
+            Check(Close(flute.Capture().firingTime, 3f), "Early fire rate decay");
+            flute.Tick(.01f);
+            Check(Close(flute.Capture().firingTime, 2.5f), "One fire rate stack per 300 ms");
             flute.Tick(5f);
             Check(flute.TryFire(out _) && Close(flute.Capture().cooldown, 1f / db.GetWeapon(Part.DewCore).FireRate), "Attack speed reset");
+            var jelly = Gun(Part.JellyfishFrame);
+            jelly.Stow();
+            Check(jelly.TryFire(out _), "Companion fire");
+            float interval = jelly.Capture().cooldown;
+            jelly.TickReserve(interval);
+            Check(Close(jelly.Capture().cooldown, interval * .2f), "Companion fire rate");
+            jelly.StartReload();
+            jelly.TickReserve(jelly.ReloadDuration);
+            Check(Close(jelly.ReloadLeft, jelly.ReloadDuration * .2f), "Companion reload");
+            jelly.Draw();
+            jelly.Tick(jelly.ReloadLeft);
+            Check(jelly.Ammo == jelly.Capacity, "Main hand speed restored");
             var jaws = Gun(Part.FocusCore);
             jaws.RecordLuckyHit(false);
             jaws.RecordLuckyHit(false);
@@ -289,16 +309,16 @@ namespace S.EditorTools.Balance
             jaws.RecordLuckyHit(true);
             Check(jaws.LuckyBonus == 0f, "Lucky hit reset");
             var seed = Gun(Part.SeedCore);
-            Check(Close(seed.ShieldFromDamage(100), 2f) && seed.ShieldFromDamage(10) == 0f, "Shield interval");
+            Check(Close(seed.ShieldFromDamage(100), 5f) && seed.ShieldFromDamage(10) == 0f, "Shield interval");
             seed.Tick(.3f);
-            Check(Close(seed.ShieldFromDamage(25), .5f), "Shield amount");
+            Check(Close(seed.ShieldFromDamage(25), 1.25f), "Shield amount");
             Check(Close(Fire(Gun(Part.HornCore)).Life, 2.1f), "Duration independent of core");
             Check(Close(Fire(Gun(Part.LeafFluteFrame)).Area, 1.3f), "Caliber independent of core");
             var fruit = Gun(Part.GrenadeCore, Part.ChargeLaser);
             Check(fruit.TryFire(out _), "Fruit laser");
             for (int i = 0; i < 12; i++) { fruit.Tick(.2f); Check(fruit.PayBeamTick(), "Laser charge"); }
             fruit.EndChannel();
-            fruit.Tick(.49f);
+            fruit.Tick(.99f);
             Check(fruit.Ammo == 96, "No automatic recovery during channel");
             fruit.Tick(.01f);
             Check(fruit.Ammo == 111, "Fruit regeneration");
@@ -312,7 +332,9 @@ namespace S.EditorTools.Balance
                 Fire(star);
                 Fire(lily);
                 int bonus = i % 5 == 0 ? 1 : 0;
-                Check(star.ExtraShots.Count == bonus && star.Ammo == star.Capacity - i * 2, "Twin free attack " + i);
+                Check(star.ExtraShots.Count == (i % 8 == 0 ? 1 : 0) && star.Ammo == star.Capacity - i * 2, "Twin free attack " + i);
+                if (i == 8)
+                    Check(Close(star.ExtraShots[0].ReplayDelay, star.Capture().cooldown * .5f), "Free shot delay");
                 Check(lily.TakeMeteors() == bonus && lily.TakeMeteors() == 0, "Meteor " + i);
                 if (i == 4)
                 {
@@ -328,8 +350,8 @@ namespace S.EditorTools.Balance
         public static void Run()
         {
             var db = GameDataCatalog.Current;
-            Check(Parts.Count == 62 && Parts.Available.Count(Parts.IsBullet) == 16 &&
-                Parts.Available.Select(p => db.GetPart(p).DesignId).Distinct().Count() == 62, "Catalogue IDs");
+            Check(Parts.Count == 61 && Parts.Available.Count(Parts.IsBullet) == 16 &&
+                Parts.Available.Select(p => db.GetPart(p).DesignId).Distinct().Count() == 61, "Catalogue IDs");
             Check(db.EnabledFrames.Count == 12 && db.EnabledFrames.Select(w => db.GetWeapon(w).DefaultAmmo)
                 .Distinct().Count() == 12, "Starting cores");
             Check(db.GetWeapon(Part.CrescentStaffFrame).DefaultAmmo == Part.MushroomCore &&
@@ -364,7 +386,7 @@ namespace S.EditorTools.Balance
                 var shot = Fire(Build(Item(Part.Meteor, level)));
                 Check(shot.Pellets == 1 && shot.Burst == 1 && Close(shot.Damage, baseDamage * damage[level - 1]) &&
                     db.TryGetSpecialAmmo(shot.Kind, level, out var sp) && sp.MaxCount == 1 &&
-                    Close(sp.EffectRadius, radius[level - 1]) && Close(sp.Duration, .8f) &&
+                    Close(sp.EffectRadius, radius[level - 1]) && Close(sp.TickInterval, .6f) && Close(sp.Duration, .9f) &&
                     Close(sp.PrimaryRatio, 28.35f) && Close(sp.SecondaryRatio, 18f) &&
                     Close(sp.ExtraParam, 45f), "Meteor " + level);
                 var leaf = Fire(Build(Item(Part.TwinLeaf, level)));
@@ -381,10 +403,17 @@ namespace S.EditorTools.Balance
                 var impact = Build(Item(Part.DewCore), Item(Part.ImpactRelay, level), Item(Part.Meteor));
                 var main = Fire(impact);
                 Check(main.Links.Length == 1 && main.Links[0].Right.Kind == Part.Meteor &&
-                    main.Links[0].ImpactLimit == 4 && impact.Capacity - impact.Ammo == 3 &&
+                    main.Links[0].ImpactLimit == 4 && Close(main.Links[0].DamageScale, 1f) && impact.Capacity - impact.Ammo == 3 &&
                     Fire(impact).Kind == Part.DewCore, "Impact relay");
+                var cost = Build(Item(Part.Meteor), Item(Part.ImpactRelay, level), Item(Part.DewCore));
+                Fire(cost);
+                Check(cost.Capacity - cost.Ammo == new[] { 8, 7, 7 }[level - 1], "Relay percent cost");
+                Check(Close(Fire(Build(Item(Part.Pull, level), Item(Part.DewCore))).Effects.PullRadius, 1.8f), "Pull radius");
+                Check(Close(Fire(Build(Item(Part.Orbit, level), Item(Part.DewCore))).Life,
+                    2f * db.GetAmmo(Part.DewCore, 1).Lifetime), "Orbit duration");
+                Check(db.TryGetSpecialAmmo(Part.Butterfly, level, out var butterfly) && Close(butterfly.Duration, 3.5f), "Butterfly lifetime");
                 var kill = Fire(Build(Item(Part.DewCore), Item(Part.KillRelay, level), Item(Part.Gravity)));
-                Check(kill.Links[0].BossThreshold == 5 && Close(kill.Links[0].DamageScale,
+                Check(kill.Links[0].BossThreshold == 4 && Close(kill.Links[0].DamageScale,
                     new[] { 1.35f, 1.7f, 2.1f }[level - 1]), "Kill relay");
                 foreach (var beam in new[] { Part.FocusCore, Part.ChargeLaser })
                 {

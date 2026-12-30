@@ -269,7 +269,6 @@ namespace S.AppServices
             shot.Damage *= shot.ReturnDamage;
             shot.ReturnDamage = 0f;
             shot.Returned = true;
-            shot.Trajectory = default;
             shot.Burst = shot.Pellets = 1;
             var origin = point + normal * (shot.Radius + .025f);
             var dir = (session.PlayerAimPosition - origin).normalized;

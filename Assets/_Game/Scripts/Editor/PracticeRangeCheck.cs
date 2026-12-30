@@ -107,7 +107,7 @@ public static class PracticeRangeCheck
             int before = game.FriendlyShots.CountActive;
             Hit(split, split.Damage);
             Check(game.FriendlyShots.CountActive == before + 3, "Split projectile count");
-            float settle = Time.time + .25f;
+            float settle = Time.time + .7f;
             while (Time.time < settle) yield return null;
             Check(Near(center.Meter.Total, 10f) && Near(game.Range.Combined.Total, 10f + 3 * expected) &&
                 targets[0].Meter.Total > 0 && targets[2].Meter.Total > 0 &&
@@ -115,7 +115,7 @@ public static class PracticeRangeCheck
 
             game.Range.Reset();
             game.LaunchProjectile(split, floor + Vector3.up * 2, Vector3.down, false, false);
-            settle = Time.time + .25f;
+            settle = Time.time + .7f;
             while (Time.time < settle) yield return null;
             Check(targets.All(t => Near(t.Meter.Total, expected)) && game.FriendlyShots.CountActive == before,
                 $"Split floor {tier} total={game.Range.Combined.Total} center={center.Meter.Total} flying={game.FriendlyShots.CountActive}");
@@ -129,13 +129,13 @@ public static class PracticeRangeCheck
         var grouped = Object.FindObjectsByType<BattleProjectile>();
         Check(grouped.Length == 3 && grouped.Select(p => p.transform.position).Distinct().Count() == 3,
             "Split launch lanes");
-        float limit = Time.time + .25f;
+        float limit = Time.time + .7f;
         while (Time.time < limit) yield return null;
         Check(Near(targets[0].Meter.Total, 7.5f) && Near(game.Range.Combined.Total, 7.5f), "Split single target");
         game.Range.Reset();
         game.Combat.AreaImpact(empty, floor, Vector3.up, Vector3.down, 4f, 10f);
         Check(game.FriendlyShots.CountActive == 3, "One split per area impact");
-        limit = Time.time + .25f;
+        limit = Time.time + .7f;
         while (Time.time < limit) yield return null;
         Check(targets.All(t => Near(t.Meter.Total, 10f + 2.5f / 3f)), "Area split damage");
         Debug.Log("SPLIT PASS single target and area");
@@ -169,7 +169,7 @@ public static class PracticeRangeCheck
         game.Range.Reset();
         Hit(Make(2, Part.Bounce, Part.Split, Part.DewCore), 10f);
         Check(game.FriendlyShots.CountActive == 3, "Ricochets must not repeat the split");
-        limit = Time.time + .25f;
+        limit = Time.time + .7f;
         while (Time.time < limit) yield return null;
         Check(Near(game.Range.Combined.Total, 33.5f), "Shared split damage on bouncing shots");
         game.Range.Reset();
@@ -214,10 +214,10 @@ public static class PracticeRangeCheck
         var boss = typeof(BattleEnemy).GetProperty(nameof(BattleEnemy.IsBoss));
         boss.SetValue(center, true);
         var kill = Make(1, Part.DewCore, Part.KillRelay, Part.DewCore);
-        for (int i = 0; i < 4; i++) Hit(kill, .1f);
+        for (int i = 0; i < 3; i++) Hit(kill, .1f);
         Check(game.FriendlyShots.CountActive == starting + 4, "Early boss relay");
         Hit(kill, .1f);
-        Check(game.FriendlyShots.CountActive == starting + 5, "Missing fifth boss hit");
+        Check(game.FriendlyShots.CountActive == starting + 5, "Missing fourth boss hit");
         boss.SetValue(center, false);
         var back = Make(1, Part.ReturnShot, Part.DewCore);
         Hit(back, .1f);

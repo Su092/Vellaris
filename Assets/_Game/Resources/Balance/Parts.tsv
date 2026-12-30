@@ -19,7 +19,7 @@ Pierce	23	破竹	Fine	false	false	true	RightBullet	RightOne	None	com_icon_P03	Pi
 Homing	21	寻迹	Fine	false	false	true	RightBullet	RightOne	None	com_icon_P04	Homing	P04
 Orbit	26	回环	Epic	false	false	true	RightTwoBullets	RightTwo	None	com_icon_P05	Orbit	P05
 Encore	61	安可曲	Rare	false	false	true	RightBullet	RightOne	None	com_icon_P06	Encore	P06
-Trail	62	曳光	Fine	false	false	true	RightBullet	RightOne	None	com_icon_P07	Trail	P07
+Trail	62	曳光	Fine	false	false	false	RightBullet	RightOne	None	com_icon_P07	Trail	P07
 ReturnShot	25	回声	Rare	false	false	true	RightBullet	RightOne	None	com_icon_P08	ReturnShot	P08
 Blast	27	火绒花	Fine	false	false	true	RightBullet	RightOne	None	com_icon_P09	Blast	P09
 Overload	32	强攻	Fine	false	false	true	RightBullet	RightOne	None	com_icon_P10	Overload	P10

@@ -10,6 +10,18 @@ namespace S.Battle
         internal const float OrbitRadius = 3f;
         BattleEnemy locked;
 
+        Vector3 splitStart, splitEnd;
+        float splitHeight, splitProgress, splitDuration;
+
+        internal void BeginSplit(Vector3 start, Vector3 end, float height, float duration)
+        {
+            splitStart = start;
+            splitEnd = end;
+            splitHeight = height;
+            splitDuration = duration;
+            splitProgress = 0f;
+        }
+
         public void Reset(BattleEnemy initialTarget = null) => locked = initialTarget;
 
         internal static Vector3 TurnTowards(Vector3 forward, Vector3 desired, float dt)
@@ -23,13 +35,12 @@ namespace S.Battle
             switch (shot.Trajectory)
             {
                 case Part.Split:
-                    // A split round may follow its original local target, never acquire a distant one.
-                    if (locked && locked.isActiveAndEnabled && !locked.IsDead)
-                    {
-                        var toTarget = locked.Aim - point;
-                        if (toTarget.sqrMagnitude > .0001f) forward = toTarget.normalized;
-                    }
-                    break;
+                    // Track only the assigned local target. Keep the last landing point if it dies.
+                    if (locked && locked.isActiveAndEnabled && !locked.IsDead &&
+                        (locked.Aim - splitStart).sqrMagnitude <= 36f) splitEnd = locked.Aim;
+                    splitProgress = Mathf.Min(1f, splitProgress + dt / splitDuration);
+                    float t = splitProgress;
+                    return Vector3.Lerp(splitStart, splitEnd, t) + Vector3.up * (4f * splitHeight * t * (1f - t)) - point;
                 case Part.Homing:
                     if (shot.Fragment)
                     {

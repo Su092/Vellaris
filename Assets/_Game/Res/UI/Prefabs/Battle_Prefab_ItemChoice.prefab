@@ -3631,9 +3631,6 @@ MonoBehaviour:
   - part: 61
     icon: {fileID: 21300000, guid: 7400cc74d8fbc1c45bc242f6f9294f0e, type: 3}
     crayonIcon: {fileID: 21300000, guid: 670a5181490dc844b990b39b5806ce92, type: 3}
-  - part: 62
-    icon: {fileID: 21300000, guid: 0de74825093df1f4d820854f354ef567, type: 3}
-    crayonIcon: {fileID: 21300000, guid: 265ab974219cded458ee099eeb504385, type: 3}
   - part: 63
     icon: {fileID: 21300000, guid: 9113f478335e055448d20396c2b6389b, type: 3}
     crayonIcon: {fileID: 21300000, guid: 124506c1d37b421448a7f9a2decf5750, type: 3}

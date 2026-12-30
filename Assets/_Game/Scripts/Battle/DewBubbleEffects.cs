@@ -10,6 +10,7 @@ namespace S.Battle
         readonly Transform root;
         readonly Mesh sphere;
         readonly Material film, ivory, jade;
+        internal Material Film => film;
         readonly Stack<Body> spare = new Stack<Body>();
         readonly Stack<Burst> idle = new Stack<Burst>();
         readonly List<Burst> active = new List<Burst>();

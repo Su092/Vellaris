@@ -37,6 +37,7 @@ namespace S.Core
         // A flight can restart (return shot, laser burst) without resetting these counts.
         internal int[] RelayUses;
         internal int VisualVariant;
+        internal float ReplayDelay;
         internal object TrailKey;
         internal void StartFlight()
         {
@@ -218,6 +219,7 @@ namespace S.Core
         public static int AmmoCost(float cost) => Math.Max(1, (int)Math.Ceiling(Math.Round((double)cost, 5)));
         internal WeaponEffects Effects => state.Effects;
         internal int StoredCount => state.StoredCount;
+        internal Shot StoredShot(int group, bool pair) => state.StoredShot(group, pair);
         internal void SetStationary(bool stationary) => state.Stationary = stationary;
         internal void Stow() => state.Stow();
         internal void Draw() => state.Draw();

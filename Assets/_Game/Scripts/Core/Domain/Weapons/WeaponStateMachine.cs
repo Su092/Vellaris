@@ -6,6 +6,8 @@ namespace S.Core.Weapons
 {
     internal sealed class WeaponStateMachine
     {
+        const float DecayInterval = .3f;
+        const float FruitRecoveryStart = 1f;
         const float LaserTapDuration = .1f;
         const float ModifierChargeDelay = .3f;
 
@@ -51,17 +53,33 @@ namespace S.Core.Weapons
             idleTime += dt;
             if (frame == Part.DewCore)
             {
-                if (idleTime > weapon.PassiveInterval) firing = false;
-                firingTime = firing ? Math.Min(weapon.PassiveInterval * weapon.PassiveCount, firingTime + dt)
-                    : Math.Max(0f, firingTime - dt);
+                // Direct fire also works without button events (range tests and scripted shots).
+                // A frame can cross the next automatic shot's cooldown at low frame rates.
+                if (firing && idleTime > DecayInterval + .00001f &&
+                    (cooldown <= 0f || ReloadLeft > 0f || dt > DecayInterval)) firing = false;
+                if (firing)
+                    firingTime = Math.Min(weapon.PassiveInterval * weapon.PassiveCount, firingTime + dt);
+                else
+                {
+                    int lost = (int)((idleTime + .000001f) / DecayInterval);
+                    idleTime -= lost * DecayInterval;
+                    firingTime = Math.Max(0f, firingTime - lost * weapon.PassiveInterval);
+                }
             }
-            else if (frame == Part.GrenadeCore && idleTime >= weapon.PassiveInterval)
+            else if (frame == Part.GrenadeCore && idleTime + .000001f >= FruitRecoveryStart)
             {
-                int ticks = (int)(idleTime / weapon.PassiveInterval);
+                int ticks = 1 + (int)((idleTime + .000001f - FruitRecoveryStart) / weapon.PassiveInterval);
                 idleTime -= ticks * weapon.PassiveInterval;
                 Recover(ticks * weapon.PassiveCount);
                 if (Ammo == Capacity && ReloadLeft > 0f) FinishReload();
             }
+        }
+
+        void StopSustainedFire()
+        {
+            if (frame != Part.DewCore || !firing) return;
+            firing = false;
+            idleTime = 0f;
         }
 
         // Count successful trigger groups, never individual pellets, modifiers or passive copies.
@@ -74,6 +92,7 @@ namespace S.Core.Weapons
             if (++attackCount < weapon.PassiveCount) return;
             attackCount = 0;
             if (frame == Part.LilyBellStaffFrame) { pendingMeteors++; return; }
+            first.ReplayDelay = second.ReplayDelay = cooldown * .5f;
             extras.Add(first);
             if (paired) extras.Add(second);
         }
@@ -87,6 +106,8 @@ namespace S.Core.Weapons
         float cooldown, heldTime;
         float reserveTime, swapBuff, swapRate, refundCooldown;
         bool stowed, storing;
+        float storeProgress;
+        int storeLimit;
         int fireworks, freeShots;
         static readonly Random chance = new Random();
         public bool Stationary { get; set; }
@@ -242,6 +263,7 @@ namespace S.Core.Weapons
         {
             if (ReloadLeft > 0f || Ammo >= Capacity || Charging || Channeling) return;
             CancelCharge();
+            StopSustainedFire();
             if (!stowed) fireworks = Effects.Fireworks;
             ReloadLeft = ReloadDuration = baseReloadSeconds / Effects.ReloadSpeed;
         }
@@ -256,6 +278,7 @@ namespace S.Core.Weapons
         public void Stow()
         {
             CancelCharge();
+            StopSustainedFire();
             stowed = true;
             reserveTime = swapBuff = swapRate = 0f;
             fireworks = 0;
@@ -271,7 +294,7 @@ namespace S.Core.Weapons
         public void TickReserve(float dt)
         {
             stowed = true;
-            if (frame == Part.JellyfishFrame) Tick(dt);
+            if (frame == Part.JellyfishFrame) Tick(dt, 1f - weapon.PassiveValue);
             else
             {
                 TickPassive(dt);
@@ -287,15 +310,15 @@ namespace S.Core.Weapons
             }
         }
 
-        public void Tick(float dt)
+        public void Tick(float dt, float actionSpeed = 1f)
         {
             TickPassive(dt);
-            cooldown = Math.Max(0f, cooldown - dt);
+            cooldown = Math.Max(0f, cooldown - dt * actionSpeed);
             refundCooldown = Math.Max(0f, refundCooldown - dt);
             swapBuff = Math.Max(0f, swapBuff - dt);
             swapRate = Math.Max(0f, swapRate - dt);
             if (ReloadLeft <= 0f) return;
-            ReloadLeft = Math.Max(0f, ReloadLeft - dt);
+            ReloadLeft = Math.Max(0f, ReloadLeft - dt * actionSpeed);
             if (ReloadLeft == 0f) FinishReload();
         }
 
@@ -333,6 +356,7 @@ namespace S.Core.Weapons
         public bool Trigger(bool pressed, bool held, float dt, out Shot shot)
         {
             shot = default;
+            if (!held && !pressed && pending == 0) StopSustainedFire();
             if (Effects.Storage > 0) return StoreOrRelease(pressed, held, dt, out shot);
             if (Mode != AttackMode.Charge)
             {
@@ -389,23 +413,33 @@ namespace S.Core.Weapons
             {
                 if (!pressed || Next() < 0) return false;
                 storing = true;
+                storeLimit = 0;
+                storeProgress = 0f;
                 heldTime = 0f;
             }
             heldTime += dt;
             int i = Next();
             if (i < 0) { CancelCharge(); return false; }
-            if (heldTime >= Effects.StoreDelay)
-                StoredCount = AffordableCount(i, Math.Min(Effects.Storage,
-                    1 + (int)((heldTime - Effects.StoreDelay) * Rate / rounds[i].Delay)));
+            if (held && heldTime >= Effects.StoreDelay)
+            {
+                // Integrate the real rate. Buff expiry must not remove a loaded round.
+                if (storeLimit == 0) storeLimit = 1;
+                storeProgress += Math.Min(dt, heldTime - Effects.StoreDelay) * Rate / rounds[i].Delay;
+                int added = (int)storeProgress;
+                storeLimit = Math.Min(Effects.Storage, storeLimit + added);
+                storeProgress -= added;
+                StoredCount = AffordableCount(i, storeLimit);
+            }
             if (held) return false;
             int total = StoredCount;
             CancelCharge();
             if (total == 0) return Fire(i, out shot);
             extras.Clear();
-            int fired = 0;
+            int fired = 0, marker = 0;
             for (int k = 0; k < total; k++)
             {
-                if (!Fire(i, out var stored, store: true, storedIndex: k)) break;
+                if (!Fire(i, out var stored, store: true, storedIndex: marker)) break;
+                marker += rounds[i].Pair >= 0 ? 2 : 1;
                 if (fired++ == 0) shot = stored;
                 else extras.Add(stored);
                 if (ReloadLeft > 0f) break;
@@ -415,6 +449,19 @@ namespace S.Core.Weapons
             }
             if (fired > 0) cooldown = rounds[LastFiredSlot].Delay / Rate;
             return fired > 0;
+        }
+
+        internal Shot StoredShot(int group, bool pair)
+        {
+            int index = Next();
+            if (index < 0 || group < 0 || group >= StoredCount) return default;
+            while (group-- > 0)
+            {
+                do index = (index + 1) % rounds.Length;
+                while (rounds[index] == null || rounds[index].Skip);
+            }
+            if (pair) index = rounds[index].Pair;
+            return index < 0 ? default : rounds[index].Shot;
         }
 
         int AffordableCount(int index, int limit)
@@ -486,7 +533,8 @@ namespace S.Core.Weapons
                 + (swapBuff > 0f ? Effects.SwapBonus : 0f) + (store ? Effects.StoreBonus : 0f);
             var first = Prepare(r, fraction, extra, store);
             var second = other == null ? default : Prepare(other, fraction, extra, store);
-            first.StoredIndex = second.StoredIndex = storedIndex;
+            first.StoredIndex = storedIndex;
+            second.StoredIndex = storedIndex + 1;
             int replayA = Replays(first), replayB = other == null ? 0 : Replays(second);
             float costA = free || replayA > 0 ? 0f : r.Cost;
             float costB = free || replayB > 0 || other == null ? 0f : other.Cost;
@@ -510,11 +558,11 @@ namespace S.Core.Weapons
                 Ammo -= fee - beamFee;
             }
             else Ammo -= fee;
+            cooldown = r.Delay * cadence / Rate;
             OnAttack(first, second, other != null);
             if (freeShots > 0) freeShots--;
             LastFiredSlot = index;
             cursor = (index + 1) % rounds.Length;
-            cooldown = r.Delay * cadence / Rate;
             if (Ammo == 0 && !Channeling) AutoReload();
             return true;
         }

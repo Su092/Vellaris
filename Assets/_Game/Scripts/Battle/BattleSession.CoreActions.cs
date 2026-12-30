@@ -11,7 +11,16 @@ namespace S.Battle
     public sealed partial class BattleSession
     {
         const int TargetMask = 1 << EnemyLayer;
-        readonly List<Transform> storedMarkers = new List<Transform>();
+        sealed class StoredMarker
+        {
+            internal Transform root;
+            internal MeshFilter mesh;
+            internal MeshRenderer surface;
+            internal Part kind;
+            internal bool positive;
+            internal float appeared;
+        }
+        readonly List<StoredMarker> storedMarkers = new List<StoredMarker>();
         float moveUntil, moveBonus;
         internal float MoveMultiplier => Time.time < moveUntil ? 1f + moveBonus : 1f;
 
@@ -66,28 +75,56 @@ namespace S.Battle
 
         void DrawStoredShots(int count)
         {
-            while (storedMarkers.Count < count)
+            int shown = 0;
+            bool pole = count > 0 && specialAmmo.UpcomingPole;
+            for (int i = 0; i < count; ++i)
             {
-                var bead = new GameObject("蓄阵弹位", typeof(MeshFilter), typeof(MeshRenderer));
-                bead.transform.SetParent(transform, false);
-                bead.GetComponent<MeshFilter>().sharedMesh = waterDrop.flight;
-                var renderer = bead.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = white;
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
-                storedMarkers.Add(bead.transform);
-            }
-            for (int i = 0; i < storedMarkers.Count; i++)
-            {
-                var bead = storedMarkers[i];
-                if (bead.gameObject.activeSelf != (i < count)) bead.gameObject.SetActive(i < count);
-                if (i >= count) continue;
-                float angle = count == 1 ? 0f : Mathf.Lerp(-1.05f, 1.05f, i / (count - 1f));
+                var shot = Gun.StoredShot(i, false);
+                var pair = Gun.StoredShot(i, true);
+                bool paired = pair.Level > 0;
+                float phase = 2.399963f * i + Time.time * .72f;
+                float bob = .066f * Mathf.Sin(3.25f * Time.time + i * 1.71f);
                 var cam = eyes.transform;
-                bead.position = cam.position + cam.forward * 1.45f + cam.right * (1.25f * Mathf.Sin(angle))
-                    + cam.up * (.6f * Mathf.Cos(angle) + .05f + .02f * Mathf.Sin(i + Time.time * 4f));
-                bead.rotation = cam.rotation;
-                bead.localScale = Vector3.one * .09f;
+                // A full orbit in third person, a clear reticle and visible side arcs in first person.
+                var centre = playerView.ThirdPerson
+                    ? PlayerAimPosition + new Vector3(1.05f * Mathf.Sin(phase), .15f + bob + .28f * Mathf.Cos(phase * 2f), 1.05f * Mathf.Cos(phase))
+                    : cam.position + cam.forward * (1.36f + .12f * Mathf.Sin(phase * 2f))
+                        + cam.right * (.88f * Mathf.Sin(phase)) + cam.up * (.46f * Mathf.Cos(phase) + bob);
+                for (int j = 0; j < (paired ? 2 : 1); ++j)
+                {
+                    var current = j == 0 ? shot : pair;
+                    if (current.Kind == Part.Magnet)
+                    {
+                        current.Positive = pole;
+                        if (current.Pellets % 2 != 0) pole = !pole;
+                    }
+                    if (shown == storedMarkers.Count)
+                    {
+                        var obj = new GameObject("蓄阵弹位", typeof(MeshFilter), typeof(MeshRenderer));
+                        obj.transform.SetParent(transform, false);
+                        var surface = obj.GetComponent<MeshRenderer>();
+                        surface.shadowCastingMode = ShadowCastingMode.Off;
+                        storedMarkers.Add(new StoredMarker { root = obj.transform,
+                            mesh = obj.GetComponent<MeshFilter>(), surface = surface });
+                    }
+                    var marker = storedMarkers[shown++];
+                    var node = marker.root;
+                    if (!node.gameObject.activeSelf || !marker.mesh.sharedMesh ||
+                        marker.kind != current.Kind || marker.positive != current.Positive)
+                    {
+                        node.gameObject.SetActive(true);
+                        marker.appeared = Time.time;
+                        marker.kind = current.Kind;
+                        marker.positive = current.Positive;
+                        AmmoArt.BindReplica(current, marker.mesh, marker.surface, Mathf.Clamp(current.Radius * 1.7f, .12f, .22f));
+                    }
+                    var to = centre + cam.up * (paired ? (j == 0 ? -.105f : .105f) : 0f);
+                    node.position = Vector3.Lerp(MuzzlePosition, to, Mathf.SmoothStep(0f, 1f, (Time.time - marker.appeared) * 7f));
+                    node.rotation = cam.rotation * Quaternion.Euler(12f * Mathf.Sin(phase), 25f, phase * 65f);
+                }
             }
+            for (; shown < storedMarkers.Count; ++shown)
+                if (storedMarkers[shown].root.gameObject.activeSelf) storedMarkers[shown].root.gameObject.SetActive(false);
         }
 
         bool LaunchCore(Shot shot, Vector3 origin, Vector3 direction, bool muzzle)
@@ -130,11 +167,9 @@ namespace S.Battle
         internal void SplitOnHit(Shot shot, Vector3 point, Vector3 normal, BattleEnemy host, float damage)
         {
             var fx = shot.Effects;
-            // A fresh round keeps damage attribution, without copying links or hit effects.
-            // Preserve shard flight independently of the slower DewCore round.
-            const float shardSpeed = 64f, shardLifetime = .75f;
-            var child = Fragment(shot.SourceFrame, damage * fx.SplitRatio, shardSpeed,
-                shardLifetime * shot.Duration, shot.Area);
+            // Copy only the original look. Fragments cannot split, relay or summon again.
+            var child = Fragment(shot.SourceFrame, damage * fx.SplitRatio, 16f, .5f, shot.Area);
+            child.Trajectory = Part.Split;
             child.SummonerId = shot.SummonerId;
             var origin = host ? point : point + normal * (child.Radius + .025f);
             var ignore = host ? host.GetComponent<Collider>() : null;
@@ -151,32 +186,35 @@ namespace S.Battle
             // Give distinct nearby enemies priority, then share any remaining rounds.
             int available = targets.Count - first;
             float phase = available == 0 ? Random.Range(0f, 360f) : 0f;
-            var tangent = Vector3.ProjectOnPlane(Vector3.forward, normal).normalized;
-            if (tangent.sqrMagnitude < .001f) tangent = Vector3.right;
             for (int i = 0; i < fx.SplitCount; ++i)
             {
                 var target = available > 0 ? targets[first + i % available] : null;
-                Vector3 direction = target ? target.Aim - origin : Vector3.zero;
-                if (direction.sqrMagnitude < .0001f)
-                {
-                    // Spread around the surface instead of firing back into the ground.
-                    float yaw = phase + i * 360f / fx.SplitCount + Random.Range(-fx.SplitJitter, fx.SplitJitter);
-                    direction = Quaternion.AngleAxis(yaw, normal) * tangent + normal * .15f;
-                }
-                // Keep rounds sharing a target visibly separate until they converge.
-                var start = origin;
+                float yaw = phase + i * 360f / fx.SplitCount + Random.Range(-fx.SplitJitter, fx.SplitJitter);
+                Vector3 radial = Quaternion.AngleAxis(yaw, Vector3.up) * Vector3.forward;
+                Vector3 start = origin;
+                float lane = 0f;
                 if (target && available < fx.SplitCount)
                 {
                     int copies = 1 + (fx.SplitCount - 1 - i % available) / available;
-                    float lane = i / available - .5f * (copies - 1);
-                    Vector3 side = Vector3.Cross(normal, direction).normalized;
-                    if (side.sqrMagnitude < .001f) side = tangent;
+                    lane = i / available - .5f * (copies - 1);
+                    var side = Vector3.Cross(Vector3.up, target.Aim - origin).normalized;
+                    if (side.sqrMagnitude < .001f) side = Vector3.right;
                     var offset = side * (lane * child.Radius * 2.5f);
-                    if (lane != 0f && !Physics.Linecast(origin, origin + offset, MapMask, QueryTriggerInteraction.Ignore))
+                    if (!Physics.Linecast(origin, origin + offset, MapMask, QueryTriggerInteraction.Ignore))
                         start += offset;
                 }
-                child.Trajectory = target ? Part.Split : default;
-                BattleProjectile.Launch(this, start, direction.normalized, child, true, initialTarget: target, ignore: ignore);
+                Vector3 end = target ? target.Aim : origin + radial * Random.Range(2.1f, 3.4f);
+                if (!target)
+                {
+                    if (Physics.Raycast(end + Vector3.up, Vector3.down, out var floor, 8f, MapMask, QueryTriggerInteraction.Ignore))
+                        end = floor.point;
+                    else end.y -= 1f;
+                }
+                child.Life = .36f + .035f * i;
+                float height = .75f + .22f * i + .18f * Mathf.Abs(lane);
+                Vector3 dir = target ? (end - start).normalized : radial + Vector3.up * .25f;
+                BattleProjectile.Launch(this, start, dir.sqrMagnitude > .001f ? dir.normalized : Vector3.up,
+                    child, true, initialTarget: target, ignore: ignore, splitModel: shot, splitEnd: end, splitHeight: height);
             }
         }
 
@@ -316,7 +354,7 @@ namespace S.Battle
             // A missed skyward ray can end more than 9 metres above the terrain.
             target = missed ? PhysicsQueryService.ProjectToGround(ground, target, 3f, shot.Range + 12f) : GroundBelow(target);
             float radius = (customRadius ?? spec.EffectRadius) * shot.Area;
-            float duration = spec.Duration;
+            float duration = Random.Range(spec.TickInterval, spec.Duration);
             float height = spec.PrimaryRatio;
             float initialSpeed = spec.SecondaryRatio;
             // Solve h = v0*t + a*t*t/2 once. Evaluate from elapsed game time to avoid integration drift.

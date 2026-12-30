@@ -74,10 +74,17 @@ namespace S.UI
                 OpenTests();
                 return;
             }
+            var battle = walker.ActiveBattle;
+            if (battle && !battle.Playing)
+            {
+                canvas.enabled = false;
+                return;
+            }
+            bool nearStation = battle && battle.CanUseRoomStation;
             bool nearPortal = walker.isActiveAndEnabled && portal && portal.isActiveAndEnabled && portal.CanInteract();
             bool nearArchive = walker.isActiveAndEnabled && archive?.CanOpen() == true;
-            if (nearArchive) guest = null;
-            bool available = nearArchive || guest != null || nearPortal;
+            if (nearArchive || nearStation) guest = null;
+            bool available = nearStation || nearArchive || guest != null || nearPortal;
             talkHint.text = guest?.Hint ?? "";
             if (current != characters.Current)
             {
@@ -93,7 +100,8 @@ namespace S.UI
                 (available || confirmation.enabled);
             if (!available) return;
             appearance.alpha = Mathf.MoveTowards(appearance.alpha, 1f, Time.unscaledDeltaTime / .14f);
-            if (!GameSettings.Down(GameAction.Interact)) return;
+            // BattleSession handles the station key in Update, before the room prompt refreshes.
+            if (nearStation || !GameSettings.Down(GameAction.Interact)) return;
             if (nearArchive)
             {
                 canvas.enabled = false;

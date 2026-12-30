@@ -17,7 +17,6 @@ namespace S.UI
         [SerializeField] MenuSettingsPanel settingsPrefab;
         [SerializeField] S.Battle.UI.BattleItemChoiceView trialLibrary;
         [SerializeField] CanvasGroup cover;
-        Text localizedTitle;
         Button play;
         SaveMenu saves;
         TrialMenu trials;
@@ -29,7 +28,6 @@ namespace S.UI
             BattleSession.StartingLoadout = null;
             SaveSlots.ReadMenu();
             play = GetComponent<Button>();
-            BindGameTitle();
             LocalizedText.Button(play, "menu.start");
             LocalizedText.Button(settingsButton, "menu.settings");
             LocalizedText.Button(quitButton, "menu.quit");
@@ -39,36 +37,6 @@ namespace S.UI
             trials.Bind(trialLibrary, CloseTrials, SelectTrial);
             saves.trial.onClick.AddListener(OpenTrials);
             saves.range.onClick.AddListener(EnterRange);
-        }
-
-        void BindGameTitle()
-        {
-            // The English wordmark is already part of the cover artwork.
-            var logo = cover.transform.Find("Vellaris");
-            if (!logo) return;
-            var go = new GameObject("Localized title", typeof(RectTransform), typeof(Text), typeof(Shadow));
-            go.layer = logo.gameObject.layer;
-            localizedTitle = go.GetComponent<Text>();
-            var rect = localizedTitle.rectTransform;
-            rect.SetParent(logo, false);
-            rect.anchorMin = rect.anchorMax = new Vector2(.5f, 0f);
-            rect.sizeDelta = new Vector2(420f, 44f);
-            rect.anchoredPosition = new Vector2(0f, -10f);
-            localizedTitle.alignment = TextAnchor.MiddleCenter;
-            localizedTitle.fontSize = 32;
-            localizedTitle.raycastTarget = false;
-            localizedTitle.color = new Color32(255, 249, 241, 255);
-            var shadow = go.GetComponent<Shadow>();
-            shadow.effectColor = new Color32(125, 48, 65, 125);
-            shadow.effectDistance = new Vector2(0f, -2f);
-        }
-
-        void RefreshGameTitle()
-        {
-            if (!localizedTitle) return;
-            localizedTitle.enabled = Loc.Current != GameLanguage.English;
-            LanguageFonts.Apply(localizedTitle);
-            localizedTitle.text = Loc.T("menu.gameTitle");
         }
 
         void OpenSaves(string notice = null)
@@ -144,8 +112,6 @@ namespace S.UI
 
         void OnEnable()
         {
-            Loc.Changed += RefreshGameTitle;
-            RefreshGameTitle();
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             play.onClick.AddListener(ChooseSave);
@@ -155,7 +121,6 @@ namespace S.UI
 
         void OnDisable()
         {
-            Loc.Changed -= RefreshGameTitle;
             play.onClick.RemoveListener(ChooseSave);
             settingsButton.onClick.RemoveListener(OpenSettings);
             quitButton.onClick.RemoveListener(Quit);

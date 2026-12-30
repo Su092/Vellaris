@@ -29,6 +29,7 @@ namespace S.Battle
         readonly List<BattleEnemy> dashHits;
         BattleEnemy target;
         Vector3 heading;
+        double remainingLife;
         float searchIn, attackIn, dashIn, windup, dashLeft, exhausted;
         bool bracing;
         internal ChainItem Core { get; }
@@ -46,6 +47,13 @@ namespace S.Battle
             Core = shot.SummonCore;
             Id = id;
             kind = shot.Kind;
+            remainingLife = kind switch
+            {
+                Part.RamCore => 30f,
+                Part.PufferCore => 50f,
+                Part.MushroomCore => 20f,
+                _ => throw new System.ArgumentOutOfRangeException(nameof(shot))
+            };
             cfg = config;
             Hp = cfg.ExtraParam;
             if (shot.SourceFrame == Part.CrescentStaffFrame)
@@ -89,6 +97,13 @@ namespace S.Battle
         internal void Tick(float dt)
         {
             if (dt <= 0f) return;
+            remainingLife -= dt;
+            if (remainingLife <= 0f)
+            {
+                game.ModifierArt.Ring(Aim, Vector3.up, .38f * Size, .18f);
+                Remove();
+                return;
+            }
             var previous = Position;
             bool rushing = dashLeft > 0f;
             searchIn -= dt;

@@ -20,6 +20,7 @@ namespace S.Battle
             magnetService = new MagnetFieldService(session, this);
         }
 
+        internal bool UpcomingPole => magnetService.UpcomingPole;
         internal bool NextPole() => magnetService.NextPole();
         internal void CancelChannel() => laserService?.CancelChannel();
 

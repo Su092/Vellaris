@@ -1,3 +1,4 @@
+using System.Linq;
 using System.IO;
 using S.Battle.UI;
 using S.Core;
@@ -79,7 +80,7 @@ namespace S.EditorTools.Balance
             var catalog = prebuiltAsset.BuildDatabase();
             GameDataCatalog.UseDatabase(catalog);
 
-            Require(Parts.Count == 62, $"Expected 62 available parts, got {Parts.Count}");
+            Require(Parts.Count == 61 && !Parts.Available.Contains(Part.Trail), $"Expected 61 available parts, got {Parts.Count}");
             Require(!catalog.HasPart(Part.LongRange), "Retired parts cannot return to the reward pool");
             CheckPartIcons();
             int cores = 0;
@@ -99,7 +100,7 @@ namespace S.EditorTools.Balance
                         $"Brief mismatch on {part} L{level}");
                 }
             }
-            Require(cores == 16, "Expected 16 cores and 46 plugins");
+            Require(cores == 16, "Expected 16 cores and 45 plugins");
 
             // Verify all configured frames without treating the frame itself as ammunition.
             var frames = catalog.EnabledFrames;

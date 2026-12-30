@@ -178,6 +178,54 @@ namespace S.Battle
             return false;
         }
 
+        // Borrow the firing assets without creating a live projectile, a hitbox or a muzzle effect.
+        internal void BindReplica(in Shot shot, MeshFilter filter, Renderer surface, float diameter)
+        {
+            var round = ContentCatalog.GetRoundCore(shot.Kind);
+            var pigment = game.white;
+            var model = round && round.flight ? round.flight : game.WaterDrop.flight;
+            if (TryFlight(shot, out var special, out var glaze))
+            {
+                model = special;
+                pigment = glaze;
+            }
+            else switch (shot.Kind)
+            {
+                case Part.Lance:
+                    model = ContentCatalog.LanceMesh;
+                    pigment = ContentCatalog.LanceGlaze;
+                    break;
+                case Part.Butterfly:
+                    model = shot.Fragment ? ContentCatalog.ButterflyOpen : ContentCatalog.ButterflyFold;
+                    pigment = ContentCatalog.ButterflyGlaze;
+                    break;
+                case Part.Meteor:
+                    var fruit = ContentCatalog.MeteorPrefab;
+                    model = fruit.GetComponent<MeshFilter>().sharedMesh;
+                    pigment = fruit.GetComponent<MeshRenderer>().sharedMaterial;
+                    break;
+                case Part.ChargeLaser:
+                    if (ContentCatalog.TryGetSpecialMesh("LaserMuzzleCharge", out var charge))
+                    { model = charge; pigment = laserGlaze; }
+                    break;
+                case Part.Bubble:
+                    model = gravitySphere;
+                    pigment = Dew.Film;
+                    break;
+                case Part.FocusCore:
+                    if (round is FocusRound focus && focus.beamMaterial) pigment = focus.beamMaterial;
+                    break;
+                case Part.HornCore:
+                    if (round is HornRound horn && horn.flightMaterial) pigment = horn.flightMaterial;
+                    break;
+            }
+            filter.sharedMesh = model;
+            surface.sharedMaterial = pigment;
+            surface.SetPropertyBlock(null);
+            var size = model.bounds.size;
+            filter.transform.localScale = Vector3.one * (diameter / Mathf.Max(.001f, Mathf.Max(size.x, Mathf.Max(size.y, size.z))));
+        }
+
         internal GameObject Model(string key, string label, Vector3 point, Quaternion rotation, float size)
         {
             var mesh = gravitySphere;

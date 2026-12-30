@@ -8,6 +8,7 @@ Shader "S/Arena/Tavern"
         [HDR] _EmissionColor ("Lamp intensity", Color) = (0,0,0,0)
         _TavernFill ("Room lamp strength", Range(0,1)) = 1
         _TavernLightBand ("Tavern key-light band", Range(0,1)) = 1
+        [ToggleUI] _ReceiveTavernShadows ("Receive tavern shadows", Float) = 1
         [Toggle] _Floor ("Ground surface", Float) = 0
     }
     SubShader
@@ -134,6 +135,7 @@ Shader "S/Arena/Tavern"
             #endif
             #if defined(TAVERN_SHADOWS)
                 #include "Arena_Shader_TavernShadows.cginc"
+                float _ReceiveTavernShadows;
             #endif
 
             half4 frag(Varyings i) : SV_Target
@@ -185,7 +187,7 @@ Shader "S/Arena/Tavern"
                     colour += wall * float3(.034,.021,.01) * lerp(.7,1,_ArenaNightBlend);
                 }
                 #if defined(TAVERN_SHADOWS)
-                    float shadow = TavernShadow(i.world, i.normal);
+                    float shadow = TavernShadow(i.world, i.normal) * _ReceiveTavernShadows;
                     colour *= 1 - shadow * float3(1, .91, .67);
                 #elif !defined(TAVERN_INTERIOR)
                 if (_Floor > .5 && _TavernActive > .5)

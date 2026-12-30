@@ -69,7 +69,8 @@ namespace S.Battle
         }
 
         public static void Launch(BattleSession session, Vector3 start, Vector3 direction, Shot shot, bool friendly, WaterDropRound payload = null, TwinContacts twins = null, BattleEnemy initialTarget = null,
-            Collider ignore = null, float butterflyRange = 0f)
+            Collider ignore = null, float butterflyRange = 0f, Shot splitModel = default,
+            Vector3 splitEnd = default, float splitHeight = 0f)
         {
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new BattleFrameTrace.Span(FrameTask.Shot);
@@ -96,7 +97,9 @@ namespace S.Battle
             var filter = p.GetComponent<MeshFilter>();
             var surface = p.GetComponent<Renderer>();
             p.searching = butterflyRange > 0f;
-            if (friendly && shot.Kind == Part.Lance)
+            if (shot.Trajectory == Part.Split)
+                session.AmmoArt.BindReplica(splitModel, filter, surface, shot.Radius * 2.1f);
+            else if (friendly && shot.Kind == Part.Lance)
                 p.lanceWake = session.AmmoArt.Lances.Begin(filter, surface, start, shot.Radius, shot.VisualVariant);
             else if (friendly && shot.Kind == Part.Butterfly)
             {
@@ -156,6 +159,7 @@ namespace S.Battle
                 p.gravityTrail.Fly(0f);
             }
             p.flight.Reset(p.searching ? null : initialTarget);
+            if (shot.Trajectory == Part.Split) p.flight.BeginSplit(start, splitEnd, splitHeight, shot.Life);
             p.remaining = shot.Range;
             p.lifetime = shot.Life > 0f ? shot.Life : shot.Range / Mathf.Max(.01f, shot.Speed);
         }

@@ -31,6 +31,15 @@ namespace S.Infrastructure.Scheduling
             this.onRepeatLaserPulse = onRepeatLaserPulse;
         }
 
+        public void ScheduleReplay(in Shot shot, Vector3 origin, Vector3 dir)
+        {
+            tasks.Add(new ScheduledTask
+            {
+                Kind = TaskKind.RepeatVolley, Shot = shot, Origin = origin, Direction = dir,
+                Muzzle = true, RemainingTime = shot.ReplayDelay, RemainingCount = 1
+            });
+        }
+
         public void ScheduleVolleyBurst(in Shot shot, Vector3 origin, Vector3 dir, bool muzzle, float interval = .08f)
         {
             if (shot.Burst <= 1) return;

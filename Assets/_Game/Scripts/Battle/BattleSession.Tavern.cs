@@ -15,25 +15,11 @@ namespace S.Battle
         internal bool AtWeaponRack => RoomRack && roomRack.Engaged;
         internal Vector2 RackGaze => AtWeaponRack ? roomRack.Gaze : Vector2.zero;
 
-        bool CanUseRoomStation => RoomRack && isActiveAndEnabled && Playing &&
+        internal bool CanUseRoomStation => RoomRack && isActiveAndEnabled && Playing &&
             roomWalker.isActiveAndEnabled && roomRack.InStationReach(transform) && !IsRolling && !UIPointer;
 
-        (GameLanguage language, KeyCode key) stationBinding;
-        string stationPrompt;
-        string RoomInteractionPrompt
-        {
-            get
-            {
-                if (!CanUseRoomStation) return RoomRack ? roomRack.Prompt : null;
-                var key = GameSettings.Key(GameAction.Interact);
-                if (stationPrompt == null || stationBinding != (Loc.Current, key))
-                {
-                    stationBinding = (Loc.Current, key);
-                    stationPrompt = GameSettings.Caption(key) + "  " + Loc.T("battle.station");
-                }
-                return stationPrompt;
-            }
-        }
+        // The station uses the tavern keycap. Only the rack draws a prompt beside the reticle.
+        string RoomInteractionPrompt => RoomRack ? roomRack.Prompt : null;
 
         internal bool TryOpenRoomStation()
         {

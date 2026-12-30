@@ -53,6 +53,9 @@ namespace S.Core
             Part.Palu => Part.Butterfly, Part.MoonSlash => Part.MushroomCore, _ => id
         };
 
+        // Disabled Trail remains defined for content compatibility, but never enters a live loadout.
+        internal static Part RestoreItem(Part id) => id == Part.Trail ? Part.Blast : Migrate(id);
+
         public static bool IsFrameOnly(Part id) => (int)id >= (int)Part.JellyfishFrame &&
             (int)id <= (int)Part.ButterflyConchFrame;
         public static bool IsRoundCore(Part id) =>
