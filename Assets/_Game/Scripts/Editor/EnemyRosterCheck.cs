@@ -63,7 +63,7 @@ public static class EnemyRosterCheck
                 Check(EnemyRegistry.ResolveSavedSpec(roster, saved) == s, name + " restore");
                 Check(!s.model.transform.Find("Rig/InkBurst") &&
                     s.model.GetComponentsInChildren<Renderer>(true).Length == 1, name + " extra death mesh");
-                Check(s.size == 1f, name + " scale");
+                Check(s.size == 1f && Mathf.Approximately(s.CombatSize, 1.20f), name + " combat scale");
                 var row = catalog.GetEnemyStats(name, (EnemyArchetypeRole)s.role, s.elite, s.boss);
                 Check(row.ModelKey == name && row.Boss == s.boss && row.Elite == s.elite &&
                     row.Role == (EnemyArchetypeRole)s.role, name + " stats");

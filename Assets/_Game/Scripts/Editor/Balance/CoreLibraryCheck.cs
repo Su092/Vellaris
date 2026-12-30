@@ -513,7 +513,6 @@ namespace S.EditorTools.Balance
             reserve.Tick(4f);
             Check(Close(Fire(reserve).Damage, power), "Redraw buff expired");
             var laser = Build(Item(Part.ChargeLaser));
-            Check(laser.SelectMode(AttackMode.Charge), "No charge mode");
             laser.Trigger(true, true, 0f, out _);
             laser.Trigger(false, true, 1.2f, out _);
             Check(laser.Trigger(false, false, 0f, out var beamShot) && beamShot.BeamTicks == 12 &&

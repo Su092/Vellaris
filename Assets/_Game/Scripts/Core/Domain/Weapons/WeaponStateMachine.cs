@@ -96,12 +96,6 @@ namespace S.Core.Weapons
             extras.Add(first);
             if (paired) extras.Add(second);
         }
-        readonly IReadOnlyList<AttackMode> configured;
-        readonly bool nativeCharge;
-        int pending;
-        bool grantsCharge;
-        public AttackMode Mode { get; private set; }
-        public int ModeCount => configured.Count + (grantsCharge ? 1 : 0);
         int cursor, charging = -1, beamFee;
         float cooldown, heldTime;
         float reserveTime, swapBuff, swapRate, refundCooldown;
@@ -129,45 +123,10 @@ namespace S.Core.Weapons
             this.frame = frame;
             this.weapon = weapon;
             baseReloadSeconds = weapon.ReloadSeconds;
-            configured = weapon.AttackModes;
-            Mode = configured[0];
-            for (int i = 0; i < configured.Count; i++)
-                if (configured[i] == AttackMode.Charge) nativeCharge = true;
-        }
-
-        AttackMode ModeAt(int index) => index < configured.Count ? configured[index] : AttackMode.Charge;
-
-        public bool SelectMode(AttackMode mode)
-        {
-            for (int i = 0; i < ModeCount; i++)
-            {
-                if (ModeAt(i) != mode) continue;
-                if (Mode != mode) CancelCharge();
-                Mode = mode;
-                return true;
-            }
-            return false;
-        }
-
-        public bool CycleMode()
-        {
-            if (ModeCount < 2) return false;
-            for (int i = 0; i < ModeCount; i++)
-                if (ModeAt(i) == Mode) return SelectMode(ModeAt((i + 1) % ModeCount));
-            return false;
-        }
-
-
-        void RefreshModes()
-        {
-            grantsCharge = !nativeCharge && Array.Exists(rounds, x => x != null && !x.Skip &&
-                (x.Shot.Kind == Part.ChargeLaser || x.Pair >= 0 && rounds[x.Pair].Shot.Kind == Part.ChargeLaser));
-            if (!nativeCharge && !grantsCharge && Mode == AttackMode.Charge) Mode = configured[0];
         }
 
         public void ApplyCompiledStats(WeaponEffects compiled, bool fillAmmo)
         {
-            RefreshModes();
             Effects = compiled;
             Capacity = compiled.Capacity;
             Ammo = fillAmmo ? Capacity : Math.Min(Ammo, Capacity);
@@ -193,7 +152,6 @@ namespace S.Core.Weapons
         [Serializable]
         internal struct Snapshot
         {
-            public AttackMode mode;
             public int ammo, cursor, last, freeShots;
             public float cooldown, reloadDuration, reloadLeft, reserveTime, swapBuff, swapRate, refundCooldown;
             public int attackCount;
@@ -203,7 +161,7 @@ namespace S.Core.Weapons
 
         internal Snapshot Capture() => new Snapshot
         {
-            mode = Mode, ammo = Ammo, cursor = cursor, last = LastFiredSlot, cooldown = cooldown,
+            ammo = Ammo, cursor = cursor, last = LastFiredSlot, cooldown = cooldown,
             reloadDuration = ReloadDuration, reloadLeft = ReloadLeft, freeShots = freeShots,
             reserveTime = reserveTime, swapBuff = swapBuff, swapRate = swapRate,
             attackCount = attackCount, firingTime = firingTime, idleTime = idleTime,
@@ -213,7 +171,6 @@ namespace S.Core.Weapons
 
         internal void Restore(Snapshot saved)
         {
-            SelectMode(saved.mode);
             Ammo = Math.Clamp(saved.ammo, 0, Capacity);
             cursor = (uint)saved.cursor < rounds.Length ? saved.cursor : 0;
             LastFiredSlot = (uint)saved.last < rounds.Length ? saved.last : 0;
@@ -238,7 +195,7 @@ namespace S.Core.Weapons
         {
             charging = -1;
             heldTime = 0f;
-            pending = StoredCount = 0;
+            StoredCount = 0;
             storing = false;
         }
         public void EndChannel() => Channeling = false;
@@ -356,53 +313,32 @@ namespace S.Core.Weapons
         public bool Trigger(bool pressed, bool held, float dt, out Shot shot)
         {
             shot = default;
-            if (!held && !pressed && pending == 0) StopSustainedFire();
+            if (!held && !pressed) StopSustainedFire();
             if (Effects.Storage > 0) return StoreOrRelease(pressed, held, dt, out shot);
-            if (Mode != AttackMode.Charge)
-            {
-                if (ReloadLeft > 0f || Channeling) return false;
-                switch (Mode)
-                {
-                    case AttackMode.Single:
-                        if (!pressed) return false;
-                        break;
-                    case AttackMode.SemiAuto:
-                        // Keep at most one input made during the previous shot's cooldown.
-                        if (pressed) pending = 1;
-                        if (pending == 0) return false;
-                        break;
-                    case AttackMode.Burst3:
-                        if (pressed && pending == 0 && cooldown <= 0f) pending = 3;
-                        if (pending == 0) return false;
-                        break;
-                    case AttackMode.FullAuto:
-                        if (!held && !pressed) return false;
-                        break;
-                }
-                if (!TryFire(out shot)) return false;
-                if (pending > 0) pending--;
-                return true;
-            }
-
-            int i = Charging ? charging : Next();
-            if (i < 0) return false;
-            bool laser = IsLaser(i);
-            if (!laser && !nativeCharge) return pressed && Fire(i, out shot);
             if (!Charging)
             {
-                if (!pressed) return false;
+                if (!held && !pressed) return false;
+                int i = Next();
+                if (i < 0) return false;
+
+                // Only the next trigger group can delay fire. Relay children never own input.
+                var round = rounds[i];
+                bool canCharge = round.CanCharge || round.Pair >= 0 && rounds[round.Pair].CanCharge;
+                if (!held || !canCharge) return Fire(i, out shot);
                 charging = i;
                 heldTime = 0f;
                 return false;
             }
 
-            float max = laser ? LaserMaxHold(LaserLevel(i)) : 1.8f;
+            int index = charging;
+            bool laser = IsLaser(index);
+            float max = laser ? LaserMaxHold(LaserLevel(index)) : 1.8f;
             heldTime = Math.Min(max, heldTime + dt);
             if (held) return false;
             float fraction = laser ? Math.Clamp((heldTime - LaserTapDuration) / (max - LaserTapDuration), 0f, 1f)
                 : ModifierChargeProgress;
             CancelCharge();
-            return Fire(i, out shot, fraction: fraction);
+            return Fire(index, out shot, fraction: fraction);
         }
 
         // One stored unit is one trigger group. Cancelling never spends ammunition.
@@ -411,7 +347,7 @@ namespace S.Core.Weapons
             shot = default;
             if (!storing)
             {
-                if (!pressed || Next() < 0) return false;
+                if ((!pressed && !held) || Next() < 0) return false;
                 storing = true;
                 storeLimit = 0;
                 storeProgress = 0f;
@@ -519,7 +455,7 @@ namespace S.Core.Weapons
                 shot.Damage *= 1f + fraction * sp.PrimaryRatio / db.GetAmmo(shot.Kind, shot.Level).DamageMultiplier;
                 shot.BeamFraction = fraction;
             }
-            else if (fraction > 0f && nativeCharge) shot.Damage *= 1f + 1.5f * fraction;
+            else if (fraction > 0f && round.CanCharge) shot.Damage *= 1f + 1.5f * fraction;
             return shot;
         }
 

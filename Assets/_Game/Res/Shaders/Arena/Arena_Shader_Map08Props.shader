@@ -2,6 +2,7 @@ Shader "S/Outdoor/Map08 Props" {
     Properties {
         _NearRadius ("Near distance",Float) = 19
         _FarRadius ("Haze distance",Float) = 79
+        [HideInInspector] _ArenaMotion ("Motion phase and enable", Vector) = (0,0,0,0)
         _Night ("Night blend",Range(0,1)) = 0
     }
     SubShader {
@@ -14,11 +15,22 @@ Shader "S/Outdoor/Map08 Props" {
             #pragma target 3.0
             #pragma multi_compile_instancing
             #include "Arena_Shader_Map08Palette.cginc"
+            #define ARENA_GROVE
+            #include "Arena_Shader_PropMotion.cginc"
             float _NearRadius,_FarRadius;
-            struct Vertex {float4 pos:POSITION; float3 normal:NORMAL; float2 uv:TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Vertex
+            {
+                float4 pos : POSITION;
+                float3 normal : NORMAL;
+                float2 uv : TEXCOORD0;
+                float4 motion : TEXCOORD2;
+                float2 response : TEXCOORD3;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
             struct Interpolator {float4 pos:SV_POSITION;float3 normal:TEXCOORD0;float3 uvFog:TEXCOORD1;};
             Interpolator vert(Vertex v){
                 UNITY_SETUP_INSTANCE_ID(v);
+                v.pos.xyz += ArenaPropOffset(v.motion, v.response);
                 Interpolator o;
                 o.pos=UnityObjectToClipPos(v.pos);
                 o.normal=UnityObjectToWorldNormal(v.normal);

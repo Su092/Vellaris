@@ -36,6 +36,8 @@ namespace S.Battle
         [NonSerialized] internal Bounds restBounds;
         [NonSerialized] internal EnemySole[] soles;
         public float size = 1f, meshYaw, impactTime = .5f;
+        // Keep the authored model size intact across map loads and pooled spawns.
+        internal float CombatSize => size * 1.20f;
     }
 
     [DefaultExecutionOrder(-100)]
@@ -278,7 +280,7 @@ namespace S.Battle
                 preset.Equip(Run);
             }
             var frame = playerView.WeaponPrefab.Frame;
-            if (InRoomRange && frame != Part.DewCore)
+            if (preset == null)
                 Run.Equipment[0] = new ChainItem(Run.StartingBullet(Catalog.GetWeapon(frame).DefaultAmmo));
             Run.UseSlots(GunStats.For(frame).Slots);
             Gun = new GunRuntime(Run.Equipment, frame);
@@ -329,18 +331,9 @@ namespace S.Battle
             Hud.BindRange(Range);
         }
 
-        public event Action AttackModeRequested, ItemUseRequested, ItemCycleRequested;
+        public event Action ItemUseRequested, ItemCycleRequested;
 
         bool waitForAttackRelease;
-
-        internal void CycleAttackMode(bool held)
-        {
-            if (!Playing || Clearing || UIPointer || !Gun.CycleMode()) return;
-            waitForAttackRelease = held;
-            if (Gun.Channeling) specialAmmo.CancelChannel();
-            StopBeam();
-            AttackModeRequested?.Invoke();
-        }
 
         void Update()
         {
@@ -396,7 +389,6 @@ namespace S.Battle
                 var next = Array.Find(menus.WeaponChoices, w => CanSelectWeapon(w) && w.Frame != playerView.WeaponPrefab.Frame);
                 if (next) EquipConfigured(next);
             }
-            if (input.AttackModeDown) CycleAttackMode(input.FireHeld);
             if (input.AltToggled)
                 BattleStateMachine.SetPointer(UIPointer);
 
@@ -462,7 +454,7 @@ namespace S.Battle
                 return;
             }
             var input = BattleInputSnapshot.Sample();
-            if (!input.FireHeld || input.FirePressed && !input.AttackModeDown) waitForAttackRelease = false;
+            if (!input.FireHeld || input.FirePressed) waitForAttackRelease = false;
             bool held = input.FireHeld && !waitForAttackRelease;
             bool fired = Gun.Trigger(input.FirePressed && !waitForAttackRelease, held, Time.deltaTime, out var shot);
             playerView.UpdateCharge();
@@ -474,7 +466,7 @@ namespace S.Battle
             DrawStoredShots(Gun.StoredCount);
             if (fired)
                 FireGroup(shot, null);
-            else if (held && Gun.Mode == AttackMode.FullAuto && Gun.ReloadLeft <= 0f && beam && beam.gameObject.activeSelf)
+            else if (held && !Gun.Charging && Gun.ReloadLeft <= 0f && beam && beam.gameObject.activeSelf)
                 beam.Trace(this, beamRound, beamShot, MuzzlePosition, Aim(MuzzlePosition, beamShot.Range), false, true);
             else
                 StopBeam();
@@ -497,8 +489,7 @@ namespace S.Battle
             bool paying = Gun.Channeling;
             StopBeamUnlessFocus(shot);
             Sounds.Fire(Catalog.GetWeapon(EquippedFrame).WeaponAssetKey, playerView.ThirdPerson);
-            playerView.PlayShot(shot.Kind == Part.ChargeLaser || !target.HasValue &&
-                Gun.Mode == AttackMode.FullAuto && shot.Kind == Part.FocusCore);
+            playerView.PlayShot(shot.Kind == Part.ChargeLaser || !target.HasValue && shot.Kind == Part.FocusCore);
             FireOne(shot, true);
             foreach (var extra in Gun.ExtraShots) FireOne(extra, false);
             int meteors = Gun.TakeMeteors();
@@ -520,7 +511,7 @@ namespace S.Battle
                     specialAmmo.BeginLaser(current, origin, dir, true, paying ? Gun : null, !target.HasValue && !stored);
                     paying = false;
                 }
-                else Emit(current, origin, dir, true, primary && !stored && !target.HasValue && Gun.Mode == AttackMode.FullAuto);
+                else Emit(current, origin, dir, true, primary && !stored && !target.HasValue);
             }
         }
 

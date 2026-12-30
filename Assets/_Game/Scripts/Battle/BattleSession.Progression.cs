@@ -129,7 +129,6 @@ namespace S.Battle
             else phase = MapPhase.Ready;
         }
 
-        internal AttackMode ModeFor(Part frame) => weaponConfigs[frame].gun.Mode;
 
         internal bool Travel(bool alternate = false)
         {
@@ -185,7 +184,6 @@ namespace S.Battle
             foreach (var pair in context.Racks)
             {
                 var gun = new GunRuntime(pair.Value, pair.Key);
-                if (context.AttackModes.TryGetValue(pair.Key, out var mode)) gun.SelectMode(mode);
                 weaponConfigs.Add(pair.Key, (pair.Value, gun));
             }
             var weapon = Array.Find(choices, w => w.Frame == context.Active);

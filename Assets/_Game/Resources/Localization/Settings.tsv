@@ -52,8 +52,7 @@ settings.windowed	窗口化	視窗化	Windowed
 settings.fullscreen	独占全屏	獨佔全螢幕	Fullscreen
 settings.borderless	全屏无边框	無邊框全螢幕	Borderless
 settings.up	上一级	上一層	Back
-action.Fire	主要攻击模式	主要攻擊模式	Fire
-action.AttackMode	攻击模式切换	切換攻擊模式	Switch Fire Mode
+action.Fire	主要攻击	主要攻擊	Fire
 action.Forward	向前移动	向前移動	Move Forward
 action.Backward	向后移动	向後移動	Move Back
 action.Left	向左移动	向左移動	Move Left

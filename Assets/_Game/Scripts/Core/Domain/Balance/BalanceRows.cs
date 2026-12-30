@@ -71,11 +71,10 @@ namespace S.Core.Balance
 
         public string FormatEffect(string template) => string.Format(System.Globalization.CultureInfo.InvariantCulture,
             template, Math.Round(PassiveValue * 100, 3), PassiveInterval, PassiveCount, PassiveRadius);
-        public readonly System.Collections.Generic.IReadOnlyList<AttackMode> AttackModes;
 
         public WeaponRow(string id, string displayName, bool enabled, int slots, float baseDamage,
             int magazine, float reloadSeconds, float fireRate, string defaultAmmoId,
-            string weaponAssetKey, string roundAssetKey, AttackMode[] attackModes,
+            string weaponAssetKey, string roundAssetKey,
             float passiveValue, float passiveInterval, int passiveCount, float passiveRadius,
             string simpleTemplate, string template)
         {
@@ -86,7 +85,6 @@ namespace S.Core.Balance
                 throw new FormatException($"Weapons.tsv 中 '{id}' 的默认弹芯 '{defaultAmmoId}' 不存在。");
             DefaultAmmo = ammo;
             WeaponAssetKey = weaponAssetKey; RoundAssetKey = roundAssetKey;
-            AttackModes = Array.AsReadOnly(attackModes);
             PassiveValue = passiveValue; PassiveInterval = passiveInterval;
             PassiveCount = passiveCount; PassiveRadius = passiveRadius;
             SimpleTemplate = simpleTemplate; Template = template;
@@ -96,18 +94,20 @@ namespace S.Core.Balance
     public readonly struct AmmoRow
     {
         public readonly string Id, BehaviorId, SpecialParamId;
+        public readonly bool ChargeUnlocked;
         public readonly Part Part;
         public readonly int Level;
         public readonly float DamageMultiplier, Speed, Lifetime, DefaultRange, AmmoCost, BaseRadius;
 
         public AmmoRow(string id, Part part, int level, float damageMultiplier, float speed,
             float lifetime, float defaultRange, float ammoCost, float baseRadius,
-            string behaviorId, string specialParamId)
+            string behaviorId, string specialParamId, bool chargeUnlocked)
         {
             Id = id; Part = part; Level = level; DamageMultiplier = damageMultiplier;
             Speed = speed; Lifetime = lifetime; DefaultRange = defaultRange;
             AmmoCost = ammoCost; BaseRadius = baseRadius;
             BehaviorId = behaviorId; SpecialParamId = specialParamId;
+            ChargeUnlocked = chargeUnlocked;
         }
     }
 

@@ -9,7 +9,7 @@ namespace S.Core.Weapons
         public Shot Shot;
         public float Cost, Delay, PairScale = 1f;
         public int Pair = -1;
-        public bool Skip;
+        public bool Skip, CanCharge;
     }
 
     internal static class LoadoutCompiler
@@ -137,7 +137,11 @@ namespace S.Core.Weapons
                 if (!Bullet(i)) continue;
                 var item = slots[i];
                 ref readonly var ammo = ref db.GetAmmo(item.Kind, item.Level);
-                var r = rounds[i] = new CompiledRound { Cost = ammo.AmmoCost, Delay = 1f / stats.Rate };
+                var r = rounds[i] = new CompiledRound
+                {
+                    Cost = ammo.AmmoCost, Delay = 1f / stats.Rate,
+                    CanCharge = item.Kind == Part.ChargeLaser || ammo.ChargeUnlocked
+                };
                 ref var shot = ref r.Shot;
                 shot.SourceFrame = frame;
                 // Keep the real inventory instance, even for Echo or a promoted slot.

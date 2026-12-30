@@ -10026,6 +10026,13 @@ MonoBehaviour:
   nightSky: {fileID: 2100000, guid: 9e71f8f2afb40744b940c29ee0641e56, type: 2}
   transitionSeconds: 3
   obstacleGroup: {fileID: 1510170369284124774}
+  motionMeshes:
+  - original: {fileID: 1767405295620501623, guid: 35b07fc05f3e8fa4e9e8f663374f9546, type: 3}
+    animated: {fileID: 4300000, guid: cd7efb22a8a21104ea7d5f6cd4d89dd4, type: 2}
+  - original: {fileID: -8736309042465475935, guid: dca51c008bb37d04db869e405fde4a25, type: 3}
+    animated: {fileID: 4300000, guid: f88cd13255afe1348b3997f848c76ec3, type: 2}
+  - original: {fileID: -5675755949598209391, guid: 7ccf79ab2e0287f4cb6996d863c48a7a, type: 3}
+    animated: {fileID: 4300000, guid: cc2d4ab1c39800d4b9896a522f6fac80, type: 2}
   cycle: {fileID: 0}
 --- !u!114 &258213928
 MonoBehaviour:

@@ -82,6 +82,8 @@ namespace S.UI
                 character = occupant;
                 hint = null;
                 slot.name = "Guest " + occupant.id;
+                // The slot owns both the model and its interaction capsule.
+                slot.localScale = Vector3.one * occupant.bodyScale;
                 model = Object.Instantiate(occupant.model, slot, false).transform;
                 model.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 model.localScale = Vector3.one * BattlePlayerView.ModelScale;
@@ -270,7 +272,7 @@ namespace S.UI
                 closest = Mathf.Min(closest, distance);
                 if (i + 1 < feet.Length) feet[i + 1] = !guest.FloorContact ? Vector4.zero : (Vector4)guest.Slot.position + new Vector4(0, 0, 0, 1);
                 if (guest.Changing || Talking || !walker.isActiveAndEnabled || distance > (guest.Seated ? 2.15f : 1.85f)) continue;
-                var head = guest.Slot.position + Vector3.up * .72f;
+                var head = guest.Slot.TransformPoint(Vector3.up * .72f);
                 float score = Vector3.Dot(eyes.forward, (head - playerEye).normalized) - .04f * distance;
                 if (score <= best) continue;
                 if (Physics.Linecast(playerEye, head, out var hit, BattleSession.MapMask, QueryTriggerInteraction.Ignore) && guest.BlocksView(hit.transform)) continue;

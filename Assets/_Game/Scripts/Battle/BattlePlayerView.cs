@@ -58,7 +58,7 @@ namespace S.Battle
         PlayerRoster.Character qingci;
         Vector3 firstPersonGrip;
         // Use the rendered rig even during a camera blend or when a wall hides the body.
-        internal bool IsRolling => movement.SprintRemaining > 0f;
+        internal bool IsRolling => movement && movement.SprintRemaining > 0f;
         internal bool ShowingBody => bodyRoot.parent == transform;
         Vector3 ActiveGrip => ShowingBody ? Character.points.gripOffset : firstPersonGrip;
         const float BodyRevealDistance = .85f;
@@ -78,6 +78,8 @@ namespace S.Battle
         BattleSession battle;
         Camera viewCamera;
         CharacterController controller;
+        float sceneHeight, sceneRadius;
+        Vector3 sceneCenter;
         LandscapeWalkTest movement;
         Vector2 cameraAngles;
         SkinnedMeshRenderer skin;
@@ -88,7 +90,7 @@ namespace S.Battle
         bool thirdPerson;
 
         // Keep the authored shoulder pivot and combat target independent of camera mode.
-        internal Vector3 EyePosition => transform.TransformPoint(eyeLocal);
+        internal Vector3 EyePosition => transform.TransformPoint(feetLocal + (eyeLocal - feetLocal) * Character.bodyScale);
         Vector3 FirstPersonEye => transform.TransformPoint(Character.points.FirstPersonEye(eyeLocal, feetLocal.y));
 
         // Read the active port after the carry pose, grip correction and weapon animation.
@@ -97,7 +99,7 @@ namespace S.Battle
         internal void PlayShot(bool sustained)
         {
             shotRecovery = .2f;
-            weapon.Fire(sustained, battle.Gun.Mode == AttackMode.FullAuto || battle.Gun.Mode == AttackMode.Burst3);
+            weapon.Fire(sustained, automatic: true);
             FollowSupport();
         }
 
@@ -118,6 +120,9 @@ namespace S.Battle
             viewCamera = battle ? battle.eyes : GetComponentInChildren<Camera>();
             eyeLocal = transform.InverseTransformPoint(viewCamera.transform.position);
             controller = GetComponent<CharacterController>();
+            sceneHeight = controller.height;
+            sceneRadius = controller.radius;
+            sceneCenter = controller.center;
             movement = GetComponent<LandscapeWalkTest>();
 
             thirdPerson = startInThirdPerson;
@@ -224,6 +229,15 @@ namespace S.Battle
 
         void BuildBody(PlayerRoster.Character character)
         {
+            // Rebuilds also run on character swaps and when entering/leaving the room range.
+            // Always start from the scene capsule and keep its bottom on the same plane.
+            float height = sceneHeight * character.bodyScale;
+            if (controller.height != height)
+            {
+                controller.radius = sceneRadius * character.bodyScale;
+                controller.height = height;
+                controller.center = sceneCenter + Vector3.up * ((height - sceneHeight) * .5f);
+            }
             BuildRig(character, battle, movement.Terrain);
             if (battle)
             {
@@ -244,7 +258,7 @@ namespace S.Battle
         {
             var root = Instantiate(character.model, transform).transform;
             root.SetLocalPositionAndRotation(feetLocal, Quaternion.identity);
-            root.localScale = Vector3.one * ModelScale;
+            root.localScale = Vector3.one * (ModelScale * character.bodyScale);
             return root;
         }
 
@@ -289,7 +303,7 @@ namespace S.Battle
             {
                 weaponMount = new GameObject("Right hand weapon mount").transform;
                 weaponMount.SetParent(transform, false);
-                if (!WeaponPrefab) WeaponPrefab = defaultWeapon;
+                if (!WeaponPrefab) WeaponPrefab = character.initialWeapon ? character.initialWeapon : defaultWeapon;
                 weapon = prepared?.Weapon ?? Instantiate(WeaponPrefab, weaponMount, false);
                 if (prepared != null) weapon.transform.SetParent(weaponMount, false);
             }
@@ -589,6 +603,9 @@ namespace S.Battle
             bodyRoot.SetParent(showBody ? transform : viewCamera.transform, false);
             bodyRoot.localRotation = showBody ? Quaternion.identity : HandsRotation;
             bodyRoot.localPosition = showBody ? feetLocal : handsOffset;
+            // First-person hands share Qingci's camera-space rig and weapon sockets.
+            if (locomotion.Retarget != null)
+                locomotion.Source.localScale = showBody ? Vector3.one : Vector3.one / Character.bodyScale;
             var visible = showBody ? skin : handsSkin;
             if (skin == handsSkin) skin.sharedMesh = showBody ? fullBody : firstPersonHands;
             else (showBody ? handsSkin : skin).enabled = false;

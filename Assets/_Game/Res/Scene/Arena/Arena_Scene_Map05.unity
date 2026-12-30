@@ -3304,6 +3304,15 @@ MonoBehaviour:
   nightSky: {fileID: 2100000, guid: 37395e37c0e77a243ae71e7afa1d7d08, type: 2}
   transitionSeconds: 3
   obstacleGroup: {fileID: 1510170369284124774}
+  motionMeshes:
+  - original: {fileID: -7055597552020028851, guid: 72ed3a203de753e4395c0b7d66e0f219, type: 3}
+    animated: {fileID: 4300000, guid: 3ee95edd308bf824f9025912a8ee882b, type: 2}
+  - original: {fileID: -3857663224030184291, guid: 61cbb5f73e9575e40b8c13db7e7ccede, type: 3}
+    animated: {fileID: 4300000, guid: 70fec72ada773ea4b8b7bd5ec32baa37, type: 2}
+  - original: {fileID: 5846977832109432520, guid: 3bece1ec82f5e814e9ca9dee6e2c6598, type: 3}
+    animated: {fileID: 4300000, guid: 7089be50e777cd54aac4751404723fd7, type: 2}
+  mapleTree: {fileID: -3857663224030184291, guid: 61cbb5f73e9575e40b8c13db7e7ccede, type: 3}
+  mapleLeaf: {fileID: -3094251977492913999, guid: c2a2970f69d0c6940a7ff20d2152f707, type: 3}
   cycle: {fileID: 0}
 --- !u!114 &258213928
 MonoBehaviour:

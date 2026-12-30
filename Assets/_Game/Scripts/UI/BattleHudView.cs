@@ -27,22 +27,7 @@ namespace S.Battle.UI
         public BattleHudBar BossBar => boss;
         public event Action PauseRequested;
 
-        [SerializeField] Text attackModeLabel;
         [SerializeField] CanvasGroup[] cornerGroups;
-        (AttackMode mode, int count, KeyCode key) shownMode;
-        float modeUntil;
-
-        void SyncAttackMode(GunRuntime gun)
-        {
-            var key = GameSettings.Key(GameAction.AttackMode);
-            attackModeLabel.enabled = game.Playing && Time.time < modeUntil &&
-                !(game.AtWeaponRack && game.RoomRack.InspectedFrame.HasValue);
-            if (shownMode == (gun.Mode, gun.ModeCount, key)) return;
-            if (shownMode.count > 0) modeUntil = Time.time + 2.5f;
-            shownMode = (gun.Mode, gun.ModeCount, key);
-            string mode = Loc.T("mode." + gun.Mode);
-            attackModeLabel.text = gun.ModeCount > 1 ? $"[{GameSettings.Caption(key)}]  {mode}" : mode;
-        }
 
         [SerializeField] Text waterLabel;
         [SerializeField] RectTransform waterIconRect;
@@ -422,11 +407,9 @@ namespace S.Battle.UI
             if (shownLanguage != Loc.Current)
             {
                 shownLanguage = Loc.Current;
-                shownMode = default;
                 shownTone = -1;
                 shownWeapon = default;
                 shownProgress = -1;
-                if (attackModeLabel) LanguageFonts.Apply(attackModeLabel);
                 if (interactionPromptLabel) LanguageFonts.Apply(interactionPromptLabel);
                 if (toneHint) LanguageFonts.Apply(toneHint);
                 if (progressLabel) LanguageFonts.Apply(progressLabel);
@@ -505,7 +488,6 @@ namespace S.Battle.UI
             }
             var gun = game.Gun;
             if (gun == null) return; // The tavern preloads its HUD before selecting the first weapon.
-            SyncAttackMode(gun);
             var weapon = (gun.Ammo, gun.Capacity, reloading: gun.ReloadLeft > 0f);
             if (weapon != shownWeapon)
             {

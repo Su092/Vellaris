@@ -4,6 +4,7 @@ Shader "S/Outdoor/Vermilion"
     {
         _NearRadius ("Near distance", Float) = 8
         _FarRadius ("Haze distance", Float) = 36
+        [HideInInspector] _ArenaMotion ("Motion phase and enable", Vector) = (0,0,0,0)
         _Night ("Night blend", Range(0,1)) = 0
     }
     SubShader
@@ -18,12 +19,16 @@ Shader "S/Outdoor/Vermilion"
             #pragma multi_compile_instancing
             #pragma target 3.0
             #include "Arena_Shader_Palette.cginc"
+            #define ARENA_MAPLE
+            #include "Arena_Shader_PropMotion.cginc"
             float _NearRadius, _FarRadius;
             struct Vertex
             {
                 float4 pos : POSITION;
                 float3 normal : NORMAL;
                 float2 surface : TEXCOORD1;
+                float4 motion : TEXCOORD2;
+                float2 response : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct Varyings
@@ -36,6 +41,7 @@ Shader "S/Outdoor/Vermilion"
             Varyings vert(Vertex v)
             {
                 UNITY_SETUP_INSTANCE_ID(v);
+                v.pos.xyz += ArenaPropOffset(v.motion, v.response);
                 Varyings o;
                 o.pos = UnityObjectToClipPos(v.pos);
                 o.normal = UnityObjectToWorldNormal(v.normal);

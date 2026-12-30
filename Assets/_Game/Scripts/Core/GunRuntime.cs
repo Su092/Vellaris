@@ -5,7 +5,6 @@ using S.Core.Weapons;
 
 namespace S.Core
 {
-    public enum AttackMode { Single, Burst3, SemiAuto, FullAuto, Charge }
 
     public readonly struct GunStats
     {
@@ -197,10 +196,6 @@ namespace S.Core
         public float ModifierChargeProgress => state.ModifierChargeProgress;
         public float LaserChargeProgress => state.LaserChargeProgress;
         public bool Channeling => state.Channeling;
-        public AttackMode Mode => state.Mode;
-        public int ModeCount => state.ModeCount;
-        public bool CycleMode() => state.CycleMode();
-        public bool SelectMode(AttackMode mode) => state.SelectMode(mode);
 
         public GunRuntime(ChainItem[] equipment, Part nativeCore = Part.DewCore)
         {

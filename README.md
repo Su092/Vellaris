@@ -67,7 +67,7 @@ Windows 首次读取存档时，若新产品目录下尚无 `Saves` 文件夹，
 - **画面**　分辨率、窗口模式、30 / 60 / 140 FPS 或无限制。垂直同步跟随显示器刷新率，手动修改帧率会关闭同步。伽马矫正范围为 −100% 到 +100%，0% 保持原亮度。文字大小为 50% 到 200%，固定框内按可用空间适配。护眼模式降低场景饱和度。
 - **音效**　主音量控制全局输出，后台静音在失焦期间生效。保存「音效音量」可单独调节青鳍哨开火、翻滚、敌人攻击与预警、死亡爆墨、露珠、升级选卡和 Map01 草地脚步与环境声。靶场用 V 切换视角试听青鳍哨。其余武器暂未配置发射音。[音效配置、试听与验证](AUDIO_SYSTEM.md)
 - **场景音乐**　主菜单、大厅、战斗靶场和 Map01–08 各有一段循环音乐。首领出现时切入首领战配乐，击败后恢复当前地图的音乐。切换用约 1.35 秒交叉淡化，暂停时仍可听到音乐。只想关闭配乐时，将「音乐音量」设为 0 并保存。
-- **操控及按键**　总灵敏度和水平、垂直分量相乘，可单独反转。辅助瞄准有四档，默认关闭。向下滚动进入「修改按键」，点击当前按键后按键盘或鼠标键，重复按键互换。快捷切换 1–3 对应装配列表内可用武器的顺序。攻击模式切换默认绑定鼠标右键，当前模式显示在弹药数上方。使用道具、切换道具目前只派发输入事件，尚无对应玩法。
+- **操控及按键**　总灵敏度和水平、垂直分量相乘，可单独反转。辅助瞄准有四档，默认关闭。向下滚动进入「修改按键」，点击当前按键后按键盘或鼠标键，重复按键互换。快捷切换 1–3 对应装配列表内可用武器的顺序。首次读取旧版按键时，保留主要攻击和移动等操作的自定义按键，释放原切换键。使用道具、切换道具目前只派发输入事件，尚无对应玩法。
 - **游戏性**　沉浸模式隐藏游玩时的 HUD，仍可按 Esc 暂停。伤害数字默认关闭，可选小号或大号。开启后，怪物受击时数字会上飘并淡出。同一目标从首次命中起 0.35 秒内的同类伤害合计显示，普通命中、暴击、灼烧等分开统计。特效透明度 100% 保留原效果，0% 隐藏适配的战斗特效。小地图可固定世界方向或随玩家转向。
 
 在 Unity 批处理模式下使用 `-executeMethod StartMenuFlowCheck.RunSettings` 单独验证设置，主菜单流程检查也会执行该用例。
@@ -78,7 +78,7 @@ Windows 首次读取存档时，若新产品目录下尚无 `Saves` 文件夹，
 |---|---|
 | 移动、环视、冲刺翻滚、跳跃 | WASD、鼠标、左 Shift、空格 |
 | 第一人称／右肩第三人称切换 | V |
-| 主要攻击、切换攻击模式、装填 | 鼠标左键、鼠标右键、R |
+| 主要攻击、装填 | 鼠标左键、R |
 | 打开精英宝箱、使用升级台 | 靠近小地图标记的物件，按 F |
 | 暂停 | Esc，或按住左 Alt 后点击右上角暂停 |
 | 在升级台移动或交换配件 | 依次点击来源格、目标格 |
@@ -93,21 +93,25 @@ Windows 首次读取存档时，若新产品目录下尚无 `Saves` 文件夹，
 
 Boss 与精英使用相同的珊瑚红描边，Boss 的描边较宽，间歇向上腾起。未开启的宝箱用金色光柱标记。精英或 Boss 成功出场后，环境用 3 秒转入夜景。最后一只精英死亡后恢复白天；击败 Boss 时，即使仍有精英存活，场景也会渐变回白天。
 
-### 攻击模式
+### 初始武器与射击
 
-[Weapons.tsv](Assets/_Game/Resources/Balance/Weapons.tsv) 的 `attackModes` 列用 `|` 分隔每把武器可用的模式。第一项为初始模式，之后按表内顺序循环。例 `FullAuto|Single|Burst3|SemiAuto`。名称不可重复、留空或写成数字。改表后执行 `Tools/Balance/Validate & Build Balance Catalog`。
+[PlayerRoster](Assets/_Game/Resources/PlayerRoster.asset) 的 `initialWeapon` 决定普通新局和首次进入靶场时的武器。新局根据 [Weapons.tsv](Assets/_Game/Resources/Balance/Weapons.tsv) 的 `defaultAmmoId` 选择一级弹芯，并遵守局外屏蔽规则。试炼使用预设，读档和过关沿用本局装备。酒馆内再次进入靶场保留此前试用的配置。
 
-| 配置值 | 模式 | 游戏输入 |
-|---|---|---|
-| Single | 单发 | 就绪时点击一次触发一次，冷却中点击不保留。 |
-| Burst3 | 三连发 | 点击一次，按当前攻击间隔依次触发三次，分别结算槽位和弹量。与「积能」配件的单次额外连发独立。 |
-| SemiAuto | 半自动 | 点击一次触发一次，冷却期间最多预存一次点击。 |
-| FullAuto | 全自动 | 按住持续触发，松开停止。 |
-| Charge | 蓄力 | 按住蓄力，松开触发。原生蓄力的普通弹芯采用一级蓄力曲线。 |
+| 角色 | 初始武器 | 默认弹芯 | 开局特点 |
+|---|---|---|---|
+| 青瓷 | 青鳍哨 | 水滴弹 | 连续射击逐渐提高射速 |
+| 兜盔 | 桃苞铃 | 梨花雨 | 近距离霰射，造成伤害可获得护盾 |
+| 礼帽 | 飞花螺 | 蝶舞曲 | 追踪目标，击败敌人追加蝴蝶弹 |
+| 三叶 | 叶耳笛 | 水花弹 | 范围爆炸，适合成群敌人 |
+| 双角 | 双星叶 | 双旋叶 | 双叶命中同一目标有额外伤害，每八次攻击追加一次 |
 
-装配生效的「蓄力」配件或可直接触发的「蓄力激光」弹芯后，会在末尾追加蓄力模式，已有时不重复。配件按原有作用范围给右侧弹芯加成，未受影响的普通弹芯仍按点击触发。撤下最后一个来源时，若当前模式失效，自动回到配置首项。每把武器独立记住本局选择，过关时保留。切换模式会取消尚未完成的蓄力和排队攻击。
+所有机架均为全自动。普通弹芯按住持续开火，松开停止，换弹结束后仍按住会继续射击。配件附带的额外连发独立结算。
 
-在 Unity 批处理模式下使用 `-executeMethod S.EditorTools.Balance.BalanceRegressionCheck.CheckAttackModes` 单独验证模式配置、输入和配件联动。
+- 蓄光炮自带蓄力，按住蓄力，松开发射。普通弹芯仅在 [Ammo.tsv](Assets/_Game/Resources/Balance/Ammo.tsv) 对应等级的 `chargeUnlocked` 为 `true` 时开启蓄力。修改数值表后执行 `Tools/Balance/Validate & Build Balance Catalog`。
+- 混装按当前轮到的弹芯判定。双发组合中有可蓄力弹芯时一起发射，普通同伴不获得蓄力增伤。接力触发的弹芯不占用输入。
+- 万箭归宗沿用全枪蓄弹规则，按住储存多轮，松开齐射。撤装会取消未完成的蓄力。
+
+可在 Unity 批处理模式运行 `-executeMethod S.EditorTools.Balance.BalanceRegressionCheck.CheckFireInput` 验证连射、蓄力、接力与双发。
 
 ### 宝箱与升级台
 
@@ -201,7 +205,7 @@ Boss 与精英使用相同的珊瑚红描边，Boss 的描边较宽，间歇向�
 - [模型](Assets/_Game/Res/Model/Weapons) 使用 `Battle_Model_<资源名>.fbx`，单位为米，导入比例 1，右手握点为原点，朝前 +Z、朝上 +Y。每把只有一个网格，无 LOD。
 - [手持预制体](Assets/_Game/Res/Model/Prefabs) 使用 `Battle_Prefab_<资源名>`。`GripRoot` 是预制体的直属子节点，模型与发射点 `Muzzle` 随它运动。`BattleHeldWeapon.motionData` 引用各武器的[程序动画数据](Assets/_Game/Res/Animation/Weapons) `Battle_Motion_<资源名>.bytes`，由 `QingciWeaponMotion` 根据战斗状态驱动。
 - 01–11 共用 QingciWeaponGlaze，12 蝶翼螺独立使用 ButterflyConchTrim 与 ButterflyConchSpiral。调整螺纹可单独替换[螺壳贴图](Assets/_Game/Res/Texture/Weapons/Battle_Texture_ButterflyConchSpiral.png)。
-- 统一初始模板为 12 槽、18 基础伤害、50 发、换弹 1.5 秒、每秒 6 次。弹芯系数和攻击模式另计。武器编号用于装配、存档和伤害统计，初始弹芯取自 `defaultAmmoId`。保留旧档的五个核心编号。新编号 48–54 只用于武器，不进入配件池。
+- 槽数、基础伤害、弹匣容量、换弹时间和射速按机架分别配置。弹芯系数另计。武器编号用于装配、存档和伤害统计，初始弹芯取自 `defaultAmmoId`。保留旧档的五个核心编号。新编号 48–54 只用于武器，不进入配件池。
 
 | 编号 | 武器 | 资源名 | 存档编号 | 默认弹芯 |
 |---|---|---|---|---|
@@ -242,7 +246,7 @@ Boss 与精英使用相同的珊瑚红描边，Boss 的描边较宽，间歇向�
 | 基础 AI 与命中 | `BattleEnemy.Init / Hit`、`EnemySpec` | Roster 指定模型、普通权重池、精英池或关底首领、攻击类型、尺寸、朝向及归一化命中时点。每种模型绑定自己的 Death Burst。移动碰撞与受击共用静止网格长宽高 90% 的实体盒。密集的敌人沿地面分离，地形决定地面高度，Foldwing 在离地约 1.6–1.9 米处悬飞。死亡只结算一次，动画结束后可回收模型。 |
 | 死亡泼墨 | `EnemyInkSplash.MeasureBody / Spawn` | 以完整模型尺寸缩放墨滴和落点范围。开局离屏预渲染。卫星墨滴沿抛物线命中地形或周边场景模型，排除敌人，附着后跟随接收表面并淡出。 |
 | 玩家受伤、击杀与结算 | `BattleSession.DamagePlayer / EnemyDied / Restart` | 管理受击保护、掉落、胜败及重开。Boss 使用本次生成的身份判定。 |
-| 发射与装填 | `GunRuntime.CycleMode / Tick / Trigger / TryFire / StartReload / Refresh`、`BattleProjectile.Launch` | 核心输出单发伤害、速度、半径与射程；场景执行连续球形检测，地图挡弹，友军阵营过滤。装备变化后刷新弹容。 |
+| 发射与装填 | `GunRuntime.Tick / Trigger / TryFire / StartReload / Refresh`、`BattleProjectile.Launch` | 核心输出单发伤害、速度、半径与射程；场景执行连续球形检测，地图挡弹，友军阵营过滤。装备变化后刷新弹容。 |
 | 经验、升级和奖励 | `BattlePickup.Drop`、`BattleSession.Collect / Choose`、`RunState.AddXp / Roll / TakeReward` | 角色拾取后计经验；连升多级逐次选择；背包满时保留待领奖励。 |
 | 背包与合成 | `RunState.At / Move`、`ItemFusion.CanMerge` | 0–11 为枪槽区，当前统一启用 12 格，12–26 为背包。统一处理移动、交换、合成和最后一枚已装备子弹保护。 |
 | 战斗菜单 | `BattleMenus.Bind`、`BattleSession.OpenStationLoadout / Resume` | 暂停、升级、装备整理和结算时启用。 |

@@ -3648,6 +3648,19 @@ MonoBehaviour:
   nightSky: {fileID: 2100000, guid: 48081b4995f92ee439a6a981438471b6, type: 2}
   transitionSeconds: 3
   obstacleGroup: {fileID: 1510170369284124774}
+  motionMeshes:
+  - original: {fileID: -2252085697756644058, guid: bad166d8bb345d64e9d97b487809e4a7, type: 3}
+    animated: {fileID: 4300000, guid: ab260cf03fa1d8a47b0a1c68748dbaef, type: 2}
+  - original: {fileID: 5787456439702120845, guid: 0d93cf41c9f4f494e820b8a8e9a2a0fd, type: 3}
+    animated: {fileID: 4300000, guid: 4b1f2ca397444ac4caf8095b829a3c68, type: 2}
+  - original: {fileID: -282322426549067471, guid: b6dd5d655e7befc44921b83886fd20ec, type: 3}
+    animated: {fileID: 4300000, guid: 70faeaa723601eb42841b29f0d817ab8, type: 2}
+  - original: {fileID: -7179122298713827407, guid: 309bd7b31f12d704692d2baaf31982ac, type: 3}
+    animated: {fileID: 4300000, guid: 7a107e74acf802543875881f1d91a5db, type: 2}
+  - original: {fileID: -544521514004415465, guid: f9730f0d8bd1e62438ea87cdfbb2df0c, type: 3}
+    animated: {fileID: 4300000, guid: e4bad64d7690a6d4989d14d60a220638, type: 2}
+  - original: {fileID: 4616668219181581199, guid: aad63011690f2334db59374aba3cd086, type: 3}
+    animated: {fileID: 4300000, guid: 425c6e5b703d10945b30fce4a52ead71, type: 2}
   cycle: {fileID: 0}
 --- !u!114 &258213928
 MonoBehaviour:

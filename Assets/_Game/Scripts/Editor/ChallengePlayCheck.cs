@@ -107,7 +107,6 @@ public static class ChallengePlayCheck
         }
         Install(Part.Amplifier, 2, 3);
         range.Resume();
-        range.Gun.CycleMode();
         range.CyclePracticeWeapon();
         var returned = range.EquippedFrame;
         range.CyclePracticeWeapon();
@@ -140,16 +139,13 @@ public static class ChallengePlayCheck
         Install(Part.Burn, 3, 2);
         Install(Part.Magazine, 1, 4);
         range.Resume();
-        range.Gun.CycleMode();
         var active = range.EquippedFrame;
         var frames = new Part[2];
-        var modes = new AttackMode[2];
         var racks = new BattleSession.Item[2][];
         for (int i = 0; i < frames.Length; i++)
         {
             var weapon = range.PracticeWeaponAt(i);
             frames[i] = weapon.Frame;
-            modes[i] = range.ModeFor(weapon.Frame);
             racks[i] = BattleSession.Item.Capture(range.RackFor(weapon));
         }
         Check(frames[1] == active && !Array.Exists(frames, f => f == returned), "Range slot order");
@@ -162,7 +158,7 @@ public static class ChallengePlayCheck
             for (int i = 0; i < frames.Length; i++)
             {
                 var weapon = session.PracticeWeaponAt(i);
-                Check(weapon && weapon.Frame == frames[i] && session.ModeFor(weapon.Frame) == modes[i], "Slot " + i);
+                Check(weapon && weapon.Frame == frames[i], "Slot " + i);
                 var gun = session.GunFor(weapon);
                 Check(gun.Ammo == gun.Capacity, "Fresh magazine");
                 var rack = session.RackFor(weapon);

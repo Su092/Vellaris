@@ -117,7 +117,7 @@ namespace S.EditorTools.Audio
             game.Gun.Tick(2);
             game.TryFireWeapon(aim);
             Check(Count(SfxId.Flute3P) == 1, "Third-person fire");
-            CheckFireModes(game, aim);
+            CheckFireInput(game, aim);
             int fluteShots = Count(SfxId.Flute3P);
             game.CyclePracticeWeapon();
             game.Gun.Tick(2);
@@ -164,16 +164,15 @@ namespace S.EditorTools.Audio
                 while (part.MoveNext()) yield return null;
         }
 
-        static void CheckFireModes(BattleSession game, Vector3 aim)
+        static void CheckFireInput(BattleSession game, Vector3 aim)
         {
             // Feed the production trigger and shot group without simulating mouse input.
             var fire = (Action<Shot, Vector3?>)typeof(BattleSession)
                 .GetMethod("FireGroup", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
                 .CreateDelegate(typeof(Action<Shot, Vector3?>), game);
             int start = Count(SfxId.Flute3P);
-            int Mode(AttackMode mode, bool held)
+            int Shoot(bool held)
             {
-                Check(game.Gun.SelectMode(mode), "Flute mode " + mode);
                 game.Gun.Tick(2);
                 int groups = 0;
                 for (int frame = 0; frame < 60; ++frame)
@@ -186,12 +185,12 @@ namespace S.EditorTools.Audio
                 return groups;
             }
 
-            Check(Mode(AttackMode.Single, true) == 1 && Mode(AttackMode.Burst3, false) == 3, "Single/burst");
-            int automatic = Mode(AttackMode.FullAuto, true);
-            Check(automatic > 3 && Count(SfxId.Flute3P) == start + 4 + automatic, "Trigger group count");
+            Check(Shoot(false) == 1, "Tap emits once");
+            int automatic = Shoot(true);
+            Check(automatic > 3 && Count(SfxId.Flute3P) == start + 1 + automatic, "Trigger group count");
             game.Gun.StartReload();
             game.TryFireWeapon(aim);
-            Check(Count(SfxId.Flute3P) == start + 4 + automatic, "Shot under reload");
+            Check(Count(SfxId.Flute3P) == start + 1 + automatic, "Shot under reload");
             game.Gun.Tick(2);
             var rack = game.Run.Equipment;
             var original = rack[0];
@@ -200,7 +199,7 @@ namespace S.EditorTools.Audio
                 rack[0] = new ChainItem(Part.SeedCore);
                 game.Gun.Refresh();
                 game.TryFireWeapon(aim);
-                Check(Count(SfxId.Flute3P) == start + 5 + automatic, "Ammo changed frame sound");
+                Check(Count(SfxId.Flute3P) == start + 2 + automatic, "Ammo changed frame sound");
             }
             finally { rack[0] = original; game.Gun.Refresh(); }
             Debug.Log("SFX FIRE PASS");

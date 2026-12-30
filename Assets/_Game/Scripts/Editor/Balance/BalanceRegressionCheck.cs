@@ -16,7 +16,7 @@ namespace S.EditorTools.Balance
         public static void RunEditSuite()
         {
             CheckEntryPoints();
-            CheckAttackModes();
+            CheckFireInput();
             CoreLibraryCheck.Run();
             Run();
             ArenaBuildGuard.ValidatePool();
@@ -192,83 +192,70 @@ namespace S.EditorTools.Balance
                 accessory != null && !Parts.IsBullet(accessory.Kind) && accessory.Level == 3, "Accessory upgrade");
         }
 
-        [MenuItem("Tools/Validation/Attack Modes")]
-        public static void CheckAttackModes()
+        [MenuItem("Tools/Validation/Automatic Fire and Charge")]
+        public static void CheckFireInput()
         {
             BalanceCatalogBuilder.CheckCurrent();
             var original = GameDataCatalog.Current;
+            ChainItem Item(Part kind) => new ChainItem(kind);
+            foreach (var frame in original.EnabledFrames)
+            {
+                var auto = new GunRuntime(new[] { Item(Part.DewCore) }, frame);
+                Check(auto.Trigger(true, true, 0f, out _) && !auto.Charging, frame + " initial shot");
+                Check(!auto.Trigger(false, true, .01f, out _), frame + " cooldown");
+                auto.Tick(2f);
+                Check(auto.Trigger(false, true, .01f, out _), frame + " automatic repeat");
+                auto.StartReload();
+                Check(!auto.Trigger(false, true, .01f, out _), frame + " reload");
+                auto.Tick(10f);
+                Check(auto.Trigger(false, true, .01f, out _), frame + " resume on hold");
+                auto.Tick(2f);
+                Check(!auto.Trigger(false, false, 0f, out _), frame + " release");
+            }
+
+            var rack = new[] { Item(Part.DewCore), Item(Part.ChargeLaser) };
+            var gun = new GunRuntime(rack);
+            Check(gun.Trigger(true, true, 0f, out var first) && first.Kind == Part.DewCore, "Mixed first shot");
+            gun.Tick(1f);
+            Check(!gun.Trigger(false, true, 0f, out _) && gun.Charging, "Held through to laser");
+            gun.Trigger(false, true, 1.2f, out _);
+            Check(gun.LaserChargeProgress > .99f && gun.Trigger(false, false, 0f, out var charged) &&
+                charged.BeamTicks == 12, "Charge release");
+            gun.EndChannel();
+            gun.Tick(1f);
+            Check(gun.Trigger(true, true, 0f, out _) && !gun.Charging, "Next round is automatic");
+            gun.Tick(1f);
+            Check(!gun.Trigger(false, true, 0f, out _) && gun.Charging, "Charge again");
+            rack[1] = null;
+            gun.Refresh();
+            Check(!gun.Charging && !gun.Trigger(false, false, 0f, out _), "Removed charge");
+            var relay = new GunRuntime(new[] { Item(Part.DewCore), Item(Part.ImpactRelay), Item(Part.ChargeLaser) });
+            Check(relay.Trigger(true, true, 0f, out _), "Relay parent");
+            relay.Tick(1f);
+            Check(relay.Trigger(false, true, 0f, out _), "Relay child intercepted trigger");
+            var pair = new GunRuntime(new[] { Item(Part.TwinCast), Item(Part.DewCore), Item(Part.ChargeLaser) }, Part.FocusCore);
+            var control = new GunRuntime(new[] { Item(Part.TwinCast), Item(Part.DewCore), Item(Part.ChargeLaser) }, Part.FocusCore);
+            Check(!pair.Trigger(true, true, 0f, out _) && pair.Charging, "Paired laser");
+            Check(pair.Trigger(false, false, 1.2f, out var normal) && pair.ExtraShots[0].BeamTicks == 12 &&
+                control.TryFire(out var tap) && Mathf.Approximately(normal.Damage, tap.Damage), "Partner inherited charge");
+            var volley = new GunRuntime(new[] { Item(Part.Volley), Item(Part.DewCore) });
+            Check(!volley.Trigger(true, true, .3f, out _) && volley.StoredCount > 0 &&
+                volley.Trigger(false, false, 0f, out var stored) && stored.Prepaid, "Volley release");
+
+            // Only the selected ammo tier is unlocked, even on the same frame.
             try
             {
-                Reject("Weapons", s => Cell(s, "attackModes", "Single|Single"));
-                Reject("Weapons", s => Cell(s, "attackModes", "FullAuto|Unknown"));
-                Reject("Weapons", s => Cell(s, "attackModes", "Single|"));
-                Reject("Weapons", s => Cell(s, "attackModes", ""));
-
-                void Configure(string modes)
-                {
-                    var table = Variant("Weapons", s => Cell(s, "attackModes", modes));
-                    GameDataCatalog.UseDatabase(BalanceDatabase.FromBundle(table));
-                }
-
-                Configure("Single|Burst3|SemiAuto|FullAuto");
-                var rack = new ChainItem[] { null, new ChainItem(Part.DewCore), null };
-                var gun = new GunRuntime(rack);
-                bool Press() => gun.Trigger(true, true, 0f, out _);
-                bool Hold() => gun.Trigger(false, true, .01f, out _);
-                bool Release() => gun.Trigger(false, false, .01f, out _);
-                Check(gun.Mode == AttackMode.Single && gun.ModeCount == 4 && Press(), "Default single");
-                gun.Tick(1f);
-                Check(!Hold() && !Release(), "Single repeats while held");
-                Check(gun.CycleMode() && gun.Mode == AttackMode.Burst3, "Configured order");
-                int before = gun.Ammo;
-                Check(Press() && !Press(), "Burst start");
-                gun.Tick(1f);
-                Check(Release(), "Burst second");
-                gun.Tick(1f);
-                Check(Release(), "Burst third");
-                gun.Tick(1f);
-                Check(!Hold() && gun.Ammo == before - 3 * GameDataCatalog.Current.GetAmmo(Part.DewCore, 1).AmmoCost, "Exactly three paid attacks");
-                Check(Press() && gun.CycleMode(), "Interrupt burst");
-                gun.Tick(1f);
-                Check(!Release() && gun.Mode == AttackMode.SemiAuto, "Cancelled burst");
-                Check(Press() && !Press() && !Press(), "Buffer one click");
-                gun.Tick(1f);
-                Check(Release(), "Buffered click consumed");
-                gun.Tick(1f);
-                Check(!Hold() && gun.CycleMode() && gun.Mode == AttackMode.FullAuto && Press(), "Auto start");
-                gun.Tick(1f);
-                Check(Hold() && !gun.SelectMode(AttackMode.Charge), "Automatic repeat and unavailable charge");
-                gun.Tick(1f);
-                rack[0] = new ChainItem(Part.ChargeLaser);
-                rack[1] = null;
-                gun.Refresh();
-                Check(gun.ModeCount == 5 && gun.Mode == AttackMode.FullAuto && gun.CycleMode(), "Laser unlock");
-                Check(gun.Mode == AttackMode.Charge && !Press() && gun.Charging, "Hold to charge");
-                gun.Trigger(false, true, 1.8f, out _);
-                Check(gun.LaserChargeProgress > .99f && gun.Trigger(false, false, 0f, out var charged) &&
-                    charged.BeamTicks == 12, "Charge release");
-                gun.EndChannel();
-                gun.Tick(1f);
-                Check(!Press() && gun.Charging, "Charge again");
-                rack[0] = null;
-                rack[1] = new ChainItem(Part.DewCore);
-                gun.Refresh();
-                Check(!gun.Charging && gun.ModeCount == 4 && gun.Mode == AttackMode.Single && !Release(), "Unequip fallback");
-                Check(gun.SelectMode(AttackMode.Burst3) && Press(), "Burst before reload");
-                gun.StartReload();
-                gun.Tick(10f);
-                Check(!Release() && gun.Ammo == gun.Capacity, "Reload clears queued attacks");
-
-                Configure("Charge");
-                var native = new GunRuntime(rack);
-                Check(!native.CycleMode() && !native.Trigger(true, true, 0f, out _) && native.Charging, "Native charge");
-                Check(native.Trigger(false, false, .5f, out _), "Native charge release");
-                rack[0] = new ChainItem(Part.ChargeLaser);
-                native.Refresh();
-                Check(native.ModeCount == 1, "Duplicate charge mode");
-                Debug.Log("ATTACK MODES PASS");
+                var table = Variant("Ammo", s => Cell(s, "chargeUnlocked", "true"));
+                GameDataCatalog.UseDatabase(BalanceDatabase.FromBundle(table));
+                var unlocked = new GunRuntime(new[] { Item(Part.DewCore), new ChainItem(Part.DewCore) { Level = 2 } });
+                Check(!unlocked.Trigger(true, true, 0f, out _) && unlocked.Charging, "Unlocked tier");
+                Check(unlocked.Trigger(false, false, 1.8f, out var boosted) &&
+                    Mathf.Approximately(boosted.Damage, first.Damage * 2.5f), "Unlocked damage");
+                unlocked.Tick(1f);
+                Check(unlocked.Trigger(true, true, 0f, out var ordinary) && ordinary.Level == 2, "Other tier");
             }
             finally { GameDataCatalog.UseDatabase(original); }
+            Debug.Log("AUTOMATIC FIRE AND CHARGE PASS");
         }
 
         [MenuItem("Tools/Validation/Balance and Flow Regression")]

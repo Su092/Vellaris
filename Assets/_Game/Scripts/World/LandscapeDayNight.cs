@@ -13,6 +13,11 @@ namespace S.World
         [SerializeField, Min(0f)] float transitionSeconds = 3f;
 
         [SerializeField] Transform obstacleGroup;
+        [SerializeField] LandscapePropMotion.Pair[] motionMeshes;
+        [SerializeField] Mesh mapleTree, mapleLeaf;
+        LandscapePropMotion motion;
+        bool started;
+
         [SerializeField, Tooltip("Optional automatic clock for scenery outside battle.")]
         StartMenuDayNightCycle cycle;
         static readonly int NightId = Shader.PropertyToID("_Night");
@@ -79,10 +84,25 @@ namespace S.World
             ApplyPalette();
             surface.sharedMaterial = blendedGround;
             RenderSettings.skybox = blendedSky;
+            if (started) BindMotion();
+        }
+
+        // Let battle initialization build ink receivers and colliders from the original meshes.
+        void Start()
+        {
+            started = true;
+            BindMotion();
+        }
+
+        void BindMotion()
+        {
+            if (blendedObstacle && motionMeshes != null && motionMeshes.Length > 0)
+                motion = new LandscapePropMotion(obstacles, blendedObstacle, motionMeshes, mapleTree, mapleLeaf);
         }
 
         void Update()
         {
+            motion?.Tick(Time.deltaTime);
             if (cycle)
             {
                 TargetIsNight = cycle.TargetIsNight;
@@ -116,6 +136,8 @@ namespace S.World
 
         void OnDisable()
         {
+            motion?.Restore();
+            motion = null;
             Shader.SetGlobalFloat(ArenaNightBlendId, 0f);
             Shader.SetGlobalFloat(ArenaGreenBlendId, 0f);
             if (surface && blendedGround && surface.sharedMaterial == blendedGround)

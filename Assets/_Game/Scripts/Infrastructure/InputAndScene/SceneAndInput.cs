@@ -51,20 +51,20 @@ namespace S.Infrastructure.Flow
         public readonly bool AltHeld, AltToggled, InteractDown, ReloadDown;
         public readonly bool FirePressed, FireHeld, SwitchViewDown, SprintDown, JumpDown;
 
-        public readonly bool AttackModeDown, UseItemDown, CycleItemDown;
+        public readonly bool UseItemDown, CycleItemDown;
         public readonly int QuickSlot;
 
         public BattleInputSnapshot(bool escapeDown, bool bagToggleDown, bool quickSwapWeaponDown,
             bool altHeld, bool altToggled, bool interactDown, bool reloadDown,
             bool firePressed, bool fireHeld, bool switchViewDown, bool sprintDown = false, bool jumpDown = false,
-            bool resetStatsDown = false, bool attackModeDown = false, bool useItemDown = false,
+            bool resetStatsDown = false, bool useItemDown = false,
             bool cycleItemDown = false, int quickSlot = 0)
         {
             EscapeDown = escapeDown; BagToggleDown = bagToggleDown; QuickSwapWeaponDown = quickSwapWeaponDown;
             AltHeld = altHeld; AltToggled = altToggled; InteractDown = interactDown; ReloadDown = reloadDown;
             FirePressed = firePressed; FireHeld = fireHeld; SwitchViewDown = switchViewDown;
             SprintDown = sprintDown; JumpDown = jumpDown; ResetStatsDown = resetStatsDown;
-            AttackModeDown = attackModeDown; UseItemDown = useItemDown; CycleItemDown = cycleItemDown;
+            UseItemDown = useItemDown; CycleItemDown = cycleItemDown;
             QuickSlot = quickSlot;
         }
 
@@ -96,7 +96,6 @@ namespace S.Infrastructure.Flow
             sprintDown: GameSettings.Down(GameAction.Roll),
             jumpDown: GameSettings.Down(GameAction.Jump),
             resetStatsDown: GameSettings.Down(GameAction.ResetStats),
-            attackModeDown: GameSettings.Down(GameAction.AttackMode),
             useItemDown: GameSettings.Down(GameAction.UseItem),
             cycleItemDown: GameSettings.Down(GameAction.CycleItem),
             quickSlot: GameSettings.Down(GameAction.Slot1) ? 1 : GameSettings.Down(GameAction.Slot2) ? 2 :

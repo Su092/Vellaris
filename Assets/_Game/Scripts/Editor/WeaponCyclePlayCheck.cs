@@ -210,24 +210,12 @@ public static class WeaponCyclePlayCheck
         game.pickupRadius=0;
         float baseDamage = game.Catalog.GetWeapon(Part.DewCore).BaseDamage;
         Check(game.Run.Equipment[0].Kind==Part.DewCore && game.Gun.Ammo==90,"opening loadout");
-        var startMode = game.Gun.Mode;
-        var label = game.Hud.transform.Find("攻击模式").GetComponent<UnityEngine.UI.Text>();
-        string initialText = label.text;
-        game.CycleAttackMode(false);
-        yield return null;
-        if (game.Gun.ModeCount > 1)
-        {
-            Check(game.Gun.Mode != startMode && label.text != initialText, "Mode switch and HUD");
-            Check(game.Gun.SelectMode(startMode), "Restore opening mode");
-        }
+        Check(!game.Hud.transform.Find("攻击模式"), "Obsolete selector still visible");
         Equip(Part.ChargeLaser);
-        Check(game.Gun.SelectMode(AttackMode.Charge), "Laser unlock");
-        game.Gun.Trigger(true, true, 0, out _);
-        game.CycleAttackMode(true);
-        Check(!game.Gun.Charging && game.Gun.Mode != AttackMode.Charge, "Switch cancels charge");
+        Check(!game.Gun.Trigger(true, true, 0, out _) && game.Gun.Charging, "Laser starts on hold");
         Equip(Part.DewCore);
-        Check(game.Gun.SelectMode(startMode), "Restore after laser removal");
-        Debug.Log("ATTACK MODE HUD PASS");
+        Check(!game.Gun.Charging && !game.Gun.Trigger(false, false, 0, out _), "Unequip cancels charge");
+        Debug.Log("TRIGGER HUD PASS");
         game.Collect(game.Run.Need);
         Check(game.Screen==ScreenState.Upgrade,"XP opens reward");
         VerifyDescriptions(false);
@@ -346,7 +334,6 @@ public static class WeaponCyclePlayCheck
         }
         Check(gravityPulse && Mathf.Abs(before-target.Hp-baseDamage * (.4f+.2f))<.001f,"gravity pulse coincides with first damage tick");
         Equip(Part.ChargeLaser);
-        Check(game.Gun.SelectMode(AttackMode.Charge), "Laser grants charge mode");
         game.Gun.Tick(1);
         ammo=game.Gun.Ammo;
         game.Gun.Trigger(true,true,0,out _);
@@ -520,8 +507,10 @@ public static class WeaponCyclePlayCheck
             Equip(Part.GrenadeCore);
             typeof(ChainItem).GetProperty("Level").SetValue(game.Run.Equipment[0],tier);
             game.Gun.Refresh();
+            // High arcs can outlive the wait between tiers. Inspect only the newly launched round.
+            var previous = Object.FindObjectsByType<WaterGrenade>(FindObjectsSortMode.None);
             Fire(sky);
-            var shell=Object.FindAnyObjectByType<WaterGrenade>();
+            var shell = Object.FindObjectsByType<WaterGrenade>(FindObjectsSortMode.None).Except(previous).SingleOrDefault();
             Check(shell && Mathf.Approximately((float)typeof(WaterGrenade).GetField("blastRadius",Methods).GetValue(shell),3.5f + .5f * tier),
                 "grenade base radius tier "+tier);
             end=Time.time+3.2f;

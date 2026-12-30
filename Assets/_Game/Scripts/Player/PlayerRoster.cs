@@ -27,7 +27,9 @@ namespace S.Player
             public string id;
             public string displayName;
             public GameObject model;
-            [Tooltip("首次进入酒馆靶场时的武器。未指定时沿用正式关卡默认武器。")]
+            [Min(.1f), Tooltip("角色相对标准体型的倍率，适用于玩家、酒馆客人及其碰撞体。")]
+            public float bodyScale = 1f;
+            [Tooltip("普通新局和首次进入靶场时的武器。未指定时沿用场景默认武器。")]
             public S.Battle.BattleHeldWeapon initialWeapon;
             public string greeting;
             [Tooltip("第一人称统一使用青瓷的手部显示补偿，不移动武器或发射点。")]

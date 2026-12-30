@@ -149,7 +149,6 @@ public static class LocalizationCheck
         }
 
         foreach (GameAction action in Enum.GetValues(typeof(GameAction))) Required("action." + action);
-        foreach (AttackMode mode in Enum.GetValues(typeof(AttackMode))) Required("mode." + mode);
         CheckReferences(table);
         Collect(glyphs, "简体中文繁體中文");
         var missing = glyphs.Where(c => !han.HasCharacter(c))

@@ -249,7 +249,7 @@ namespace S.Battle
 
         void ResetSpawnState()
         {
-            visual.transform.localScale = Vector3.one * spec.size;
+            visual.transform.localScale = Vector3.one * spec.CombatSize;
             var rest = spec.restBounds;
             box.size = rest.size * BoxScale;
             box.center = rest.center;
@@ -313,7 +313,7 @@ namespace S.Battle
             visual = Instantiate(spec.model, transform);
             visual.transform.localPosition = Vector3.zero;
             visual.transform.localRotation = Quaternion.Euler(0f, spec.meshYaw, 0f);
-            // Sample at unit scale so skinning and the renderer transform do not both apply spec.size.
+            // Sample at unit scale so skinning and the renderer transform do not both apply the combat scale.
             visual.transform.localScale = Vector3.one;
             body = visual.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
             if (!visual.TryGetComponent<Animator>(out _)) visual.AddComponent<Animator>();
@@ -329,7 +329,7 @@ namespace S.Battle
                 var bounds = new Bounds(toRoot.MultiplyPoint3x4(vertices[0]), Vector3.zero);
                 for (int i = 0; i < vertices.Length; i++)
                     bounds.Encapsulate(toRoot.MultiplyPoint3x4(vertices[i]));
-                spec.restBounds = new Bounds(bounds.center * spec.size, bounds.size * spec.size);
+                spec.restBounds = new Bounds(bounds.center * spec.CombatSize, bounds.size * spec.CombatSize);
                 Destroy(baked);
             }
             box = gameObject.AddComponent<BoxCollider>();

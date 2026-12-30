@@ -5,7 +5,7 @@ namespace S
 {
     internal enum GameAction
     {
-        Fire, AttackMode, Forward, Backward, Left, Right, Jump, Interact, Roll, Cycle,
+        Fire, Forward, Backward, Left, Right, Jump, Interact, Roll, Cycle,
         Slot1, Slot2, Slot3, UseItem, CycleItem, Reload, View, Bag, Pointer, ResetStats
     }
 
@@ -20,7 +20,7 @@ namespace S
         public int master = 100, sound = 100, music = 100;
         public int sensitivity = 100, horizontal = 100, vertical = 100;
         public KeyCode[] keys = {
-            KeyCode.Mouse0, KeyCode.Mouse1, KeyCode.W, KeyCode.S, KeyCode.A, KeyCode.D,
+            KeyCode.Mouse0, KeyCode.W, KeyCode.S, KeyCode.A, KeyCode.D,
             KeyCode.Space, KeyCode.F, KeyCode.LeftShift, KeyCode.Q, KeyCode.Alpha1,
             KeyCode.Alpha2, KeyCode.Alpha3, KeyCode.E, KeyCode.Tab, KeyCode.R,
             KeyCode.V, KeyCode.B, KeyCode.LeftAlt, KeyCode.T
@@ -58,6 +58,12 @@ namespace S
             result.horizontal = Mathf.Clamp(result.horizontal, 1, 200);
             result.vertical = Mathf.Clamp(result.vertical, 1, 200);
             var defaults = new GameSettings();
+            // The original 20-key layout reserved index 1 for a now removed action.
+            if (result.keys?.Length == defaults.keys.Length + 1)
+            {
+                Array.Copy(result.keys, 2, result.keys, 1, defaults.keys.Length - 1);
+                Array.Resize(ref result.keys, defaults.keys.Length);
+            }
             if (result.keys == null || result.keys.Length != defaults.keys.Length)
                 result.keys = defaults.keys;
             for (int i = 0; i < result.keys.Length; i++)

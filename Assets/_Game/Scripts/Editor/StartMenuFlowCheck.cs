@@ -192,9 +192,16 @@ public static class StartMenuFlowCheck
             Action("操控及按键").onClick.Invoke();
             Action("修改按键").onClick.Invoke();
             Check(panel.GetComponentInChildren<ScrollRect>().content.GetComponentsInChildren<Button>().Length >= 15, "Bindings");
-            var field = Action("主要攻击模式");
+            var legacy = new GameSettings();
+            legacy.Bind((int)GameAction.Forward, KeyCode.UpArrow);
+            legacy.Bind((int)GameAction.Fire, KeyCode.Mouse1);
+            var expected = legacy.keys;
+            legacy.keys = expected.Take(1).Append(KeyCode.Mouse0).Concat(expected.Skip(1)).ToArray();
+            PlayerPrefs.SetString("Menu.Options.v1", JsonUtility.ToJson(legacy));
+            Check(GameSettings.Load().keys.SequenceEqual(expected), "Old bindings shifted");
+            var field = Action("主要攻击");
             field.Select();
-            for (int step = 0; step < 7; step++)
+            for (int step = 0; step < (int)GameAction.Interact; step++)
             {
                 var move = new AxisEventData(EventSystem.current) { moveDir = MoveDirection.Down };
                 ExecuteEvents.Execute(EventSystem.current.currentSelectedGameObject, move, ExecuteEvents.moveHandler);

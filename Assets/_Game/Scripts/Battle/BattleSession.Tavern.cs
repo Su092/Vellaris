@@ -80,21 +80,21 @@ namespace S.Battle
         // Value snapshots keep a retry independent of edits made during combat.
         internal sealed class RangeLoadout
         {
-            readonly (Part frame, AttackMode mode, Item[] rack)[] slots;
+            readonly (Part frame, Item[] rack)[] slots;
             readonly int active;
 
             internal RangeLoadout(BattleSession range)
             {
                 if (!range || !range.InRoomRange || range.rangeSlots == null)
                     throw new InvalidOperationException("靶场配装尚未就绪");
-                slots = new (Part, AttackMode, Item[])[range.rangeSlots.Length];
+                slots = new (Part, Item[])[range.rangeSlots.Length];
                 active = Array.FindIndex(range.rangeSlots, w => w && w.Frame == range.EquippedFrame);
                 if (active < 0) throw new InvalidOperationException("未找到当前靶场武器");
                 for (int i = 0; i < slots.Length; i++)
                 {
                     var weapon = range.rangeSlots[i];
                     if (!weapon) continue;
-                    slots[i] = (weapon.Frame, range.ModeFor(weapon.Frame), Item.Capture(range.RackFor(weapon)));
+                    slots[i] = (weapon.Frame, Item.Capture(range.RackFor(weapon)));
                 }
             }
 
@@ -111,7 +111,6 @@ namespace S.Battle
                     var rack = new ChainItem[slot.rack.Length];
                     Item.Restore(slot.rack, rack);
                     var gun = new GunRuntime(rack, slot.frame);
-                    gun.SelectMode(slot.mode);
                     if (i != active) gun.Stow();
                     game.weaponConfigs.Add(slot.frame, (rack, gun));
                     game.rangeSlots[i] = weapon;

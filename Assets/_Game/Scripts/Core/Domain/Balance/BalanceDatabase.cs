@@ -162,23 +162,6 @@ namespace S.Core.Balance
             return Array.AsReadOnly(available.ToArray());
         }
 
-        static AttackMode[] ReadAttackModes(TsvTable.Row row)
-        {
-            const string column = "attackModes";
-            var names = row.GetString(column).Split('|');
-            var modes = new AttackMode[names.Length];
-            for (int i = 0; i < names.Length; i++)
-            {
-                var name = names[i].Trim();
-                row.Require(Enum.TryParse(name, false, out AttackMode mode) &&
-                    Enum.IsDefined(typeof(AttackMode), mode) && mode.ToString() == name,
-                    column, $"无效攻击模式 '{name}'，可选 Single、Burst3、SemiAuto、FullAuto、Charge");
-                row.Require(Array.IndexOf(modes, mode, 0, i) < 0, column, $"重复攻击模式 '{name}'");
-                modes[i] = mode;
-            }
-            return modes;
-        }
-
         void ReadLoadouts(in TsvBundle bundle)
         {
             foreach (var row in TsvTable.Parse("SpecialAmmo.tsv", bundle.SpecialAmmo).Rows)
@@ -197,7 +180,7 @@ namespace S.Core.Balance
                 var w = new WeaponRow(id, row.GetString("displayName"), row.GetBool("enabled"), row.GetInt("slots"),
                     row.GetFloat("baseDamage"), row.GetInt("magazine"), row.GetFloat("reloadSeconds"),
                     row.GetFloat("fireRate"), row.GetString("defaultAmmoId"),
-                    row.GetString("weaponAssetKey"), row.GetString("roundAssetKey"), ReadAttackModes(row),
+                    row.GetString("weaponAssetKey"), row.GetString("roundAssetKey"),
                     row.GetFloat("passiveValue"), row.GetFloat("passiveInterval"),
                     row.GetInt("passiveCount"), row.GetFloat("passiveRadius"),
                     row.GetString("simpleTemplate"), row.GetString("template"));
@@ -225,7 +208,8 @@ namespace S.Core.Balance
                 row.Require(specialId == "-" || SpecialById.ContainsKey(specialId), "specialParamId", "关联项不存在");
                 var a = new AmmoRow(row.GetString("id"), part, level, row.GetFloat("damageMultiplier"),
                     row.GetFloat("speed"), row.GetFloat("lifetime"), row.GetFloat("defaultRange"),
-                    row.GetFloat("ammoCost"), row.GetFloat("baseRadius"), row.GetString("behaviorId"), specialId);
+                    row.GetFloat("ammoCost"), row.GetFloat("baseRadius"), row.GetString("behaviorId"), specialId,
+                    row.GetBool("chargeUnlocked"));
                 ammoByEnum[(int)part, level] = a;
                 hasAmmoByEnum[(int)part, level] = true;
                 if (specialId != "-" && SpecialById.TryGetValue(specialId, out var sp))
