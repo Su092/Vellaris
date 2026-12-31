@@ -257,6 +257,38 @@ namespace S.EditorTools.Balance
                 legacy.All(item => restored.Concat(full.Bag).Count(x => x == item) == 1), "Legacy rack overflow");
         }
 
+        static void CheckShieldDecay()
+        {
+            var pool = new ShieldPool();
+            pool.Add(12);
+            pool.Tick(2);
+            pool.Add(8);
+            pool.Tick(3);
+            Check(Close(pool.Total, 20), "Shield must hold for five seconds");
+            pool.Tick(.5f);
+            Check(Close(pool.Total, 14), "A later grant refreshed an earlier shield");
+            Check(pool.Absorb(2) == 0, "Damage bypassed a fading shield");
+            var saved = pool.Capture();
+            pool.Tick(.25f);
+            Check(Close(pool.Total, 10), "Partial absorption changed the wrong timer");
+            pool.Tick(.25f);
+            Check(Close(pool.Total, 8), "First shield must expire at six seconds");
+            pool.Tick(1.5f);
+            Check(Close(pool.Total, 4), "Second shield did not fade independently");
+            pool.Tick(.5f);
+            Check(pool.Total == 0, "Second shield did not expire");
+
+            pool.Restore(saved);
+            Check(Close(pool.Total, 12), "Saved shield was mutated");
+            Check(Close(pool.Absorb(7), 0) && Close(pool.Total, 5), "Damage across two grants");
+            pool.Tick(2);
+            Check(Close(pool.Total, 2.5f) && Close(pool.Absorb(4), 1.5f) && pool.Total == 0, "Shield overflow");
+            pool.Restore(null, 9);
+            pool.Tick(6.5f);
+            Check(pool.Total == 0, "Legacy shield or long frame");
+            Debug.Log("SHIELD DECAY PASS");
+        }
+
         static void CheckPassives()
         {
             var db = GameDataCatalog.Current;
@@ -453,6 +485,12 @@ namespace S.EditorTools.Balance
                 Check(db.TryGetSpecialAmmo(kind, level, out var cfg) && carrier.Links.Length == 1 &&
                     carrier.SummonCore != null && Close(carrier.SummonRate, 1.15f), "Summon carrier " + kind);
                 var single = Fire(Build(Item(kind, level)));
+                var orbitCarrier = Fire(Build(Item(Part.Orbit, level), Item(kind, level)));
+                var orbitAttack = orbitCarrier.SummonAttack(7, cfg);
+                Check(Close(orbitCarrier.SummonOrbitSpeed, db.GetPartEffect(Part.Orbit, level).Value * .25f) &&
+                    orbitCarrier.Trajectory == default && Close(orbitCarrier.Life, single.Life) &&
+                    orbitAttack.Trajectory == default && orbitAttack.OrbitSpeed == 0f && orbitAttack.SummonOrbitSpeed == 0f,
+                    "Orbit belongs only to the summon " + kind + level);
                 var volley = Fire(Build(Item(Part.Scatter, level), Item(Part.Burst, level), Item(kind, level)));
                 Check(volley.ForPellet(1).Damage < single.Damage &&
                     Close(volley.ForPellet(1).SummonAttack(1, cfg).Damage, single.SummonAttack(1, cfg).Damage) &&
@@ -468,6 +506,9 @@ namespace S.EditorTools.Balance
                     "Summon snapshot " + kind + level);
                 if (kind == Part.MushroomCore)
                 {
+                    var homing = Fire(Build(Item(Part.Orbit), Item(Part.Homing), Item(kind, level)));
+                    Check(homing.SummonOrbitSpeed > 0f && homing.SummonAttack(7, cfg).Trajectory == Part.Homing,
+                        "Orbit suppressed mushroom homing " + level);
                     ref readonly var horn = ref db.GetAmmo(Part.HornCore, level);
                     Check(attack.Kind == Part.HornCore && Close(attack.Radius, horn.BaseRadius * .3f * 1.25f) &&
                         Close(attack.Life, horn.Lifetime * 1.3f) && Close(attack.Range, horn.DefaultRange * 1.3f),
@@ -532,6 +573,7 @@ namespace S.EditorTools.Balance
                 Close(beamShot.Damage, baseDamage * .56f), "Full charge");
             for (int i = 0; i < beamShot.BeamTicks; ++i) Check(laser.PayBeamTick(), "Beam payment");
             Check(laser.Capacity - laser.Ammo == 24, "Beam fees");
+            CheckShieldDecay();
             CheckPassives();
             CheckStacking();
             CheckRackLimits();

@@ -50,10 +50,14 @@ namespace S.Battle
         [SerializeField, Tooltip("单关测试。击败首领即结算，不写入存档和永久解锁。")]
         bool testBattle;
         internal bool IsTestBattle => testBattle;
-        [SerializeField, Tooltip("普通体型地面怪遇到静态障碍时使用共享流场绕行")]
+        [SerializeField, Tooltip("地面怪、首领和飞行怪按碰撞体尺寸与高度共享绕障路线")]
         bool useEnemyFlowField = true;
+        [SerializeField, Tooltip("追击受阻时允许短距离回退并重新寻找出口")]
+        internal bool recoverStalledEnemies = true;
+        [SerializeField, Tooltip("怪群提前减速和侧移，保留物理重叠修正")]
+        internal bool steerEnemyCrowds = true;
         EnemyFlowField enemyFlow;
-        internal EnemyFlowField EnemyFlow => useEnemyFlowField ? enemyFlow : null;
+        internal EnemyFlowField EnemyFlow => useEnemyFlowField && enemyFlow != null && enemyFlow.Uses(ground) ? enemyFlow : null;
         [SerializeField] Material practicePigment;
         internal PracticeRange Range { get; private set; }
         [SerializeField] string mapId = SpawnRules.DefaultMapId;
@@ -118,7 +122,8 @@ namespace S.Battle
         internal float EffectDeltaTime => Screen == ScreenState.Victory || Screen == ScreenState.Defeat
             ? Time.unscaledDeltaTime : Time.deltaTime;
         public float Hp { get; private set; }
-        internal float Shield { get; private set; }
+        internal readonly ShieldPool Shields = new ShieldPool();
+        internal float Shield => Shields.Total;
         internal double TimeUntilRegen { get; private set; }
         public BattleEnemy Boss => enemyRegistry != null ? enemyRegistry.Boss : null;
         RewardFlow rewards;
@@ -393,6 +398,7 @@ namespace S.Battle
                 BattleStateMachine.SetPointer(UIPointer);
 
             float dt = Time.deltaTime;
+            if (Shields.Tick(dt)) Hud.RefreshShield();
             if (Clearing) { AdvanceClear(); return; }
             if (!practiceRange) worldRewards.Tick(dt, input.InteractDown);
             if (!Playing) return;
@@ -673,10 +679,10 @@ namespace S.Battle
         }
 
         internal void Contact(Shot shot, BattleEnemy actor, Vector3 point, Vector3 normal, Vector3 dir, float damage,
-            bool directDamage = true, Vector3? impactDirection = null)
+            bool directDamage = true, Vector3? impactDirection = null, FocusBeam beam = null)
         {
             if (Snow && !actor && normal.y > .45f) Snow.Impact(point, shot.Radius * 2.2f);
-            Combat.ApplyContact(shot, actor, point, normal, dir, damage, directDamage, impactDirection);
+            Combat.ApplyContact(shot, actor, point, normal, dir, damage, directDamage, impactDirection, beam);
         }
 
         internal bool TrySpawn(EnemySpec spec) => enemyRegistry.TrySpawn(spec);
@@ -687,7 +693,18 @@ namespace S.Battle
             enemyRegistry.Retire(actor, spec);
         }
 
-        public Vector2 ClampToMap(Vector2 point, float inset) => area.ClampPosition(point, inset);
+        public Vector2 ClampToMap(Vector2 point, float inset)
+        {
+            if (area) return area.ClampPosition(point, inset);
+
+            // The tavern range builds a rectangular combat floor without a LandscapePlayArea.
+            var bounds = ground.bounds;
+            float halfX = Mathf.Max(0f, bounds.extents.x - inset);
+            float halfZ = Mathf.Max(0f, bounds.extents.z - inset);
+            return new Vector2(
+                Mathf.Clamp(point.x, bounds.center.x - halfX, bounds.center.x + halfX),
+                Mathf.Clamp(point.y, bounds.center.z - halfZ, bounds.center.z + halfZ));
+        }
 
         public void DamagePlayer(float damage) => DamagePlayer(damage, Vector3.zero);
 
@@ -705,9 +722,7 @@ namespace S.Battle
                 return;
             }
             if (Restricted(ContractKind.Fragile)) damage *= 1.5f;
-            float absorbed = Mathf.Min(Shield, damage);
-            Shield -= absorbed;
-            damage -= absorbed;
+            damage = Shields.Absorb(damage);
             Hp = Mathf.Max(0f, Hp - damage);
             TimeUntilRegen = RegenDelay;
             playerView.NotifyDamage(impactDirection, damage > 0f ? strength : strength * .55f);
@@ -1092,7 +1107,7 @@ namespace S.Battle
         public void Restart()
         {
             Time.timeScale = 1f;
-            if (IsChallenge) RunContext.BeginChallenge(mapId, context.ChallengeLoadout);
+            if (IsChallenge) RunContext.BeginChallenge(mapId, context.ChallengeLoadout, context.ChallengeNickname);
             else if (context?.IsMapTest == true) RunContext.BeginMapTest(mapId);
             else if (practiceRange || testBattle) SceneFlowService.Reload(gameObject.scene);
             else RunContext.Begin(restart: true);

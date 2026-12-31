@@ -141,8 +141,10 @@ namespace S.Battle.UI
         void BindBattle(BattleSession game, IPartVisualProvider library)
         {
             var run = game.Run;
-            RefreshNames();
-            var other = Array.Find(game.Menus.WeaponChoices, w => w.Frame != game.EquippedFrame && game.OwnsWeapon(w));
+            var other = RefreshNames();
+            var current = game.GetComponent<BattlePlayerView>().WeaponPrefab;
+            BindWeapon("Weapon 1/武器 1", weapon, current);
+            BindWeapon("Weapon 2/武器 2", secondaryName, other);
             detail.BindEquipment(game.Gun, equipment, other ? game.GunFor(other) : null, secondary);
             level.text = $"Lv.{run.Level}";
             health.text = $"{Mathf.CeilToInt(game.Hp)}/{(int)PlayerDef.MaxHp}";
@@ -176,9 +178,15 @@ namespace S.Battle.UI
 
         internal static string WeaponName(Part frame) => GameText.Weapon(frame);
 
-        void RefreshNames()
+        void BindWeapon(string path, Text name, BattleHeldWeapon source)
         {
-            if (!session) return;
+            WeaponHoverTarget.Bind(right.Find(path).GetComponent<Text>(), detail, source);
+            WeaponHoverTarget.Bind(name, detail, source);
+        }
+
+        BattleHeldWeapon RefreshNames()
+        {
+            if (!session) return null;
             LanguageFonts.Apply(characterName);
             LanguageFonts.Apply(weapon);
             LanguageFonts.Apply(secondaryName);
@@ -187,6 +195,7 @@ namespace S.Battle.UI
             var other = Array.Find(session.Menus.WeaponChoices,
                 w => w.Frame != session.EquippedFrame && session.OwnsWeapon(w));
             secondaryName.text = other ? WeaponName(other.Frame) : Loc.T("pause.empty");
+            return other;
         }
 
         void BindSlot(Slot slot, ChainItem item, IPartVisualProvider library, int index = -1)
@@ -246,6 +255,11 @@ namespace S.Battle.UI
             shade.color = new Color32(0, 0, 0, (byte)Mathf.RoundToInt(77f * (1f - remaining)));
         }
 
+        void OnDisable()
+        {
+            if (detail) detail.gameObject.SetActive(false);
+        }
+
         void OpenSettings()
         {
             if (closing) return;
@@ -255,6 +269,7 @@ namespace S.Battle.UI
                 settings.Build(CloseSettings);
             }
             actions.interactable = false;
+            if (detail) detail.gameObject.SetActive(false);
             settings.Open();
         }
 

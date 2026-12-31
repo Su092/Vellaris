@@ -12,6 +12,7 @@ namespace S.UI
         readonly LandscapeWalkTest walker;
         readonly GameObject panel;
         readonly ChallengePortal challenge;
+        readonly ChallengeEntryView entry;
         readonly Text line, iconCaption;
         readonly GameObject sticker, crayon;
         // Slot 0 is random. Keep number keys independent of the prefab sibling order.
@@ -72,6 +73,7 @@ namespace S.UI
                 Fit(line);
                 practice.gameObject.SetActive(false);
                 style.gameObject.SetActive(false);
+                entry = new ChallengeEntryView(content, random, ShowMaps);
                 // The two remaining actions share the centre of the bottom row.
                 var left = (RectTransform)random.transform;
                 var right = (RectTransform)cancel.transform;
@@ -137,6 +139,19 @@ namespace S.UI
             }
             else ShowIconStyle();
             panel.SetActive(true);
+            if (challenge)
+            {
+                foreach (var button in shortcuts) button.gameObject.SetActive(false);
+                entry.Open();
+            }
+            else MenuNavigation.Open(shortcuts[1]);
+        }
+
+        void ShowMaps()
+        {
+            if (!IsOpen || !entry.Visible || !ChallengeScores.Valid(entry.Nickname)) return;
+            entry.Hide();
+            foreach (var button in shortcuts) button.gameObject.SetActive(true);
             MenuNavigation.Open(shortcuts[1]);
         }
 
@@ -147,6 +162,8 @@ namespace S.UI
                 Close();
                 return;
             }
+            // Text input owns digits and the interact key until confirmation.
+            if (entry?.Visible == true) return;
             if (!challenge && PartVisualLibrary.IconShortcutPressed)
             {
                 ToggleIcons();
@@ -172,7 +189,8 @@ namespace S.UI
             {
                 if (challenge)
                 {
-                    challenge.Enter(mapId, walker.ActiveBattle);
+                    if (entry.Visible) return;
+                    challenge.Enter(mapId, walker.ActiveBattle, entry.Nickname);
                     // Close the selector without restoring movement or the range HUD
                     // underneath the expanding portal. Cancel still calls Close().
                     panel.SetActive(false);

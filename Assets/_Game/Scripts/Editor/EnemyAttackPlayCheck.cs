@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Linq;
 using S.Battle;
+using S.Core;
 using S.Core.Balance;
 using S.Player;
 using UnityEditor;
@@ -12,6 +13,7 @@ using Object = UnityEngine.Object;
 // Run with -batchmode -executeMethod EnemyAttackPlayCheck.Run (the test exits after Play Mode).
 public static class EnemyAttackPlayCheck
 {
+    const float ExpectedSummonRadius = 3.3f;
     const string Pending = "Arena.EnemyAttackPlay";
     static IEnumerator test;
     static double deadline;
@@ -21,16 +23,21 @@ public static class EnemyAttackPlayCheck
         if (!ok) throw new InvalidOperationException(reason);
     }
 
-    public static void Run()
+    const string Room = "Assets/_Game/Res/Scene/StartRoom/StartRoom_Scene_Interior.unity";
+
+    public static void Run() => RunScene("Assets/_Game/Res/Scene/Arena/Arena_Scene_Map01.unity");
+    public static void RunRoomOrbit() => RunScene(Room);
+
+    static void RunScene(string path)
     {
         Check(Application.isBatchMode, "Batch mode only");
         // Let editor startup callbacks finish before starting a Play Mode domain reload.
-        EditorApplication.delayCall += () => EditorApplication.delayCall += Enter;
+        EditorApplication.delayCall += () => EditorApplication.delayCall += () => Enter(path);
     }
 
-    static void Enter()
+    static void Enter(string path)
     {
-        EditorSceneManager.OpenScene("Assets/_Game/Res/Scene/Arena/Arena_Scene_Map01.unity");
+        EditorSceneManager.OpenScene(path);
         SessionState.SetBool(Pending, true);
         EditorApplication.EnterPlaymode();
     }
@@ -46,7 +53,8 @@ public static class EnemyAttackPlayCheck
             if (test == null)
             {
                 deadline = EditorApplication.timeSinceStartup + 120;
-                test = Exercise();
+                test = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path == Room
+                    ? RoomOrbit() : Exercise();
             }
             Check(EditorApplication.timeSinceStartup < deadline, "Enemy attack timeout");
             if (lastFrame == Time.frameCount) return;
@@ -62,6 +70,55 @@ public static class EnemyAttackPlayCheck
     {
         SessionState.SetBool(Pending, false);
         EditorApplication.Exit(result);
+    }
+
+    static IEnumerator RoomOrbit()
+    {
+        Time.captureDeltaTime = 1f / 60f;
+        yield return null;
+        var walker = Object.FindAnyObjectByType<LandscapeWalkTest>();
+        walker.Restore(new LandscapeWalkTest.Snapshot { position = new Vector3(-13f, .02f, -.32f), yaw = 270f });
+        Physics.SyncTransforms();
+        yield return null;
+        var game = walker.ActiveBattle;
+        Check(game && game.InRoomRange && game.Playing, "Tavern range entry");
+        // Let the tavern weapon finish drawing so the muzzle clears the floor.
+        for (int i = 0; i < 60; i++) yield return null;
+        var bounds = game.ground.bounds;
+        var corner = new Vector2(bounds.max.x, bounds.min.z);
+        var clamped = game.ClampToMap(corner, .27f);
+        Check((clamped - (corner + new Vector2(-.27f, .27f))).sqrMagnitude < .0001f, "Room floor inset");
+        var rack = game.Run.Equipment;
+        foreach (var kind in new[] { Part.RamCore, Part.PufferCore, Part.MushroomCore })
+        {
+            Array.Clear(rack, 0, rack.Length);
+            rack[0] = new ChainItem(Part.Orbit);
+            rack[1] = new ChainItem(kind);
+            game.Gun.Refresh();
+            game.Gun.Recover(game.Gun.Capacity);
+            game.Gun.Tick(3f);
+            game.TryFireWeapon(game.GroundBelow(game.transform.position + Vector3.left * 4f));
+            Check(game.FriendlyShots.CountActive > 0, "Room carrier launch " + kind + " " + game.MuzzlePosition);
+            for (int i = 0; i < 100 && game.Summons.Active.Count == 0; i++) yield return null;
+            Check(game.Summons.Active.Count == 1, "Room summon missing " + kind);
+            var agent = game.Summons.Active.Single();
+            var start = agent.Position;
+            float radius = Vector3.ProjectOnPlane(start - game.transform.position, Vector3.up).magnitude;
+            Check(Mathf.Abs(radius - ExpectedSummonRadius) < .05f, "Room orbit spawn radius " + radius);
+            float distance = 0f;
+            for (int i = 0; i < 240; ++i)
+            {
+                yield return null;
+                Check(agent.Alive, "Room summon disappeared " + kind);
+                var p = agent.Position;
+                Check(game.ground.Raycast(new Ray(p + Vector3.up, Vector3.down), out _, 2f),
+                    "Summon off the room floor " + kind + " " + p);
+                distance = Mathf.Max(distance, (p - start).magnitude);
+            }
+            Check(distance > 1f, "Room summon never moved " + kind);
+            Debug.Log($"ROOM ORBIT PASS {kind} radius={radius:F2} displacement={distance:F2}");
+            game.Summons.Clear();
+        }
     }
 
     static IEnumerator Exercise()
@@ -96,6 +153,98 @@ public static class EnemyAttackPlayCheck
             }
         }
         Check(game.roster.Count(s => s.role == EnemyRole.Ranged) == 2, "Missing ring shooter");
+        CheckElementalRecoil(game, origin);
+        CheckSummonOrbit(game);
+    }
+
+    static void CheckElementalRecoil(BattleSession game, Vector3 origin)
+    {
+        var spec = game.roster.First(s => s.role == EnemyRole.Ranged);
+        int slot = Array.IndexOf(game.roster, spec);
+        var enemy = game.SpawnAt(spec, false, origin);
+        foreach (var kind in new[] { DamageKind.Lightning, DamageKind.Burn, DamageKind.Plague, DamageKind.Freeze })
+        {
+            float before = enemy.Hp;
+            enemy.Hit(1f, Vector3.right, Part.DewCore, kind);
+            Check(enemy.Hp < before && enemy.Capture(slot).knockbackVelocity == Vector3.zero, "Elemental recoil " + kind);
+        }
+        enemy.Hit(1f, Vector3.forward);
+        Check(enemy.Capture(slot).knockbackVelocity.z > 0f, "Elemental damage consumed direct recoil");
+        game.Retire(enemy, spec);
+    }
+
+    static void CheckSummonOrbit(BattleSession game)
+    {
+        var centre = game.transform.position;
+        var ordinary = new Shot { Trajectory = Part.Orbit, OrbitSpeed = 24f };
+        var step = new PartFlight().Step(game, ordinary, game.PlayerAimPosition, Vector3.forward, 24f, .3f);
+        Check(Mathf.Abs(step.magnitude - 6.6f) < .01f, "Ordinary projectile orbit radius");
+        foreach (var kind in new[] { Part.RamCore, Part.PufferCore, Part.MushroomCore })
+        {
+            var gun = new GunRuntime(new[] { new ChainItem(Part.Orbit), new ChainItem(kind) });
+            Check(gun.TryFire(out var shot), "Orbit carrier " + kind);
+            shot.SummonCore = game.Run.At(0);
+            var impact = centre + Vector3.forward * 18f;
+            game.Summons.OnImpact(shot, impact, Vector3.up);
+            var agent = game.Summons.Active.Single();
+            for (int i = 0; i < 50; i++)
+            {
+                game.transform.position += Vector3.right * .02f;
+                agent.Tick(.01f);
+            }
+            Vector3 offset = Vector3.ProjectOnPlane(agent.Position - game.transform.position, Vector3.up);
+            var expected = Quaternion.AngleAxis(3f / ExpectedSummonRadius * Mathf.Rad2Deg, Vector3.up) * Vector3.forward * ExpectedSummonRadius;
+            Check((offset - expected).magnitude < .01f, "Moving orbit " + kind + " " + offset);
+            int limit = kind == Part.PufferCore ? 2 : 4;
+            for (int i = 0; i < limit * 2; ++i)
+            {
+                game.Summons.OnImpact(shot, impact, Vector3.up);
+                for (int j = 0; j < 15; ++j) game.Summons.Tick(1f / 60f);
+            }
+            var active = game.Summons.Active;
+            Check(active.Count == limit && !agent.Alive, "Orbit replacement " + kind);
+            foreach (var unit in active)
+            {
+                Check(Mathf.Abs((unit.Position - game.transform.position).magnitude - ExpectedSummonRadius) < .01f,
+                    "Sustained orbit " + kind);
+                foreach (var other in active)
+                    if (unit != other) Check((unit.Position - other.Position).magnitude > 4.5f, "Orbit spacing " + kind);
+            }
+
+            game.Summons.Clear();
+            game.transform.position = centre;
+            var wall = new GameObject("Orbit obstacle").AddComponent<BoxCollider>();
+            wall.transform.position = centre + new Vector3(1f, 1f, ExpectedSummonRadius);
+            wall.size = new Vector3(.25f, 2f, 1.5f);
+            Physics.SyncTransforms();
+            game.Summons.OnImpact(shot, impact, Vector3.up);
+            agent = active.Single();
+            bool passed = false;
+            for (int i = 0; i < 180; i++)
+            {
+                game.Summons.Tick(1f / 60f);
+                Check(!wall.bounds.Contains(agent.Aim), "Orbit crossed wall " + kind);
+                var p = agent.Position - centre;
+                if (p.x > 1.5f && Mathf.Abs(p.magnitude - ExpectedSummonRadius) < .01f) passed = true;
+            }
+            Check(passed, "Orbit failed to bypass wall " + kind);
+            game.Summons.Clear();
+            wall.transform.position = centre + new Vector3(0f, 1f, ExpectedSummonRadius);
+            Physics.SyncTransforms();
+            game.Summons.OnImpact(shot, impact, Vector3.up);
+            var alternate = active.Single();
+            Check(!wall.bounds.Contains(alternate.Aim) && Mathf.Abs((alternate.Position - centre).magnitude - ExpectedSummonRadius) < .01f,
+                "Blocked orbit spawn " + kind);
+            game.Summons.Clear();
+            wall.enabled = false;
+            Object.Destroy(wall.gameObject);
+
+            shot.SummonOrbitSpeed = 0f;
+            game.Summons.OnImpact(shot, impact, Vector3.up);
+            Check((active.Single().Position - impact).magnitude < .01f, "Normal summon spawn " + kind);
+            game.Summons.Clear();
+        }
+        Debug.Log("SUMMON ORBIT PASS");
     }
 
     static IEnumerator Fire(BattleSession game, Vector3 origin, EnemySpec s, string mode)
@@ -155,6 +304,9 @@ public static class EnemyAttackPlayCheck
             Check(game.EnemyShots.CountActive == shots, "Missing or repeated shot " + mode);
             yield return null;
         }
+        float cycle = s.attack.length + actor.Capture(slot).cooldown;
+        Check(Mathf.Abs(cycle * .75f - (s.attack.length + row.AttackCooldown)) < .001f,
+            "Ranged attack frequency " + mode);
         var delta = body.position - start;
         float moved = -delta.z;
         Check(Mathf.Abs(delta.x) < .01f && Mathf.Abs(delta.y) < .01f, "Recoil drift " + delta);

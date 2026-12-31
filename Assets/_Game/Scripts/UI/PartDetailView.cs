@@ -8,14 +8,15 @@ namespace S.Battle.UI
     public sealed class PartDetailView : MonoBehaviour
     {
 
-        public Text title, tier, tag, description, weaponEffect;
+        internal const float AmmoIconSize = 32f;
+        public Text title, tier, tag, ammoCost, description, weaponEffect;
         public Image[] marks;
         public Sprite star, crystal;
         Component owner;
         CanvasGroup ink;
         float revealAt, baseHeight;
         RectTransform quality;
-        Vector2 qualityHome, bodyHome, bodySize;
+        Vector2 qualityHome, bodyHome, bodySize, tagMax;
         GunRuntime gun, primaryGun, secondaryGun;
         BattlePauseView.Slot[] equipment, primary, secondary;
         int descriptionSize, effectSize;
@@ -29,50 +30,15 @@ namespace S.Battle.UI
             secondary = otherSlots;
         }
 
-        int HighlightTargets(int source)
+        void HighlightTargets(int source)
         {
-            int count = 0;
-            if (equipment == null) return count;
+            if (equipment == null) return;
             int copy = gun?.CopySource(source) ?? -1;
             for (int i = 0; i < equipment.Length; i++)
             {
                 bool affected = source >= 0 && gun != null && (copy >= 0 ? copy == i : gun.AffectsSlot(source, i));
                 equipment[i].target.SetAffected(affected);
-                if (affected) count++;
             }
-            return count;
-        }
-
-        string RangeCaption(Part kind, PartScope scope, bool equipped, int count, int sourceSlot)
-        {
-            if (kind == Part.Echo)
-            {
-                if (!equipped) return Loc.T("scope.copy");
-                int source = gun?.CopySource(sourceSlot) ?? -1;
-                return source < 0 ? Loc.T("scope.empty") : Loc.Format("scope.copySlot", source + 1);
-            }
-            if (kind == Part.Promote) return !equipped ? Loc.T("scope.boost") :
-                count == 0 ? Loc.T("scope.none") : Loc.T("scope.boostLeft");
-            if (kind == Part.Rest || kind == Part.Pull)
-                return !equipped ? Loc.T("scope.adjacent") : count == 0 ? Loc.T("scope.none") : Loc.T("scope.rightCore");
-            bool weaponStat = GameDataCatalog.Current.HasPart(kind)
-                && GameDataCatalog.Current.GetPart(kind).LogicScope == PartLogicScope.WholeGunWeapon;
-            if (!equipped)
-            {
-                string rule = scope switch
-                {
-                    PartScope.Self => Loc.T("scope.self"),
-                    PartScope.RightOne => Loc.T("scope.rightOne"),
-                    PartScope.LeftOne => Loc.T("scope.leftOne"),
-                    PartScope.RightTwo => Loc.T("scope.rightTwo"),
-                    PartScope.BothSides => Loc.T("scope.both"),
-                    _ => weaponStat ? Loc.T("scope.weapon") : Loc.T("scope.cores")
-                };
-                return Loc.Format("scope.equip", rule);
-            }
-            if (weaponStat) return Loc.T("scope.all");
-            if (scope == PartScope.Self) return Loc.T("scope.itself");
-            return count == 0 ? Loc.T("scope.none") : Loc.Format("scope.count", count);
         }
 
         void OnEnable()
@@ -81,6 +47,10 @@ namespace S.Battle.UI
             ApplyFont(title);
             ApplyFont(tag);
             ApplyFont(description);
+            ammoCost.font = description.font;
+            ammoCost.fontStyle = description.fontStyle;
+            ammoCost.fontSize = descriptionSize + 2;
+            ammoCost.color = description.color;
             // The Latin font has a taller line box at the same point size.
             description.lineSpacing = Loc.Current == GameLanguage.English ? .86f : 1.08f;
             ApplyFont(weaponEffect);
@@ -123,6 +93,7 @@ namespace S.Battle.UI
             if (!TryGetComponent(out ink)) ink = gameObject.AddComponent<CanvasGroup>();
             ink.blocksRaycasts = false;
             baseHeight = Rect.sizeDelta.y;
+            tagMax = tag.rectTransform.offsetMax;
             bodyHome = description.rectTransform.anchoredPosition;
             bodySize = description.rectTransform.sizeDelta;
             descriptionSize = description.fontSize;
@@ -174,16 +145,15 @@ namespace S.Battle.UI
             var info = PartVisualLibrary.GetInfo(item.Kind, item.Level);
             SetHeading(GameText.PartName(item.Kind), PartVisualLibrary.TierLabel(item.Level));
             tag.text = info.Tag;
-            int countAffected = HighlightTargets(index);
-            bool equipped = equipment != null && index >= 0 && index < equipment.Length;
-            string scope = RangeCaption(item.Kind, info.Scope, equipped, countAffected, index);
-            description.text = scope + "\n" + info.Description;
+            HighlightTargets(index);
+            description.text = info.Description;
             PartCardBinder.FitDescription(description, description.text, descriptionSize, minimum: 12);
             // Long descriptions need extra room below the tag without moving the heading.
             float extra = Mathf.Max(0f, Mathf.Ceil(description.preferredHeight) - bodySize.y);
             Rect.sizeDelta = new Vector2(Rect.sizeDelta.x, baseHeight + extra);
             description.rectTransform.sizeDelta = bodySize + Vector2.up * extra;
             description.rectTransform.anchoredPosition = bodyHome + Vector2.down * (extra * .5f);
+            SetAmmoCost(item);
             if (quality) quality.anchoredPosition = qualityHome + Vector2.down * extra;
             bool ammo = info.Rarity == PartRarity.Ammo;
             int count = ammo ? 1 : (int)info.Rarity + 1;
@@ -199,6 +169,40 @@ namespace S.Battle.UI
             }
         }
 
+        // Measure the rightmost glyph after wrapping, keeping short descriptions clear of the tag.
+        float DescriptionRight()
+        {
+            var layout = description.cachedTextGeneratorForLayout;
+            var settings = description.GetGenerationSettings(description.rectTransform.rect.size);
+            if (!layout.Populate(description.text, settings)) return tagMax.x;
+            float right = 0f;
+            var vertices = layout.verts;
+            for (int i = 0; i < vertices.Count; i++)
+                right = Mathf.Max(right, vertices[i].position.x);
+            float minRight = bodyHome.x + bodySize.x * .25f;
+            return Mathf.Clamp(bodyHome.x + right / description.pixelsPerUnit, minRight, tagMax.x);
+        }
+
+        void SetAmmoCost(ChainItem item)
+        {
+            bool show = item != null && Parts.IsBullet(item.Kind);
+            ammoCost.gameObject.SetActive(show);
+            float reserved = 0f;
+            if (show)
+            {
+                float cost = GameDataCatalog.Current.GetAmmo(item.Kind, item.Level).AmmoCost;
+                ammoCost.text = GunRuntime.AmmoCost(cost).ToString();
+                float width = Mathf.Ceil(ammoCost.preferredWidth) + 2f;
+                var number = ammoCost.rectTransform;
+                number.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+                float right = DescriptionRight();
+                number.anchoredPosition = new Vector2(right, number.anchoredPosition.y);
+                // Leave room for the icon and gaps to the left of the number.
+                reserved = tagMax.x - right + width + AmmoIconSize + 12f;
+            }
+            tag.rectTransform.offsetMax = tagMax - Vector2.right * reserved;
+        }
+
         internal static string GunDescription(Part frame)
         {
             var stats = GunStats.For(frame);
@@ -211,6 +215,7 @@ namespace S.Battle.UI
             SetHeading(BattlePauseView.WeaponName(weapon.Frame), string.Empty);
             var frame = weapon.Frame;
             tag.enabled = false;
+            SetAmmoCost(null);
             tag.text = string.Empty;
             description.fontSize = descriptionSize;
             Fit(description, 14);

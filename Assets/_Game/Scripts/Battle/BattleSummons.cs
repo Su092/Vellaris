@@ -81,9 +81,74 @@ namespace S.Battle
 
             if (!models) models = Resources.Load<GameObject>("SpecialAmmo/Battle_Prefab_Summons");
             float size = shot.Area;
-            var spawn = game.GroundBelow(point + normal * (.44f * size));
+            Vector3 at;
+            if (shot.SummonOrbitSpeed <= 0f)
+                at = ImpactSpawn(game.GroundBelow(point + normal * (.44f * size)), size, replaced);
+            else if (!TryOrbitSpawn(point, size, replaced, out at))
+                at = ImpactSpawn(game.GroundBelow(game.transform.position), size, replaced);
+
+            var next = new SummonAgent(game, models.transform, ++serial, shot, spec, at);
+            if (replaced != null)
+            {
+                replaced.Remove();
+                agents.RemoveAt(shortest);
+            }
+            agents.Add(next);
+            game.ModifierArt.Ring(at + Vector3.up * .06f, Vector3.up, .48f * size, .22f);
+        }
+
+        bool TryOrbitSpawn(Vector3 impact, float size, SummonAgent replaced, out Vector3 at)
+        {
+            var centre = game.transform.position;
+            var radial = PartFlight.SummonOrbitOffset(impact - centre, game.transform.forward, 0f);
+            // Anchor the search to the rotating formation, including a slot about to be vacated.
+            foreach (var a in agents)
+                if (a.Alive && a.OrbitSlot != Vector3.zero) { radial = a.OrbitSlot; break; }
+
+            at = default;
+            float best = -1f;
+            const int samples = 32;
+            for (int i = 0; i < samples; ++i)
+            {
+                // Check quarter turns first so most candidates need no physics queries.
+                int index = (i % 4) * (samples / 4) + i / 4;
+                Vector3 offset = Quaternion.AngleAxis(index * (360f / samples), Vector3.up) * radial;
+                float gap = float.PositiveInfinity;
+                foreach (var a in agents)
+                {
+                    if (!a.Alive || a == replaced || a.OrbitSlot == Vector3.zero) continue;
+                    gap = Mathf.Min(gap, (offset - a.OrbitSlot).sqrMagnitude);
+                }
+                if (gap <= best + .001f) continue;
+                var p = centre + offset;
+                var xz = new Vector2(p.x, p.z);
+                if ((game.ClampToMap(xz, .27f * size) - xz).sqrMagnitude > .0001f ||
+                    !game.ground.Raycast(new Ray(p + Vector3.up * 3f, Vector3.down), out var floor, 12f)) continue;
+                if (Physics.Linecast(centre + Vector3.up, floor.point + Vector3.up * (.42f * size),
+                    BattleSession.MapMask, QueryTriggerInteraction.Ignore) || !Free(floor.point, size, replaced)) continue;
+                at = floor.point;
+                best = gap;
+                if (float.IsPositiveInfinity(gap)) break;
+            }
+            return best >= 0f;
+        }
+
+        bool Free(Vector3 at, float size, SummonAgent replaced)
+        {
+            if (Physics.CheckSphere(at + Vector3.up * (.42f * size), .27f * size,
+                BattleSession.MapMask, QueryTriggerInteraction.Ignore)) return false;
+            foreach (var a in agents)
+            {
+                if (a == replaced || !a.Alive) continue;
+                float spacing = .34f * (a.Size + size);
+                if ((at - a.Position).sqrMagnitude < spacing * spacing) return false;
+            }
+            return true;
+        }
+
+        Vector3 ImpactSpawn(Vector3 spawn, float size, SummonAgent replaced)
+        {
             var at = spawn;
-            bool valid = false;
             // Fan out overlapping spawns on the visible side of the impact.
             for (int j = 0; j < 14; ++j)
             {
@@ -93,25 +158,9 @@ namespace S.Battle
                     at = game.GroundBelow(spawn + dir * ((.72f + .075f * j) * size));
                 }
                 if (Physics.Linecast(spawn + Vector3.up * .46f, at + Vector3.up * .46f, BattleSession.MapMask)) continue;
-                if (Physics.CheckSphere(at + Vector3.up * (.42f * size), .27f * size, BattleSession.MapMask, QueryTriggerInteraction.Ignore)) continue;
-                bool free = true;
-                foreach (var a in agents)
-                {
-                    if (a == replaced) continue;
-                    float spacing = .34f * (a.Size + size);
-                    if (a.Alive && (at - a.Position).sqrMagnitude < spacing * spacing) { free = false; break; }
-                }
-                if (free) { valid = true; break; }
+                if (Free(at, size, replaced)) return at;
             }
-            if (!valid) at = spawn;
-            var next = new SummonAgent(game, models.transform, ++serial, shot, spec, at);
-            if (replaced != null)
-            {
-                replaced.Remove();
-                agents.RemoveAt(shortest);
-            }
-            agents.Add(next);
-            game.ModifierArt.Ring(at + Vector3.up * .06f, Vector3.up, .48f * size, .22f);
+            return spawn;
         }
 
         internal Vector3 Separation(SummonAgent self)

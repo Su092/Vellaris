@@ -15,7 +15,7 @@ namespace S.Battle
                 float shield = SourceGun(frame)?.ShieldFromDamage(lost) ?? 0f;
                 if (shield > 0f)
                 {
-                    Shield += shield;
+                    Shields.Add(shield);
                     Hud?.RefreshShield();
                 }
             }

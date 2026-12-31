@@ -30,6 +30,9 @@ namespace S.Battle
         internal void TraceLaserPulse(Shot shot, Vector3 origin, Vector3 dir) =>
             laserService.TracePulse(shot, origin, dir);
 
+        internal void LaserBounce(Shot shot, BattleEnemy from, BattleEnemy to, Vector3 point) =>
+            laserService.Bounce(shot, from, to, point);
+
         internal void Attach(Shot shot, BattleEnemy target, Vector3 point, Vector3 normal) =>
             magnetService.Attach(shot, target, point, normal);
 

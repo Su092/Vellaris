@@ -21,6 +21,7 @@ namespace S.World
         [SerializeField, Tooltip("Optional automatic clock for scenery outside battle.")]
         StartMenuDayNightCycle cycle;
         static readonly int NightId = Shader.PropertyToID("_Night");
+        static readonly int MapId = Shader.PropertyToID("_Map");
         static readonly int ArenaNightBlendId = Shader.PropertyToID("_ArenaNightBlend");
         static readonly int ArenaGreenBlendId = Shader.PropertyToID("_ArenaGreenBlend");
         MeshRenderer[] obstacles;
@@ -130,6 +131,8 @@ namespace S.World
             Shader.SetGlobalFloat(ArenaNightBlendId, NightBlend);
             Shader.SetGlobalFloat(ArenaGreenBlendId, GreenBlend);
             blendedGround.Lerp(dayGround, nightGround, weight);
+            // Material.Lerp can perturb even equal floats. Relief selects the maple courtyard by exact map ID.
+            if (dayGround.HasProperty(MapId)) blendedGround.SetFloat(MapId, dayGround.GetFloat(MapId));
             blendedSky.Lerp(daySky, nightSky, weight);
             if (blendedObstacle) blendedObstacle.SetFloat(NightId, weight);
         }

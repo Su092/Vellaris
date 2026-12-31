@@ -11,12 +11,14 @@ namespace S.Battle
         {
             public BossAction action;
             public bool awakened, preferClose;
-            public float age, wait, runDistance;
+            public float age, wait, chargeCooldown, runDistance;
             public int hits;
             public Vector3 direction, target, launch;
         }
 
-        const float ChargeRange = 12f, WaveRange = 5.6f, PoolRadius = 1.04f;
+        const float ChargeRange = 18f, ChargeCooldown = 12f;
+        float ChargeHalfWidth => (radius + .26f) * 1.3f;
+        const float WaveRange = 5.6f, PoolRadius = 1.04f;
         const float WaveTime = .65f;
         static readonly int BossSignal = Shader.PropertyToID("_BossSignal");
         BossState bossState;
@@ -72,6 +74,7 @@ namespace S.Battle
             if (!resume)
             {
                 bossState.action = action;
+                if (action == BossAction.Charge) bossState.chargeCooldown = ChargeCooldown;
                 bossState.age = 0;
                 bossState.hits = 0;
                 bossState.runDistance = 0;
@@ -114,6 +117,7 @@ namespace S.Battle
         {
             if (motion.BossPose == null) return false;
             ref var state = ref bossState;
+            state.chargeCooldown = Mathf.Max(0f, state.chargeCooldown - dt);
             if (state.action == BossAction.None)
             {
                 state.wait -= dt;
@@ -127,6 +131,17 @@ namespace S.Battle
                 }
                 if (state.wait > 0 || distance > (IsCobra ? 21f : ChargeRange) ||
                     Physics.Linecast(Aim, AttackAim, BattleSession.MapMask, QueryTriggerInteraction.Ignore)) return false;
+                bool close = distance <= (IsCobra ? 3.55f : WaveRange - .45f) && state.preferClose;
+                // A crash or rage transition must not reset the charge timer.
+                if (!IsCobra && !close && state.chargeCooldown > 0f) return false;
+                // A waist-high ledge may leave the aim ray clear but block the
+                // entire charge lane. Reposition before telegraphing. Once a skill
+                // starts, its locked direction and crash rules remain authoritative.
+                if (!IsCobra && !close && distance > reach && AggroTarget == null && session.EnemyFlow != null)
+                {
+                    float lane = Mathf.Min(distance - reach, ChargeRange);
+                    if (WallDistance(forward, lane) < lane) return false;
+                }
                 // Turn into the lane before showing the first telegraph.
                 if (Vector3.Dot(motor.rotation * Vector3.forward, forward) < .92f && distance > .1f)
                 {
@@ -134,7 +149,6 @@ namespace S.Battle
                     SamplePose(Mathf.Repeat(clipAge,clip.length));
                     return true;
                 }
-                bool close = distance <= (IsCobra ? 3.55f : WaveRange-.45f) && state.preferClose;
                 state.preferClose = !close;
                 BeginBoss(IsCobra ? (close ? BossAction.Strikes : BossAction.Rain)
                     : (close ? BossAction.Stomp : BossAction.Charge));
@@ -160,7 +174,7 @@ namespace S.Battle
                     if (old < Lock) TrackBoss(forward, Mathf.Min(dt,Lock-old), 125);
                     if (Cross(Windup)) session.Sounds.PlayAt(SfxId.Melee, Aim);
                     if (state.age >= Windup && old <= RunEnd)
-                        TryStrike(0, radius + .84f, radius + .26f, 1.22f);
+                        TryStrike(0, radius + .84f, ChargeHalfWidth, 1.22f);
                     break;
                 case BossAction.Crash:
                     if (Cross(.11f)) session.Sounds.PlayAt(SfxId.BomberBlast, Aim);
@@ -240,7 +254,7 @@ namespace S.Battle
                 BeginBoss(BossAction.Crash);
                 return;
             }
-            TryStrike(0, radius + .84f + step, radius + .26f, 1.22f);
+            TryStrike(0, radius + .84f + step, ChargeHalfWidth, 1.22f);
             if (!session.Playing) return;
             s.runDistance += step;
             motor.linearVelocity = s.direction * (step/dt);

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using S.Core;
 using S.Core.Progression;
-using S.Core.Spawning;
 using S.World;
 using UnityEngine;
 using UnityEngine.UI;
@@ -42,6 +41,9 @@ namespace S.Battle.UI
         readonly ChainItem[] shownItems = new ChainItem[3];
         BattleSession game;
         BattleHudHealthFeedback healthFeedback, bossFeedback;
+        Image shieldFill;
+        Text shieldText;
+        int shownShield;
         int shownSeconds = -1, selectedSlot = -1;
         (int xp, int need, int level) shownExperience;
         float experienceFrom, experienceTarget;
@@ -218,7 +220,7 @@ namespace S.Battle.UI
             SetMapPlayer(session.transform);
             healthFeedback ??= new BattleHudHealthFeedback(health, BattleDamageVignette.Create(transform));
             bossFeedback ??= new BattleHudHealthFeedback(boss);
-            PlayerHealthLabel(session.Hp, PlayerDef.MaxHp);
+            ShowPlayerHealth(session.Hp, PlayerDef.MaxHp);
             healthFeedback.Snap(Fraction(session.Hp, PlayerDef.MaxHp));
             shownExperience = default;
             SyncValues();
@@ -338,40 +340,6 @@ namespace S.Battle.UI
                 $"{GameText.ContractName(contract)}  ·  {GameText.Goal(contract)} {value}/{contract.Target}\n{GameText.Penalty(contract)}";
         }
 
-        Text challengeHint;
-        (int wave, bool resting, int left, bool exit, GameLanguage language) lastTide;
-
-        void SyncChallenge()
-        {
-            if (!challengeHint)
-            {
-                challengeHint = CreateHint("Challenge wave", 28, TextAnchor.MiddleRight);
-                var rect = challengeHint.rectTransform;
-                rect.pivot = new Vector2(1f, .5f);
-                rect.sizeDelta = new Vector2(440f, 54f);
-                var timer = timerText.rectTransform;
-                rect.anchoredPosition = timer.anchoredPosition + Vector2.right * (timer.rect.xMin - 20f);
-            }
-            challengeHint.enabled = game.Playing && !game.Clearing;
-            if (!challengeHint.enabled) return;
-            var tide = game.Director.Timeline.Challenge;
-            int left = Mathf.CeilToInt(tide.UntilChange);
-            var current = (tide.Number, tide.Resting, left, game.CanExit, Loc.Current);
-            if (current == lastTide) return;
-            lastTide = current;
-            LanguageFonts.Apply(challengeHint);
-            challengeHint.color = tide.Resting && !game.Director.BossPhase
-                ? new Color32(169, 255, 223, 255) : Color.white;
-            if (game.CanExit) challengeHint.text = Loc.T("challenge.exit");
-            else if (game.Director.BossPhase) challengeHint.text = Loc.T("challenge.boss");
-            else if (!tide.Resting)
-                challengeHint.text = Loc.Format("challenge.wave", tide.Number, ChallengeWaves.Count,
-                    Loc.T($"challenge.tide{tide.Number}"), left);
-            else if (tide.Number == ChallengeWaves.Count)
-                challengeHint.text = Loc.Format("challenge.warning", left);
-            else challengeHint.text = Loc.Format("challenge.rest", left, Loc.T($"challenge.tide{tide.Number + 1}"));
-        }
-
         LandscapeTonePreview tonePreview;
         Text toneHint;
         int shownTone = -1;
@@ -478,7 +446,6 @@ namespace S.Battle.UI
                     Mathf.Lerp(experienceFrom, experienceTarget, 1f - (1f - t) * (1f - t)));
             }
             if (tonePreview) SyncToneHint();
-            if (game.IsChallenge) SyncChallenge();
             SyncContract();
             int seconds = Mathf.FloorToInt(game.TotalElapsed);
             if (seconds != shownSeconds)
@@ -579,23 +546,72 @@ namespace S.Battle.UI
             float normalized = Fraction(current, max);
             if (healthFeedback == null) health.SetValue(normalized);
             else healthFeedback.Snap(normalized);
-            PlayerHealthLabel(current, max);
+            ShowPlayerHealth(current, max);
         }
 
         internal void AnimateHealth(float current, float max)
         {
-            PlayerHealthLabel(current, max);
+            ShowPlayerHealth(current, max);
             float normalized = Fraction(current, max);
             if (isActiveAndEnabled) healthFeedback.Change(normalized, Time.unscaledTimeAsDouble);
             else healthFeedback.Snap(normalized);
         }
 
-        internal void RefreshShield() => PlayerHealthLabel(game.Hp, PlayerDef.MaxHp);
-
-        void PlayerHealthLabel(float current, float max)
+        void ShowPlayerHealth(float current, float max)
         {
-            if (!game || game.Shield <= 0f) { SetHealthLabel(healthText, current, max); return; }
-            SetText(healthText, $"{Mathf.CeilToInt(current)} / {Mathf.CeilToInt(max)}  +{game.Shield:0.##}");
+            SetHealthLabel(healthText, current, max);
+            SetShield(game ? game.Shield : 0f, max);
+        }
+
+        internal void RefreshShield() => SetShield(game.Shield, PlayerDef.MaxHp);
+
+        internal void SetShield(float amount, float max)
+        {
+            if (amount <= 0f)
+            {
+                if (shieldFill) shieldFill.gameObject.SetActive(false);
+                if (shieldText) shieldText.enabled = false;
+                return;
+            }
+
+            if (!shieldFill) CreateShield();
+            shieldFill.gameObject.SetActive(true);
+            shieldFill.rectTransform.anchorMin = new Vector2(1f - Fraction(amount, max), 0f);
+            shieldText.enabled = true;
+            int points = Mathf.CeilToInt(amount);
+            if (points == shownShield) return;
+            shownShield = points;
+            SetText(shieldText, points.ToString());
+        }
+
+        void CreateShield()
+        {
+            // Share the rounded HP mask and draw over both the liquid and damage trail.
+            shieldFill = MakeLine(health.FillMask, "Shield Fill", new Color32(168, 228, 255, 255));
+            var rect = shieldFill.rectTransform;
+            rect.anchorMax = Vector2.one;
+            rect.pivot = new Vector2(1f, .5f);
+            rect.sizeDelta = new Vector2(0f, -6f);
+            rect.anchoredPosition = Vector2.zero;
+            var body = MakeLine(rect, "Blue", new Color32(72, 170, 255, 140)).rectTransform;
+            body.anchorMin = new Vector2(0f, .12f);
+            body.anchorMax = new Vector2(1f, .94f);
+            body.offsetMin = body.offsetMax = Vector2.zero;
+            var shine = MakeLine(rect, "Highlight", new Color32(255, 255, 255, 100)).rectTransform;
+            shine.anchorMin = new Vector2(0f, .16f);
+            shine.anchorMax = new Vector2(1f, .31f);
+            shine.offsetMin = shine.offsetMax = Vector2.zero;
+
+            shieldText = Instantiate(healthText, healthText.transform.parent, false);
+            shieldText.name = "Shield Value";
+            shieldText.raycastTarget = false;
+            shieldText.alignment = TextAnchor.MiddleRight;
+            var label = shieldText.rectTransform;
+            label.anchorMin = label.anchorMax = label.pivot = new Vector2(1f, .5f);
+            label.anchoredPosition = new Vector2(-18f, 0f);
+            var outline = shieldText.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color32(31, 83, 137, 220);
+            outline.effectDistance = new Vector2(1.5f, -1.5f);
         }
 
         static void SetHealthLabel(Text label, float current, float max)

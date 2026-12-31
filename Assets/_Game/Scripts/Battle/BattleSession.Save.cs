@@ -69,6 +69,7 @@ namespace S.Battle
             public string arenaLayout;
             public int seed, index, kills, bosses, level, xp, pending, water, fusion, attempts;
             public float hp, shield, grace, previousElapsed;
+            public ShieldPool.Layer[] shieldLayers;
             public double regen;
             public LandscapeWalkTest.Snapshot player;
             public Item[] bag;
@@ -115,7 +116,8 @@ namespace S.Battle
             {
                 arenaLayout = ArenaLayout,
                 maps = order, seed = context.Route.Seed, index = context.Index, previousElapsed = context.Elapsed,
-                player = GetComponent<LandscapeWalkTest>().Capture(), hp = Hp, shield = Shield, grace = grace, regen = TimeUntilRegen,
+                player = GetComponent<LandscapeWalkTest>().Capture(), hp = Hp, grace = grace, regen = TimeUntilRegen,
+                shield = Shield, shieldLayers = Shields.Capture(),
                 thirdPerson = playerView.ThirdPerson,
                 kills = Kills, bosses = defeatedBosses, level = Run.Level, xp = Run.Xp, pending = Run.Pending,
                 water = Run.WaterPoints, fusion = Run.FusionCharges, attempts = Run.MergeAttempts,

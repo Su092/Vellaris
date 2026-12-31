@@ -29,7 +29,7 @@ namespace S.Battle
                     if (t < Windup)
                     {
                         float lane = Min(ChargeRange,WallDistance(dir,ChargeRange)) + radius + .84f;
-                        fx.Lane(p,dir,lane,radius+.26f,t/Windup,t>=Lock);
+                        fx.Lane(p,dir,lane,ChargeHalfWidth,t/Windup,t>=Lock);
                     }
                     else if (t < RunEnd+.32f) fx.Dust(p,dir,t-Windup,s.runDistance);
                     break;

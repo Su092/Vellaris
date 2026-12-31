@@ -127,6 +127,7 @@ namespace S.AppServices
                 _ => (20f, 26f)
             };
             float angle = pack.heading + (pack.kind == 6 ? pack.placed * 2.4f : 0);
+            if (!NavigationReady(choice)) { pack.gap = .05f; return; }
             if (!PlaceMember(choice, angle, near, far, out var actorSpawned))
             {
                 pack.heading = Direction();
@@ -169,8 +170,6 @@ namespace S.AppServices
             return Mathf.Atan2(travelDirection.y, travelDirection.x) + angle * Mathf.Deg2Rad * (Random.value < .5f ? 1 : -1);
         }
 
-        bool Connected(Vector3 point) => session.EnemyFlow == null || session.EnemyFlow.Reachable(point);
-
         bool Visible(Vector3 point)
         {
             var camera = session.eyes;
@@ -183,6 +182,7 @@ namespace S.AppServices
         bool PlaceMember(EnemySpec spec, float heading, float near, float far, out BattleEnemy actor)
         {
             actor = null;
+            if (!NavigationReady(spec)) return false;
             var player = session.transform.position;
             near = Mathf.Max(near, NearRadius);
             far = Mathf.Max(near, far);
@@ -192,7 +192,7 @@ namespace S.AppServices
                 var p = Planar(player) + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Random.Range(near, far);
                 if (!area.Contains(p, 1.5f)) continue;
                 var ray = new Ray(new Vector3(p.x, player.y + 40, p.y), Vector3.down);
-                if (!session.ground.Raycast(ray, out var hit, 100) || !Connected(hit.point)) continue;
+                if (!session.ground.Raycast(ray, out var hit, 100) || !Connected(spec, hit.point)) continue;
                 if (i < 12 && Visible(hit.point + Vector3.up)) continue;
                 if (SpawnBlocked(spec, hit.point, Quaternion.identity)) continue;
                 if (Physics.CheckSphere(hit.point + Vector3.up, 1.25f, 1 << BattleSession.EnemyLayer, QueryTriggerInteraction.Collide)) continue;

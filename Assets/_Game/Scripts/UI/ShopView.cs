@@ -31,6 +31,9 @@ namespace S.Battle.UI
         readonly BagReplacement[] selected = new BagReplacement[3];
         int selectedCount;
         Button[] bagButtons;
+        Text bagFullNotice;
+        const float NoticePulseDuration = .35f;
+        float bagFullPulseUntil;
 
         internal void Bind(BattleSession session, IPartVisualProvider visuals)
         {
@@ -48,6 +51,11 @@ namespace S.Battle.UI
             LocalizedText.Bind(mergePanel, "Help", "shop.help");
             LocalizedText.Button(mergeBack, "shop.back");
             LocalizedText.Button(mergeButton, "shop.confirm");
+            bagFullNotice = Instantiate(mergeResult, storefront, false);
+            bagFullNotice.name = "Bag full notice";
+            bagFullNotice.rectTransform.anchoredPosition = new Vector2(0f, 290f);
+            bagFullNotice.fontSize = bagFullNotice.resizeTextMaxSize = 40;
+            LocalizedText.Bind(bagFullNotice, "reward.full");
             refreshPrice.text = RunState.ShopStock.RefreshCost.ToString();
             for (int i = 0; i < offers.Length; i++)
             {
@@ -184,7 +192,9 @@ namespace S.Battle.UI
         void SyncOffers()
         {
             var stock = game.ActiveShop;
-            bool room = game.Run.FreeBagSlots > 0;
+            bagFullNotice.gameObject.SetActive(game.Run.FreeBagSlots == 0);
+            bagFullNotice.rectTransform.localScale = Vector3.one;
+            bagFullPulseUntil = 0f;
             for (int i = 0; i < offers.Length; i++)
             {
                 var offer = offers[i];
@@ -198,13 +208,19 @@ namespace S.Battle.UI
                 offer.target.Bind(detail, offer.item);
                 int price = stock.Price(i);
                 offer.price.text = price.ToString();
-                offer.purchase.interactable = room && game.Run.WaterPoints >= price;
+                offer.purchase.interactable = game.Run.WaterPoints >= price;
             }
             refresh.interactable = game.Run.WaterPoints >= RunState.ShopStock.RefreshCost;
         }
 
         void Buy(int slot)
         {
+            if (game.Run.FreeBagSlots == 0)
+            {
+                bagFullNotice.gameObject.SetActive(true);
+                bagFullPulseUntil = Time.unscaledTime + NoticePulseDuration;
+                return;
+            }
             if (game.BuyMerchandise(slot) && game.ActiveShop != null)
                 SyncOffers();
         }
@@ -225,6 +241,12 @@ namespace S.Battle.UI
         {
             Fit();
             pressAnimator.Tick(library.SelectionDuration);
+            if (bagFullPulseUntil > 0f)
+            {
+                float remaining = Mathf.Clamp01((bagFullPulseUntil - Time.unscaledTime) / NoticePulseDuration);
+                bagFullNotice.rectTransform.localScale = Vector3.one * (1f + .25f * Mathf.Sin(Mathf.PI * remaining));
+                if (remaining == 0f) bagFullPulseUntil = 0f;
+            }
         }
 
         void OnDisable() => pressAnimator.Reset();

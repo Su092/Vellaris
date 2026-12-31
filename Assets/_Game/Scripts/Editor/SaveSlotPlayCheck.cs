@@ -100,6 +100,9 @@ public static class SaveSlotPlayCheck
         string map = game.MapId;
         float time = game.TotalElapsed, health = game.Hp;
         var position = game.transform.position;
+        game.Shields.Add(7);
+        game.Shields.Tick(1.25f);
+        game.Shields.Add(3);
         game.Pause();
         Check(SaveSlots.Current.inBattle, "missing snapshot");
         SceneFlowService.Load(SceneId.StartMenu);
@@ -112,6 +115,10 @@ public static class SaveSlotPlayCheck
         Check(game && game.Playing && game.MapId == map && game.TotalElapsed >= time, "map/time");
         Check(game.Boss && game.Boss.Hp == hp && game.Hp == health, "boss/player HP");
         var resumed = game.CaptureBattle();
+        Check(resumed.shieldLayers.Length == 2 && game.Shield == 10f &&
+            Math.Abs(resumed.shieldLayers[1].remaining - resumed.shieldLayers[0].remaining - 1.25) < .001,
+            "Shield timers lost on resume");
+        Debug.Log("SHIELD RESUME PASS");
         Check(game.Director.BossPhase && game.Director.Progress == 1 &&
             resumed.world.stationNodes.SequenceEqual(before.stationNodes) &&
             resumed.world.shopNodes.SequenceEqual(before.shopNodes), "boss phase or site rolls lost");

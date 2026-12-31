@@ -19,6 +19,7 @@ public static class LandscapePaletteCheck
     static double deadline;
 
     public static void Run() => Start("Map01");
+    public static void RunMaple() => Start("Map05");
     public static void RunLiquidPreview() => Start("ToneTest");
 
     static void Start(string scene)
@@ -42,13 +43,18 @@ public static class LandscapePaletteCheck
             if (steps == null)
             {
                 deadline = EditorApplication.timeSinceStartup + 60;
-                steps = scene == "ToneTest" ? ExerciseLiquidPreview() : Exercise();
+                steps = scene switch
+                {
+                    "ToneTest" => ExerciseLiquidPreview(),
+                    "Map05" => ExerciseMaple(),
+                    _ => Exercise()
+                };
             }
             if (EditorApplication.timeSinceStartup >= deadline)
             {
                 if (scene == "ToneTest") throw new TimeoutException("Liquid preview timed out");
                 var palette = Object.FindAnyObjectByType<LandscapeDayNight>();
-                throw new TimeoutException($"Map01 palette timed out. Night {palette.NightBlend}, green {palette.GreenBlend}, time scale {Time.timeScale}");
+                throw new TimeoutException($"{scene} palette timed out. Night {palette.NightBlend}, green {palette.GreenBlend}, time scale {Time.timeScale}");
             }
             if (steps.MoveNext()) return;
             Debug.Log(scene == "ToneTest" ? "LIQUID PREVIEW PASS" : "LANDSCAPE PALETTE PASS");
@@ -184,6 +190,30 @@ public static class LandscapePaletteCheck
                     Color.RGBToHSV(panel.material.GetVector("_LiquidHue"), out float sceneHue, out _, out _);
                     Require(Mathf.Abs(nameHue - sceneHue) < .001f, $"Incorrect weapon name colour for {tone}");
                 }
+        }
+    }
+
+    static IEnumerator ExerciseMaple()
+    {
+        Object.FindAnyObjectByType<BattleSession>().enabled = false;
+        Time.captureDeltaTime = 1f / 60f;
+        var palette = Object.FindAnyObjectByType<LandscapeDayNight>();
+        var ground = palette.GetComponent<MeshRenderer>().sharedMaterial;
+        foreach (bool night in new[] { true, false })
+        {
+            palette.SetNight(night);
+            float target = night ? 1f : 0f;
+            bool blended = false;
+            do
+            {
+                yield return null;
+                // Relief uses exact equality for both the ground tint and the fallen leaves.
+                Require(ground.GetFloat("_Map") == 5f, $"Map05 ID drift at night blend {palette.NightBlend:R}");
+                float weight = ground.GetFloat("_Night");
+                Require(Mathf.Approximately(weight, palette.NightBlend), "Map05 ground out of sync");
+                blended |= weight > 0f && weight < 1f;
+            } while (palette.NightBlend != target);
+            Require(blended, "Map05 skipped transition");
         }
     }
 

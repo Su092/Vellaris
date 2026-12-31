@@ -14,6 +14,7 @@ using S.UI;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
@@ -124,6 +125,18 @@ public static class ChallengePlayCheck
             "Range must yield movement, controls and HUD");
         Check(!panel.Find("Line").gameObject.activeSelf && panel.Find("Name").GetComponent<Text>().text ==
             Loc.T("challenge.title") && !SceneLoadingView.PortalActive, "Map selector title and timing");
+        var entry = panel.Find("Challenge entry");
+        var nickname = entry.Find("Nickname").GetComponent<InputField>();
+        var choose = entry.Find("Choose map").GetComponent<Button>();
+        Check(entry.gameObject.activeInHierarchy && !panel.Find("Map01").gameObject.activeSelf &&
+            entry.Find("Empty").gameObject.activeSelf, "Nickname and empty leaderboard");
+        nickname.text = "   ";
+        choose.onClick.Invoke();
+        panel.Find("Map08").GetComponent<Button>().onClick.Invoke();
+        Check(!choose.IsInteractable() && !SceneLoadingView.IsLoading && entry.gameObject.activeSelf, "Empty nickname");
+        nickname.text = " 测试F08 ";
+        nickname.onSubmit.Invoke(nickname.text);
+        Check(!entry.gameObject.activeSelf, "Nickname confirmation");
         var previews = new HashSet<Rect>();
         foreach (string id in RunContext.AvailableMaps())
         {
@@ -177,6 +190,9 @@ public static class ChallengePlayCheck
         Debug.Log("RANGE WORKBENCH AND CHALLENGE GATE PASS");
         Check(!panel.Find("Practice").gameObject.activeSelf && !panel.Find("IconStyle").gameObject.activeSelf,
             "No challenge preset buttons");
+        Check(entry.gameObject.activeSelf && ChallengeScores.Read().Count == 0, "Cancelled attempt");
+        nickname.text = " 试炼F8 ";
+        choose.onClick.Invoke();
         panel.Find("Map08").GetComponent<Button>().onClick.Invoke();
         Check(SceneLoadingView.IsLoading && SceneLoadingView.PortalActive && !panel.gameObject.activeInHierarchy &&
             !walker.enabled && !range.Hud.gameObject.activeSelf, "Challenge departure");
@@ -226,6 +242,8 @@ public static class ChallengePlayCheck
         yield return null;
         Check(d.Elapsed == frozen, "Paused clock");
         game.Resume();
+        var timer = (Text)new SerializedObject(game.Hud).FindProperty("timerText").objectReferenceValue;
+        string initialTime = timer.text;
         UnityEngine.Random.InitState(731);
         int[] spawns = new int[ChallengeWaves.Count];
         int leaders = 0, adds = 0;
@@ -234,6 +252,7 @@ public static class ChallengePlayCheck
         {
             yield return null;
             Check(game.Playing, "Unexpected screen " + game.Screen);
+            Check(!timer.transform.parent.Find("Challenge wave"), "Unexpected challenge hint beside timer");
             var tide = d.Timeline.Challenge;
             foreach (var actor in Object.FindObjectsByType<BattleEnemy>())
             {
@@ -260,10 +279,12 @@ public static class ChallengePlayCheck
             if (bossAt == 0) bossAt = d.Elapsed;
             if (d.Elapsed - bossAt > 10) break;
         }
+        Check(timer.isActiveAndEnabled && timer.text != initialTime, "Challenge timer missing or stalled");
+        Debug.Log($"CHALLENGE HUD PASS timer={timer.text}");
         Debug.Log($"CHALLENGE waves={string.Join(",", spawns)} elites={leaders} boss={bossAt:F1} adds={adds}");
         var world = game.CaptureBattle().world;
-        Check(world.shops.Length == d.Timeline.Stage.Shops.Length &&
-            world.stations.Length == d.Timeline.Stage.Stations.Length, "Missing supply sites");
+        Check(world.shops.Length == 0 && world.stations.Length == 0 &&
+            world.chests.Length == 0 && game.UnopenedChests == 0, "Unexpected challenge supplies");
         Check(leaders == 6 && adds > 0 && Array.TrueForAll(spawns, n => n > 0), "Missing spawns");
         // Changes during the run must never overwrite the original challenge loadout.
         Check(game.Run.Move(4, game.Run.Equipment.Length), "Change challenge build");
@@ -271,7 +292,9 @@ public static class ChallengePlayCheck
         Check(Mathf.Abs(bossAt - d.Timeline.Stage.Seconds) < .6f && game.Boss.Hit(float.MaxValue), "Boss");
         Check(game.Playing && game.Clearing && !game.Travel(), "Wait for boss retirement");
         while (game.Clearing) yield return null;
+        Check(ChallengeScores.Read().Count == 0, "Exit required for leaderboard");
         Check(game.CanExit && game.ExitPortal && !game.AlternatePortal, "Missing challenge exit");
+        Check(!timer.transform.parent.Find("Challenge wave"), "Unexpected challenge exit hint beside timer");
         Check(game.ExitPortal.GetComponentInChildren<MeshRenderer>().sharedMaterial == surface,
             "The challenge gate and boss exit must share the same material");
         var controller = game.GetComponent<CharacterController>();
@@ -279,11 +302,20 @@ public static class ChallengePlayCheck
         game.transform.position = game.ExitPortal.position - game.ExitPortal.forward * 1.1f;
         controller.enabled = true;
         Physics.SyncTransforms();
+        yield return null;
+        Check(game.InteractionPrompt == GameSettings.Caption(GameSettings.Key(GameAction.Interact)) +
+            "  " + Loc.T("battle.enterPortal"), "Missing challenge exit prompt");
         game.InteractNearby();
         Check(game.Screen == ScreenState.Victory && SceneLoadingView.PortalActive && !game.CanExit,
             "Single-stage settlement");
         Check(before == JsonUtility.ToJson(SaveSlots.Current), "Victory mutated profile");
         var settlement = Object.FindAnyObjectByType<BattleSettlementView>();
+        var scores = ChallengeScores.Read();
+        Check(scores.Count == 1 && scores[0].nickname == "试炼F8" &&
+            scores[0].centiseconds == ChallengeScores.TimeValue(game.TotalElapsed) && !game.Travel(), "Score");
+        Check(settlement.layout.Find("Summary/Character").GetComponent<Text>().text == scores[0].nickname &&
+            settlement.layout.Find("Summary/Time/Value").GetComponent<Text>().text ==
+            ChallengeScores.Format(scores[0].centiseconds), "Settlement matches leaderboard");
         var retry = settlement.layout.Find("Challenge retry").GetComponent<Button>();
         while (!retry.IsInteractable()) yield return null;
         Check(SceneLoadingView.Covered && !SceneLoadingView.IsLoading, "Wait for challenge destination");
@@ -291,10 +323,33 @@ public static class ChallengePlayCheck
         Check(SceneLoadingView.IsLoading, "Retry did not start a transfer");
         while (SceneLoadingView.IsLoading) yield return null;
         game = Object.FindAnyObjectByType<BattleSession>();
-        Check(game.IsChallenge && game.MapId == "Map08" && game.Run.Bag[0] == null, "Restart");
+        Check(game.ChallengeNickname == "试炼F8" && game.IsChallenge && game.MapId == "Map08" && game.Run.Bag[0] == null, "Restart");
         CheckBuild(game);
         Debug.Log("CHALLENGE RETRY LOADOUT PASS");
         game.Pause();
+        var pause = game.Hud.GetComponentInChildren<BattlePauseView>();
+        while (!pause.actions.interactable) yield return null;
+        var pointer = new PointerEventData(EventSystem.current);
+        var hits = new List<RaycastResult>();
+        void HoverGun(Text label, Part frame)
+        {
+            var rect = label.rectTransform;
+            pointer.position = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center));
+            EventSystem.current.RaycastAll(pointer, hits);
+            Check(hits.Count > 0 && hits[0].gameObject == label.gameObject, "Pause weapon raycast " + label.text);
+            ExecuteEvents.Execute(label.gameObject, pointer, ExecuteEvents.pointerEnterHandler);
+            Check(pause.detail.gameObject.activeInHierarchy && pause.detail.title.text == GameText.Weapon(frame) &&
+                pause.detail.description.text == PartDetailView.GunDescription(frame) &&
+                pause.detail.weaponEffect.text.Replace("\n", "") == GameText.WeaponEffect(frame, true), "Pause weapon details " + frame);
+            ExecuteEvents.Execute(label.gameObject, pointer, ExecuteEvents.pointerExitHandler);
+        }
+        HoverGun(pause.weapon, active);
+        HoverGun(pause.secondaryName, frames[0]);
+        ExecuteEvents.Execute(pause.equipment[0].target.gameObject, pointer, ExecuteEvents.pointerEnterHandler);
+        Check(!pause.detail.weaponEffect.gameObject.activeSelf && pause.detail.tag.enabled,
+            "Returning from weapon to part hover");
+        ExecuteEvents.Execute(pause.equipment[0].target.gameObject, pointer, ExecuteEvents.pointerExitHandler);
+        Debug.Log("PAUSE BOTH WEAPON TOOLTIPS PASS");
         game.GiveUp();
         Check(game.Screen == ScreenState.Defeat && before == JsonUtility.ToJson(SaveSlots.Current), "Defeat");
         settlement = game.Hud.GetComponentInChildren<BattleSettlementView>();
@@ -311,6 +366,13 @@ public static class ChallengePlayCheck
         Check(walker.ActiveBattle.Run.Bag.Length == Parts.Count, "Range catalogue missing on return");
         Debug.Log("CHALLENGE RETURN LOADOUT PASS");
         Check(before == JsonUtility.ToJson(SaveSlots.Current), "Return mutated profile");
+        Check(ChallengeScores.Read().Count == 1 && walker.ActiveBattle.TryOpenRoomInteraction(), "Defeat excluded");
+        panel = GameObject.Find("Challenge maps").transform.Find("Conversation");
+        entry = panel.Find("Challenge entry");
+        Check(entry.Find("Name 0").GetComponent<Text>().text.Contains(scores[0].nickname) &&
+            entry.Find("Time 0").GetComponent<Text>().text == ChallengeScores.Format(scores[0].centiseconds),
+            "Leaderboard after returning to tavern");
+        panel.Find("Cancel").GetComponent<Button>().onClick.Invoke();
         SaveSlots.Reset();
         SaveSlots.TestFolder = null;
         Directory.Delete(folder, true);

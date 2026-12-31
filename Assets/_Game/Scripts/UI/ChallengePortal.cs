@@ -51,9 +51,9 @@ namespace S.UI
             maps.Open();
         }
 
-        internal void Enter(string mapId, BattleSession range)
+        internal void Enter(string mapId, BattleSession range, string nickname)
         {
-            RunContext.BeginChallenge(mapId, new BattleSession.RangeLoadout(range));
+            RunContext.BeginChallenge(mapId, new BattleSession.RangeLoadout(range), nickname);
             BattleExit.ConfigureVortex(veil, mapId);
             SceneLoadingView.FromPortal(veil.transform, range.eyes);
         }

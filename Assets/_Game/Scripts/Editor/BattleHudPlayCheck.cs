@@ -265,6 +265,18 @@ public static class BattleHudPlayCheck
         var pause = Object.FindAnyObjectByType<BattlePauseView>();
         while (!pause.actions.interactable) yield return null;
         Require(!EventSystem.current.currentSelectedGameObject, "Pause should open without selection");
+        var gunInfo = pause.detail;
+        var frameId = game.EquippedFrame;
+        Require(pause.weapon.raycastTarget && !pause.secondaryName.raycastTarget, "Only equipped guns accept hover");
+        ExecuteEvents.Execute(pause.weapon.gameObject, pointer, ExecuteEvents.pointerEnterHandler);
+        Require(gunInfo.gameObject.activeInHierarchy && gunInfo.title.text == S.GameText.Weapon(frameId) &&
+            gunInfo.description.text == PartDetailView.GunDescription(frameId) &&
+            gunInfo.weaponEffect.gameObject.activeSelf && gunInfo.weaponEffect.text.Replace("\n", "") == S.GameText.WeaponEffect(frameId, true),
+            "Pause weapon hover matches the practice range");
+        ExecuteEvents.Execute(pause.weapon.gameObject, pointer, ExecuteEvents.pointerExitHandler);
+        while (gunInfo.gameObject.activeSelf) yield return null;
+        ExecuteEvents.Execute(pause.secondaryName.gameObject, pointer, ExecuteEvents.pointerEnterHandler);
+        Require(!gunInfo.gameObject.activeSelf, "Empty secondary weapon showed a tooltip");
         ExecuteEvents.Execute(pause.buttons[1].gameObject, pointer, ExecuteEvents.pointerClickHandler);
         while (game.Screen == ScreenState.Pause) yield return null;
         var finalHud = Object.FindAnyObjectByType<BattleHudView>();
@@ -282,7 +294,9 @@ public static class BattleHudPlayCheck
         ExecuteEvents.Execute(partSlot.gameObject,pointer,ExecuteEvents.pointerEnterHandler);
         var popup = screen.GetComponentInChildren<PartDetailView>();
         Require(popup && popup.title.text == S.GameText.PartName(game.Run.Equipment[0].Kind) &&
-            popup.tier.text == "I" && popup.description.text.StartsWith(S.Loc.T("scope.itself"), StringComparison.Ordinal), "Hover shows actual equipped part details");
+            popup.tier.text == "I" && popup.description.text.Replace("\n", "") ==
+            PartVisualLibrary.GetInfo(game.Run.Equipment[0].Kind, game.Run.Equipment[0].Level).Description,
+            "Hover shows equipped part description without a scope prefix");
         ExecuteEvents.Execute(partSlot.gameObject,pointer,ExecuteEvents.pointerExitHandler);
         var empty = screen.Find($"Weapon 1/Slot {game.Run.ActiveSlots}");
         var emptyPart = empty.Find("Part");
@@ -499,6 +513,18 @@ public static class BattleHudPlayCheck
         frame = Time.frameCount;
         while (Time.frameCount == frame) yield return null;
         Require(!bar.gameObject.activeSelf, "Dead enemy retained its bar");
+
+        var eliteKind = Array.Find(game.roster, spec => spec.elite && !spec.boss);
+        var elite = game.SpawnAt(eliteKind, false, point);
+        game.eyes.transform.LookAt(elite.Aim);
+        elite.Hit(elite.MaxHp * .25f);
+        last = Time.time;
+        while (Time.time - last < .4f) yield return null;
+        Require(bar.gameObject.activeInHierarchy && Mathf.Approximately(bar.Find("Fill").localScale.x, .75f),
+                "Elite hits should reuse the normal enemy bar");
+        while (Time.time - last < .84f) yield return null;
+        Require(!bar.gameObject.activeSelf, "Elite health did not expire after the last hit");
+        game.Retire(elite, eliteKind);
         Time.captureDeltaTime = 0f;
         game.enabled = true;
     }

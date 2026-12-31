@@ -63,7 +63,7 @@ namespace S.Core
         // Summon attacks use their own damage ratio, not the carrier's impact
         // multiplier (or the Horn's multiplier for a mushroom wave).
         float summonRatio;
-        internal float SummonRate, CarrierScale;
+        internal float SummonRate, SummonOrbitSpeed, CarrierScale;
         internal float FromBase(float ratio)
         {
             float scale = summonRatio > 0f ? summonRatio : GameDataCatalog.Current.GetAmmo(Kind, Level).DamageMultiplier;
@@ -96,8 +96,7 @@ namespace S.Core
             attack.Range = attack.Speed * attack.Life;
             attack.Radius = horn.BaseRadius * config.EffectRadius * Area;
             attack.Pierce = Pierce;
-            attack.Trajectory = Trajectory;
-            attack.OrbitSpeed = OrbitSpeed;
+            attack.Trajectory = Trajectory == Part.Orbit ? default : Trajectory;
             attack.ReturnDamage = ReturnDamage;
             return attack;
         }

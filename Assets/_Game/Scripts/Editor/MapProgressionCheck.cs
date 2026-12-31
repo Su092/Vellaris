@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using S;
 using S.Battle;
 using S.Battle.UI;
 using S.Core;
@@ -345,6 +346,13 @@ public static class MapProgressionCheck
             else
             {
                 Check(run == game.Run && run.WaterPoints == water && hp == game.Hp && kills == game.Kills, "state lost");
+                if (stage == 2)
+                {
+                    var shields = game.Shields.Capture();
+                    Check(shields.Length == 2 && game.Shield == 10f &&
+                        Math.Abs(shields[1].remaining - shields[0].remaining - 1.25) < .001, "Shield transfer timers");
+                    Debug.Log("SHIELD TRANSFER PASS");
+                }
                 Check(game.TotalElapsed >= elapsed && game.Director.Elapsed < 4 && game.DamageFor(active) == damage,"time or damage lost");
                 Check(game.Menus.WeaponChoices.Count(game.OwnsWeapon) == 2 &&
                     game.GetComponent<BattlePlayerView>().WeaponPrefab.Frame == active, "dual loadout lost");
@@ -517,12 +525,20 @@ public static class MapProgressionCheck
             wall.transform.position = (game.PlayerAimPosition + selected.position + Vector3.up) * .5f;
             Physics.SyncTransforms();
             game.InteractNearby();
-            Check(game.Playing, "portal used through a wall");
+            Check(game.Playing && string.IsNullOrEmpty(game.InteractionPrompt), "portal available through a wall");
             wall.enabled = false;
             Object.Destroy(wall.gameObject);
             yield return null;
-            Check(!exitBeam.enabled && string.IsNullOrEmpty(game.InteractionPrompt), "exit prompt or beam at close range");
+            Check(!exitBeam.enabled && game.InteractionPrompt ==
+                GameSettings.Caption(GameSettings.Key(GameAction.Interact)) + "  " + Loc.T("battle.enterPortal"),
+                "exit prompt or beam at close range");
             Debug.Log("EXIT WALL AND BEAM PASS");
+            if (stage == 1)
+            {
+                game.Shields.Add(7);
+                game.Shields.Tick(1.25f);
+                game.Shields.Add(3);
+            }
             if (stage == 2) S.AppServices.RunContext.SimulateFailedArrival = true;
             game.InteractNearby();
             Check(game.Screen == ScreenState.Loading && SceneLoadingView.PortalActive && !game.Travel(),"portal interaction");

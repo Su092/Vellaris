@@ -13,10 +13,13 @@ namespace S.World
         readonly float spacing;
         readonly short[] map;
         readonly Vector2 safe;
+        internal readonly int Signature;
 
         internal LandscapeFootprint(TextAsset source)
         {
-            using var stream = new MemoryStream(source.bytes, false);
+            var bytesIn = source.bytes;
+            foreach (byte v in bytesIn) Signature = unchecked(Signature * 31 + v);
+            using var stream = new MemoryStream(bytesIn, false);
             using var packed = new DeflateStream(stream, CompressionMode.Decompress);
             using var reader = new BinaryReader(packed);
             if (reader.ReadUInt32() != 0x32465041)
@@ -56,7 +59,8 @@ namespace S.World
             return .01f * Mathf.Lerp(Mathf.Lerp(a, b, x), Mathf.Lerp(c, d, x), z);
         }
 
-        internal bool Contains(Vector2 p, float inset) => Sample(p, out _) >= inset;
+        internal float Clearance(Vector2 p) => Sample(p, out _);
+        internal bool Contains(Vector2 p, float inset) => Clearance(p) >= inset;
 
         internal Vector2 Clamp(Vector2 p, float inset)
         {

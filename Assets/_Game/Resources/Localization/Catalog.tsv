@@ -64,7 +64,7 @@ weapon.DewCore.detail	持續射擊會提高射速，至多 {0}%。	Sustained fir
 weapon.FocusCore.simple	未觸發幸運一擊時提高幸運一擊率。	Missed Lucky Hits build Lucky Hit chance.
 weapon.FocusCore.detail	未觸發幸運一擊時，幸運一擊率提高 {0}%，造成幸運一擊后重置。	Non-Lucky hits add {0}% Lucky Hit chance. Resets on a Lucky Hit.
 weapon.SeedCore.simple	造成傷害可獲得護盾。	Dealing damage grants a shield.
-weapon.SeedCore.detail	將射擊造成傷害的{0}%轉化為護盾。	Convert {0}% of shooting damage into a shield.
+weapon.SeedCore.detail	將射擊傷害的{0}%轉化為護盾。每次獲得的護盾獨立計時，5 秒後在 1 秒內衰減至零。	Gain a shield equal to {0}% of shot damage. Each shield lasts 5s, then fades over 1s.
 weapon.HornCore.simple	延長子彈持續時間。	Projectiles last longer.
 weapon.HornCore.detail	子彈持續時間提高 {0}%。	Projectile duration +{0}%.
 weapon.GrenadeCore.simple	停止射擊后會自動補充彈藥。	Automatically replenish ammo after you stop firing.

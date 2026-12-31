@@ -124,7 +124,7 @@ namespace S.AppServices
         }
 
         public void ApplyContact(Shot shot, BattleEnemy actor, Vector3 point, Vector3 normal, Vector3 dir,
-            float damage, bool directDamage = true, Vector3? impactDirection = null)
+            float damage, bool directDamage = true, Vector3? impactDirection = null, FocusBeam beam = null)
         {
             if (!session.Playing) return;
             if (actor && actor.Hp <= 0f) return;
@@ -139,7 +139,7 @@ namespace S.AppServices
             if (!actor && normal.y > 0f && shot.CanSplit)
                 session.SplitOnHit(shot, point, normal, null, damage);
             Impact(shot, actor, point, normal, dir, damage);
-            if (actor) Chain(shot, actor, point, damage);
+            if (actor) Chain(shot, actor, point, damage, beam);
             ReturnOnce(shot, point, normal);
         }
 
@@ -223,7 +223,7 @@ namespace S.AppServices
             return best;
         }
 
-        void Chain(Shot shot, BattleEnemy actor, Vector3 start, float damage)
+        void Chain(Shot shot, BattleEnemy actor, Vector3 start, float damage, FocusBeam beam = null)
         {
             var fx = shot.Effects;
             if (fx == null) return;
@@ -248,7 +248,13 @@ namespace S.AppServices
                     var to = next.Aim;
                     var dir = (to - point).normalized;
                     if (dir.sqrMagnitude < .001f) dir = Vector3.forward;
-                    session.ModifierArt.Lightning(point, to, next.BodyRadius);
+                    // Reuse the damage chain's exact recipients. Visual updates never deal extra hits.
+                    if (lightning || !shot.IsBeam)
+                        session.ModifierArt.Lightning(point, to, next.BodyRadius);
+                    else if (beam)
+                        beam.AddBounce(actor, next, i == 0);
+                    else if (shot.Kind == Part.ChargeLaser)
+                        session.SpecialAmmoService.LaserBounce(shot, visited[i], next, point);
                     if (lightning)
                         Secondary(shot, next, damage * shot.Lightning * (shot.IsBeam ? 1f : 1f + fx.BeamBonus),
                             DamageKind.Lightning, dir);

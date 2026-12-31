@@ -75,8 +75,7 @@ namespace S.AppServices.SpecialAmmoServices
                 lines[i].enabled = false;
             }
 
-            float tickInterval = GameDataCatalog.Current.TryGetSpecialAmmo(Part.ChargeLaser, shot.Level, out var sp) && sp.TickInterval > 0f
-                ? sp.TickInterval : .2f;
+            float tickInterval = TickInterval(shot);
             int variant = game.AmmoArt.NextVariant(Part.ChargeLaser);
             float elapsed = 0f, visualAge = 0f;
             bool ignited = false;
@@ -258,6 +257,38 @@ namespace S.AppServices.SpecialAmmoServices
                 line.SetPropertyBlock(null);
                 game.ObjectFactory.ReleasePooledLine(line);
             }
+        }
+
+        static float TickInterval(Shot shot) =>
+            GameDataCatalog.Current.TryGetSpecialAmmo(Part.ChargeLaser, shot.Level, out var sp) && sp.TickInterval > 0f
+                ? sp.TickInterval : .2f;
+
+        internal void Bounce(Shot shot, BattleEnemy from, BattleEnemy to, Vector3 point) =>
+            coroutineHost.StartCoroutine(DrawBounce(from, to, point, shot.Radius, shot.BeamFraction, TickInterval(shot)));
+
+        IEnumerator DrawBounce(BattleEnemy from, BattleEnemy to, Vector3 point, float radius, float charge, float duration)
+        {
+            var offset = point - from.Aim;
+            float width = radius * BaseWidthScale * Mathf.Lerp(1f, 2.5f, charge);
+            var line = game.ObjectFactory.AcquirePooledLine(coroutineHost.transform, "Laser bounce", width, game.AmmoArt.ChargeLaser);
+            float age = 0f;
+            while (age < duration && from && to)
+            {
+                if (age > 0f && (Finished || !from.isActiveAndEnabled || !to.isActiveAndEnabled || from.IsDead || to.IsDead)) break;
+                point = from.Aim + offset;
+                var end = to.Aim;
+                if (age > 0f && Physics.Linecast(point, end, BattleSession.MapMask, QueryTriggerInteraction.Ignore)) break;
+                line.SetPosition(0, point);
+                line.SetPosition(1, end);
+                light.SetVector(SpecialAmmoPresentation.LaserState, new Vector4(age, charge, 1f - age / duration, Vector3.Distance(point, end)));
+                light.SetFloat(SolidLimit, Mathf.Clamp01(2f * radius / Mathf.Max(width, .00001f)));
+                light.SetFloat(MuzzleCone, 0f);
+                line.SetPropertyBlock(light);
+                yield return null;
+                age += game.EffectDeltaTime;
+            }
+            line.SetPropertyBlock(null);
+            game.ObjectFactory.ReleasePooledLine(line);
         }
 
         public void TracePulse(Shot shot, Vector3 origin, Vector3 dir)

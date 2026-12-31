@@ -62,7 +62,7 @@ namespace S.AppServices
         // Existing automated scene checks open many temporary runs.
         internal static string TestFolder;
         internal static bool Enabled => !Application.isBatchMode || TestFolder != null;
-        static string Folder => TestFolder ?? Path.Combine(Application.persistentDataPath, "Saves");
+        internal static string Folder => TestFolder ?? Path.Combine(Application.persistentDataPath, "Saves");
         static string FileName(int index) => Path.Combine(Folder, $"slot-{index + 1}.json");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

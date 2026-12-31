@@ -35,6 +35,12 @@ room.switched	已切换为{0}	已切換為{0}	Switched to {0}
 room.wait	再等等   Esc	再等等   Esc	Not yet   Esc
 room.retry	进入失败，请重试	進入失敗，請重試	Could not enter. Try again.
 challenge.title	潮汐挑战	潮汐挑戰	Tide Trial
+challenge.nickname	挑战昵称	挑戰暱稱	Nickname
+challenge.placeholder	输入昵称（最多 12 字）	輸入暱稱（最多 12 字）	Enter up to 12 characters
+challenge.select	选择地图	選擇地圖	Choose map
+challenge.board	本机通关榜	本機通關榜	Local clears
+challenge.empty	暂无通关记录	暫無通關記錄	No clears yet
+challenge.time	通关时间	通關時間	Clear time
 challenge.retry	再次挑战	再次挑戰	Retry
 challenge.map1	绯红草甸	緋紅草甸	Rose Meadow
 challenge.map2	星月原野	星月原野	Moonfield

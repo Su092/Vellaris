@@ -12,6 +12,7 @@ namespace S.Battle.UI
         Image damageTrail;
         float trailValue;
         public float Value => value;
+        internal RectTransform FillMask => viewport;
         internal Color FillColor { get => fill.color; set => fill.color = value; }
         public void SetValue(float normalized)
         {

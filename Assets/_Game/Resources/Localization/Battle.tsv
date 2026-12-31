@@ -2,6 +2,7 @@ id	zh-CN	zh-TW	en
 battle.stage	第 {0}/{1} 关	第 {0}/{1} 關	Stage {0}/{1}
 battle.final	最终关  {0}/{0}	最終關  {0}/{0}	Final Stage  {0}/{0}
 battle.portal	前往传送门	前往傳送門	Reach the portal
+battle.enterPortal	进入传送门	進入傳送門	Enter portal
 battle.bossDown	首领已击败	已擊敗首領	Boss defeated
 battle.bossFight	首领战	首領戰	Boss fight
 battle.nextBoss	下一轮首领	下一輪首領	Next boss

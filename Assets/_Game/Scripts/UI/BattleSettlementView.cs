@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using S.AppServices;
 using S.Core;
 using UnityEngine;
 using UnityEngine.UI;
@@ -39,7 +40,7 @@ namespace S.Battle.UI
                 heading.rectTransform.anchoredPosition = new Vector2(0f, heading.rectTransform.anchoredPosition.y);
             heading.text = game.IsChallenge ? Loc.T(won ? "challenge.win" : "challenge.loss")
                 : Loc.T(won ? "stats.win" : "stats.loss");
-            LocalizedText.Bind(summary, "Time/Label", "stats.time");
+            LocalizedText.Bind(summary, "Time/Label", game.IsChallenge && won ? "challenge.time" : "stats.time");
             LocalizedText.Bind(summary, "Kills/Label", "stats.kills");
             LocalizedText.Button(statistics, "stats.damage");
             SetText(summary, "Level badge/Level", $"Lv.{game.Run.Level}");
@@ -49,7 +50,23 @@ namespace S.Battle.UI
 
             var player = game.GetComponent<BattlePlayerView>();
             var equipped = player.WeaponPrefab;
-            SetText(summary, "Character", BattlePauseView.WeaponName(equipped.Frame));
+            if (game.IsChallenge)
+            {
+                var name = summary.Find("Character").GetComponent<Text>();
+                name.supportRichText = false;
+                name.font = LanguageFonts.For(GameLanguage.Simplified);
+                name.rectTransform.sizeDelta = new Vector2(258f, 54f);
+                name.resizeTextForBestFit = true;
+                name.resizeTextMinSize = 14;
+                name.text = game.ChallengeNickname;
+                var time = summary.Find("Time/Value").GetComponent<Text>();
+                LanguageFonts.Apply(time);
+                time.horizontalOverflow = HorizontalWrapMode.Wrap;
+                time.resizeTextForBestFit = true;
+                time.resizeTextMinSize = 16;
+                time.text = ChallengeScores.Format(ChallengeScores.TimeValue(game.TotalElapsed));
+            }
+            else SetText(summary, "Character", BattlePauseView.WeaponName(equipped.Frame));
             ShowDamage(breakdown, game, choices, equipped);
             statistics.onClick.AddListener(() =>
             {

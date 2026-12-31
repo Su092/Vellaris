@@ -230,8 +230,26 @@ public static class PracticeRangeCheck
             if (kind == Part.FocusCore) game.LaunchProjectile(shot, origin, direction, false, false);
             else game.SpecialAmmoService.TraceLaserPulse(shot, origin, direction);
             Check(targets.All(t => Near(t.Meter.Total, shot.Damage)), "Bounce recipients " + kind);
+            if (kind == Part.FocusCore)
+            {
+                var segments = Object.FindObjectsByType<MeshRenderer>().Where(m => m.name == "Focus bounce" && m.enabled).ToArray();
+                Check(segments.Length == 2 && segments.All(m => m.sharedMaterial == ((FocusRound)game.FocusImpactRound).beamMaterial &&
+                    targets.Any(t => (t.Aim - m.transform.TransformPoint(Vector3.forward)).sqrMagnitude < .001f)),
+                    "Focus bounce mesh endpoints");
+            }
+            else
+            {
+                var segments = Object.FindObjectsByType<LineRenderer>().Where(l => l.name == "Laser bounce" && l.enabled).ToArray();
+                Check(segments.Length == 2 && segments.All(l => l.sharedMaterial == game.AmmoArt.ChargeLaser &&
+                    targets.Any(t => (t.Aim - l.GetPosition(1)).sqrMagnitude < .001f)), "Laser bounce endpoints");
+            }
         }
         game.Range.Reset();
+        float turn = Vector3.Angle(Vector3.forward,
+            PartFlight.TurnTowards(Vector3.forward, Vector3.right, .1f, FocusBeam.TrackingDegreesPerSecond));
+        Check(Near(turn, 30f) && Near(Vector3.Angle(Vector3.forward,
+            PartFlight.TurnTowards(Vector3.forward, Vector3.right, .1f)), 10f), "Focus-only homing turn rate");
+        Debug.Log("BEAM BOUNCE AND TRACKING PASS");
         var lightning = Make(1, Part.Conductor, Part.Lightning, Part.DewCore);
         Hit(lightning, 10f);
         Check(Near(center.Meter.Total, 10f) && Near(targets[0].Meter.Total, 5.4f) &&
@@ -583,9 +601,36 @@ public static class PracticeRangeCheck
             if (frame == Part.SeedCore)
             {
                 Check(Mathf.Approximately(game.Shield, impact * weapon.PassiveValue), "Only one pellet should grant shield during cooldown");
+                var bar = game.Hud.transform.Find("Battle_Prefab_HPBar");
+                var shield = bar.Find("Fill Mask/Shield Fill").GetComponent<Image>();
+                var value = bar.Find("Shield Value").GetComponent<Text>();
+                Check(value.enabled && value.alignment == TextAnchor.MiddleRight &&
+                    value.text == Mathf.CeilToInt(game.Shield).ToString() &&
+                    bar.Find("Health Value").GetComponent<Text>().text == "100 / 100", "Separate shield label");
+                var rect = shield.rectTransform;
+                Check(shield.gameObject.activeInHierarchy && rect.anchorMax == Vector2.one &&
+                    Mathf.Abs(rect.anchorMin.x - (1f - game.Shield / PlayerDef.MaxHp)) < .0001f, "Right anchored shield");
                 float hp = game.Hp;
                 game.DamagePlayer(.1f);
                 Check(Mathf.Approximately(game.Shield, impact * weapon.PassiveValue - .1f) && game.Hp == hp, "Shield before health");
+                Check(Mathf.Abs(rect.anchorMin.x - (1f - game.Shield / PlayerDef.MaxHp)) < .0001f, "Shield absorption HUD");
+                end = Time.timeAsDouble + PlayerDef.HitGrace + .05;
+                while (Time.timeAsDouble < end) yield return null;
+                game.DamagePlayer(game.Shield);
+                Check(game.Shield == 0f && game.Hp == hp && !shield.gameObject.activeSelf && !value.enabled,
+                    "Depleted shield should hide without changing health");
+                game.Gun.Tick(1f);
+                game.OnWeaponDamage(frame, 200f, false, dummy, false);
+                Check(Mathf.Approximately(game.Shield, 10f) && value.text == "10", "Shield reactivation");
+                double gained = Time.timeAsDouble;
+                while (Time.timeAsDouble < gained + 4.9) yield return null;
+                Check(game.Shield == 10f, "Early shield decay");
+                while (Time.timeAsDouble < gained + 5.5) yield return null;
+                Check(game.Shield > 0f && game.Shield < 10f && value.text == Mathf.CeilToInt(game.Shield).ToString() &&
+                    Mathf.Abs(rect.anchorMin.x - (1f - game.Shield / PlayerDef.MaxHp)) < .0001f, "Shield fade HUD");
+                while (Time.timeAsDouble < gained + 6.1) yield return null;
+                Check(game.Shield == 0f && !shield.gameObject.activeSelf && !value.enabled, "Expired shield HUD");
+                Debug.Log("SHIELD HUD PASS");
             }
             if (frame == Part.CrescentStaffFrame)
             {

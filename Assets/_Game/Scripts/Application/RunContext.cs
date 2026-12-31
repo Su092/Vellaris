@@ -23,11 +23,12 @@ namespace S.AppServices
         public readonly Part Active;
         public readonly int Kills, UnopenedChests;
         public readonly float Elapsed, Hp;
-        public readonly float Shield;
+        public readonly ShieldPool.Layer[] ShieldLayers;
         public readonly double TimeUntilRegen;
         public readonly DamageLedger Ledger;
         public readonly TrialLoadout Trial;
         public readonly BattleSession.RangeLoadout ChallengeLoadout;
+        public readonly string ChallengeNickname;
         public readonly bool IsMapTest;
         public readonly Preparation Setup;
         public string MapId => Route[Index];
@@ -35,12 +36,13 @@ namespace S.AppServices
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         internal static void Reset() { pending = null; opening = null; }
 
-        RunContext(MapRoute route, TrialLoadout trial, bool isMapTest = false, BattleSession.RangeLoadout challenge = null)
+        RunContext(MapRoute route, TrialLoadout trial, bool isMapTest = false, BattleSession.RangeLoadout challenge = null, string nickname = null)
         {
             Route = route;
             IsMapTest = isMapTest;
             Trial = trial;
             ChallengeLoadout = challenge;
+            ChallengeNickname = nickname;
             // A challenge keeps the exact equipment assembled at the range.
             Setup = challenge == null ? PreparationStore.Load() : new Preparation();
         }
@@ -60,7 +62,7 @@ namespace S.AppServices
             Setup = setup;
             Trial = trial;
             Hp = saved.hp;
-            Shield = saved.shield;
+            ShieldLayers = saved.shieldLayers;
             TimeUntilRegen = saved.regen;
             Kills = saved.kills;
             Elapsed = saved.previousElapsed;
@@ -89,7 +91,7 @@ namespace S.AppServices
             Route = previous.Route.Choose(Index, destination);
             State = game.Run;
             Hp = game.Hp;
-            Shield = game.Shield;
+            ShieldLayers = game.Shields.Capture();
             TimeUntilRegen = game.TimeUntilRegen;
             Kills = game.Kills;
             UnopenedChests = game.UnopenedChests;
@@ -116,11 +118,12 @@ namespace S.AppServices
             new RunContext(route, BattleSession.StartingLoadout, isMapTest: true).Load();
         }
 
-        internal static void BeginChallenge(string mapId, BattleSession.RangeLoadout loadout)
+        internal static void BeginChallenge(string mapId, BattleSession.RangeLoadout loadout, string nickname)
         {
             if (loadout == null) throw new ArgumentNullException(nameof(loadout));
+            if (!ChallengeScores.Valid(nickname)) throw new ArgumentException(nameof(nickname));
             var route = new MapRoute(AvailableMaps(), Guid.NewGuid().GetHashCode(), mapId);
-            new RunContext(route, null, challenge: loadout).Load();
+            new RunContext(route, null, challenge: loadout, nickname: nickname.Trim()).Load();
         }
 
         internal static void Begin(bool restart = false)

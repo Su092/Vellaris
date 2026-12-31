@@ -12,6 +12,7 @@ namespace S.Battle
         RunContext context;
         internal string MapId => mapId;
         internal bool IsChallenge => context?.ChallengeLoadout != null;
+        internal string ChallengeNickname => context?.ChallengeNickname;
         internal int Stage => IsChallenge ? MapRoute.Length : (context?.Index ?? 0) + 1;
 #if UNITY_EDITOR
         internal void TestFinalStage() => context = context.AsFinalStage();
@@ -149,6 +150,7 @@ namespace S.Battle
                     return false;
                 }
                 phase = MapPhase.Won;
+                if (IsChallenge) ChallengeScores.Record(ChallengeNickname, TotalElapsed);
                 S.UI.SceneLoadingView.FromPortal(portal, eyes);
                 Show(ScreenState.Victory);
                 return true;
@@ -176,7 +178,7 @@ namespace S.Battle
         void RestoreRun()
         {
             Hp = context.Hp;
-            Shield = context.Shield;
+            Shields.Restore(context.ShieldLayers, context.Resume?.shield ?? 0f);
             TimeUntilRegen = context.TimeUntilRegen;
             damageLedger = context.Ledger;
             Kills = context.Kills;

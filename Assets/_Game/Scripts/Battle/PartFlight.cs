@@ -7,7 +7,7 @@ namespace S.Battle
     internal sealed class PartFlight
     {
         const float HomingDegreesPerSecond = 100f;
-        internal const float OrbitRadius = 3f;
+        internal const float OrbitRadius = 6.6f;
         BattleEnemy locked;
 
         Vector3 splitStart, splitEnd;
@@ -31,10 +31,20 @@ namespace S.Battle
             splitDuration = 0f;
         }
 
-        internal static Vector3 TurnTowards(Vector3 forward, Vector3 desired, float dt)
+        internal static Vector3 TurnTowards(Vector3 forward, Vector3 desired, float dt, float degreesPerSecond = HomingDegreesPerSecond)
         {
             if (desired.sqrMagnitude < 1e-10f) return forward;
-            return Vector3.RotateTowards(forward, desired.normalized, HomingDegreesPerSecond * Mathf.Deg2Rad * dt, 0f);
+            return Vector3.RotateTowards(forward, desired.normalized, degreesPerSecond * Mathf.Deg2Rad * dt, 0f);
+        }
+
+        internal static Vector3 SummonOrbitOffset(Vector3 radial, Vector3 fallback, float travel) =>
+            OrbitOffset(radial, fallback, travel, OrbitRadius * .5f);
+
+        static Vector3 OrbitOffset(Vector3 radial, Vector3 fallback, float travel, float radius)
+        {
+            radial.y = 0f;
+            if (radial.sqrMagnitude < .00001f) radial = fallback;
+            return Quaternion.AngleAxis(travel / radius * Mathf.Rad2Deg, Vector3.up) * radial.normalized * radius;
         }
 
         public Vector3 Step(BattleSession game, Shot shot, Vector3 point, Vector3 forward, float speed, float dt)
@@ -68,10 +78,7 @@ namespace S.Battle
                     break;
                 case Part.Orbit:
                     Vector3 centre = game.PlayerAimPosition;
-                    Vector3 radial = Vector3.ProjectOnPlane(point - centre, Vector3.up);
-                    if (radial.sqrMagnitude < .00001f) radial = game.transform.forward;
-                    float step = shot.OrbitSpeed * dt;
-                    Vector3 goal = centre + Quaternion.AngleAxis(step / OrbitRadius * Mathf.Rad2Deg, Vector3.up) * radial.normalized * OrbitRadius;
+                    Vector3 goal = centre + OrbitOffset(point - centre, game.transform.forward, shot.OrbitSpeed * dt, OrbitRadius);
                     return Vector3.MoveTowards(point, goal, Mathf.Max(speed, shot.OrbitSpeed) * dt) - point;
             }
             return forward * speed * dt;

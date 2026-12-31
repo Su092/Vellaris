@@ -313,6 +313,12 @@ namespace S.Core.Weapons
                     s.Speed *= 1f + bonus;
                     break;
                 case Part.Orbit:
+                    // Keep the carrier's arc and lifetime, and leave homing available to mushroom waves.
+                    if (s.SummonCore != null)
+                    {
+                        s.SummonOrbitSpeed = fx.Value * strength * .25f;
+                        break;
+                    }
                     s.Trajectory = Part.Orbit;
                     s.OrbitSpeed = fx.Value * strength;
                     f.OrbitLifeBonus = Math.Max(f.OrbitLifeBonus, bonus);

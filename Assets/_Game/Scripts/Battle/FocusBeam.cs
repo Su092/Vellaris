@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using S.Core;
 using S.Core.Balance;
 using S.Infrastructure.PhysicsQuery;
@@ -7,6 +8,7 @@ namespace S.Battle
 {
     public sealed class FocusBeam : MonoBehaviour
     {
+        internal const float TrackingDegreesPerSecond = 300f;
         const int HitMask = BattleSession.MapMask | (1 << BattleSession.EnemyLayer);
         MeshFilter mesh;
         MeshRenderer surface;
@@ -14,8 +16,71 @@ namespace S.Battle
         Vector3 homingDirection;
         float lockStarted, driftRadius;
 
+        // Keep one reusable mesh per hop. Each pierced enemy starts its own chain.
+        sealed class Link
+        {
+            internal BattleEnemy Source, Target;
+            internal bool First;
+            internal MeshRenderer Surface;
+        }
+        readonly List<Link> links = new();
+        int linkCount;
+
+        internal void AddBounce(BattleEnemy source, BattleEnemy target, bool first)
+        {
+            if (linkCount == links.Count)
+            {
+                var go = new GameObject("Focus bounce", typeof(MeshFilter), typeof(MeshRenderer));
+                go.transform.SetParent(transform.parent, false);
+                go.GetComponent<MeshFilter>().sharedMesh = mesh.sharedMesh;
+                var renderer = go.GetComponent<MeshRenderer>();
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                links.Add(new Link { Surface = renderer });
+            }
+            var link = links[linkCount++];
+            link.Source = source;
+            link.Target = target;
+            link.First = first;
+        }
+
+        void ShowBounces(BattleEnemy source, Vector3 point, float width, bool pulse)
+        {
+            bool broken = false;
+            for (int i = 0; i < linkCount; i++)
+            {
+                var link = links[i];
+                if (link.Source != source) continue;
+                if (link.First) broken = false;
+                if (broken) continue;
+                if (!link.Target || !pulse && (link.Target.IsDead || !link.Target.isActiveAndEnabled ||
+                    Physics.Linecast(point, link.Target.Aim, BattleSession.MapMask, QueryTriggerInteraction.Ignore)))
+                {
+                    broken = true;
+                    continue;
+                }
+                Vector3 delta = link.Target.Aim - point;
+                if (delta.sqrMagnitude > .000001f)
+                {
+                    var segment = link.Surface;
+                    segment.sharedMaterial = surface.sharedMaterial;
+                    segment.transform.SetPositionAndRotation(point, Quaternion.LookRotation(delta));
+                    segment.transform.localScale = new Vector3(width, width, delta.magnitude);
+                    segment.enabled = true;
+                }
+                point = link.Target.Aim;
+            }
+        }
+
+        void OnDestroy()
+        {
+            foreach (var link in links)
+                if (link.Surface) Destroy(link.Surface.gameObject);
+        }
+
         internal void StopBeam()
         {
+            foreach (var link in links) link.Surface.enabled = false;
+            linkCount = 0;
             locked = null;
             homingDirection = Vector3.zero;
             gameObject.SetActive(false);
@@ -67,7 +132,8 @@ namespace S.Battle
 
         Vector3 TrackingPoint(BattleSession session, Vector3 origin, float range)
         {
-            float t = Time.time - lockStarted;
+            // Quicker, tighter motion around the lock point even without the homing part.
+            float t = (Time.time - lockStarted) * 1.6f;
             float x = .68f * Mathf.Sin(4.1f * t) + .32f * Mathf.Sin(7.3f * t);
             float y = .61f * Mathf.Sin(3.2f * t) - .39f * Mathf.Sin(6.1f * t);
             Vector2 offset = Vector2.ClampMagnitude(new Vector2(x, y), 1f) * driftRadius;
@@ -99,7 +165,7 @@ namespace S.Battle
             {
                 lockStarted = Time.time;
                 Vector3 extents = target.GetComponent<BoxCollider>().bounds.extents;
-                driftRadius = Mathf.Min(.18f, .35f * Mathf.Min(extents.x, Mathf.Min(extents.y, extents.z)));
+                driftRadius = Mathf.Min(.12f, .25f * Mathf.Min(extents.x, Mathf.Min(extents.y, extents.z)));
             }
             locked = target;
             if (shot.Trajectory == Part.Orbit)
@@ -108,7 +174,7 @@ namespace S.Battle
             {
                 Vector3 desired = locked ? TrackingPoint(session, origin, length) - origin : dir;
                 Vector3 previous = homingDirection == Vector3.zero ? dir : homingDirection;
-                dir = PartFlight.TurnTowards(previous, desired, Time.deltaTime);
+                dir = PartFlight.TurnTowards(previous, desired, Time.deltaTime, TrackingDegreesPerSecond);
                 homingDirection = dir;
             }
             else
@@ -117,6 +183,10 @@ namespace S.Battle
                 if (locked) dir = (TrackingPoint(session, origin, length) - origin).normalized;
             }
 
+            float baseSize = GameDataCatalog.Current.GetAmmo(Part.FocusCore, shot.Level).BaseRadius;
+            float width = round.size * shot.Radius / baseSize * (1f + .16f * shot.VisualVariant);
+            foreach (var link in links) link.Surface.enabled = false;
+            if (pulse) linkCount = 0;
             using (var scope = PhysicsQueryService.SphereCastSorted(origin, shot.Radius, dir, length, HitMask))
             {
                 int left = shot.Pierce;
@@ -127,9 +197,10 @@ namespace S.Battle
                     if (actor && (actor.IsDead || ReferenceEquals(actor, shot.SplitHost))) continue;
                     if (pulse)
                     {
-                        session.Contact(shot, actor, hit.point, hit.normal, dir, shot.Damage);
+                        session.Contact(shot, actor, hit.point, hit.normal, dir, shot.Damage, beam: this);
                         session.InstrumentImpacts.Get().Play(session, round, hit.point, hit.normal, 1f + .16f * shot.VisualVariant, actor);
                     }
+                    if (actor && linkCount > 0) ShowBounces(actor, origin + dir * hit.distance, width, pulse);
                     if (!actor || left-- <= 0)
                     {
                         length = hit.distance;
@@ -145,8 +216,6 @@ namespace S.Battle
                 session.Combat.LeaveTrail(shot, origin, end);
                 session.Combat.ReturnOnce(shot, end, -dir);
             }
-            float baseSize = GameDataCatalog.Current.GetAmmo(Part.FocusCore, shot.Level).BaseRadius;
-            float width = round.size * shot.Radius / baseSize * (1f + .16f * shot.VisualVariant);
             transform.SetPositionAndRotation(origin, Quaternion.LookRotation(dir));
             transform.localScale = new Vector3(width, width, length);
         }

@@ -19,6 +19,8 @@ namespace S.Battle
         const float DefaultLocomotionPace = .85f;
         const float KnockbackDeceleration = 28f;
         const float HitInterval = .2f;
+        const float RangedAttackRate = .75f;
+        const float ChallengeRangedRateBonus = 1.25f;
         const float HitFlashDuration = .16f;
         const float LootDropPhase = .8f;
         static readonly int HitFlashId = Shader.PropertyToID("_HitFlash");
@@ -42,7 +44,6 @@ namespace S.Battle
         float floorOffset, supportedY;
         Vector3 lastSnowStep;
         Plane supportPlane;
-        bool useGroundFlow;
         Vector2 supportXZ;
         GameObject visual;
         EnemyMotion motion;
@@ -157,6 +158,13 @@ namespace S.Battle
             return ready;
         }
 
+        internal void Prepare(BattleSession owner, EnemySpec definition)
+        {
+            session = owner;
+            spec = definition;
+            if (!motor) BuildModel();
+        }
+
         public void Init(BattleSession owner, EnemySpec definition, bool asBoss)
         {
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
@@ -171,10 +179,8 @@ namespace S.Battle
             collisionShot = default;
             focusEnd = 0f;
             focusHits = 0;
-            session = owner;
-            spec = definition;
             IsBoss = asBoss;
-            if (!motor) BuildModel();
+            Prepare(owner, definition);
 
             var catalog = owner.Catalog;
             string modelName = spec.model ? spec.model.name : null;
@@ -196,6 +202,7 @@ namespace S.Battle
             float locomotionPace = stats.LocomotionPace > 0f ? stats.LocomotionPace : DefaultLocomotionPace;
             damage = stats.BaseDamage * (1f + mapRule.DmgThreatBonus * threat);
             speed = stats.MoveSpeed * locomotionPace;
+            if (owner.IsChallenge) speed *= spec.hoverHeight > 0f ? 1.15f : 1.10f;
             reach = spec.role == EnemyRole.Melee ? radius + stats.ReachOffset : stats.ReachOffset;
             ResetBoss();
             Play(spec.walk);
@@ -224,6 +231,7 @@ namespace S.Battle
 
         internal void Restore(Snapshot saved)
         {
+            ResetNavigation();
             Hp = saved.hp;
             MaxHp = saved.maxHp;
             BossAdd = saved.bossAdd;
@@ -253,11 +261,6 @@ namespace S.Battle
             box.size = rest.size * BoxScale;
             box.center = rest.center;
             radius = Mathf.Max(.2f, Mathf.Min(box.size.x, box.size.z) * .5f);
-            // The box keeps facing the player even while the body is moving sideways.
-            var extents = box.size * .5f;
-            var offset = box.center;
-            var corner = new Vector2(Mathf.Abs(offset.x) + extents.x, Mathf.Abs(offset.z) + extents.z);
-            useGroundFlow = !IsBoss && spec.hoverHeight <= 0f && corner.magnitude <= EnemyFlowField.Clearance;
             floorOffset = spec.hoverHeight - rest.min.y + .015f;
             if (spec.elite || IsBoss) session.Contours.Track(body, IsBoss);
             if (flashRemaining > 0f) SetHitFlash(0f);
@@ -286,6 +289,7 @@ namespace S.Battle
 
         void Place(Vector3 position, Quaternion rotation)
         {
+            ResetNavigation();
             lastSnowStep = position;
             desiredVelocity = facing = knockbackVelocity = obstacleNormal = strafe = Vector3.zero;
             strafeLeft = 0f;
@@ -474,6 +478,7 @@ namespace S.Battle
 
             float dt = Time.deltaTime;
             desiredVelocity = Vector3.zero;
+            crowdAgent.intent = Vector3.zero;
             TickStatus();
             if (dead || status.IsFrozen) return;
 
@@ -522,6 +527,10 @@ namespace S.Battle
                         float sMin = stats.StrafeMin > 0f ? stats.StrafeMin : .7f;
                         float sMax = stats.StrafeMax > 0f ? stats.StrafeMax : 1.35f;
                         strafeLeft = Random.Range(sMin, sMax);
+                        // Strafing overlaps cooldown. Scale the full cycle without retiming the release pose.
+                        float cycle = clip.length + Mathf.Max(cooldown, strafeLeft);
+                        float rate = session.IsChallenge ? RangedAttackRate * ChallengeRangedRateBonus : RangedAttackRate;
+                        cooldown = cycle / rate - clip.length;
                     }
                     Play(spec.walk);
                 }
@@ -555,11 +564,9 @@ namespace S.Battle
             }
             else
             {
-                var flow = session.EnemyFlow;
-                var direction = victim == null && flow != null && useGroundFlow
-                    ? flow.Steer(p, session.transform.position, forward)
-                    : forward;
-                Move(direction, dt);
+                if (victim == null && session.EnemyFlow is { } flow)
+                    Pursue(flow.For(spec), p, forward, distance, dt);
+                else Move(forward, dt);
                 Face(forward);
             }
         }
@@ -756,7 +763,7 @@ namespace S.Battle
             double lost = before - Hp;
             session.OnWeaponDamage(sourceFrame, (float)lost, Hp <= 0f, this, passiveButterfly);
             session.Hud?.ShowDamage(this, (float)lost, kind);
-            if (lost > 0 && Hp > 0f && !IsBoss && !spec.elite)
+            if (lost > 0 && Hp > 0f && !IsBoss)
                 session.Hud?.ShowEnemyHealth(this);
             if (kind == DamageKind.Plague)
                 session.RecordPlagueDamage(status.PlagueSources, status.PlagueLayers, lost);
@@ -766,6 +773,9 @@ namespace S.Battle
             // Keep the visual impulse independent of the hit-stun and knockback cooldowns.
             if (lost > 0)
                 motion.React(reactionDirection ?? impactDirection, kind, Armored, Hp <= 0f);
+            // Elemental damage can react visually without pushing or consuming the recoil cooldown.
+            if (kind is DamageKind.Lightning or DamageKind.Burn or DamageKind.Plague or DamageKind.Freeze)
+                impactDirection = Vector3.zero;
             impactDirection.y = 0f;
             if (!Armored && Hp > 0f && impactDirection.sqrMagnitude > .0001f && Time.time >= nextRecoilTime)
             {
@@ -807,7 +817,7 @@ namespace S.Battle
             motor.linearVelocity = Vector3.zero;
             motor.isKinematic = true;
             dropHeart = playerKill && session.RollHeartDrop(spec);
-            dropMagnet = playerKill && !IsBoss && session.RollMagnetDrop();
+            dropMagnet = playerKill && (IsBoss || session.RollMagnetDrop());
             if (playerKill) status.Death(session, this);
             session.EnemyDied(this, spec, playerKill);
             bool playDeath = spec.death;

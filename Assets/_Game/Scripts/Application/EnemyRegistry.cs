@@ -54,7 +54,7 @@ namespace S.AppServices
         int relocationCursor;
         Vector2? lastPlayerPosition;
         Vector2 travelDirection;
-        int bossFailures;
+        int bossFailures, bossRing;
         readonly SpawnPool bosses = new();
         EnemySpec bossSpec;
         int idleCount;
@@ -98,23 +98,31 @@ namespace S.AppServices
             if (Boss || bosses.TotalWeight == 0) return false;
             // Keep one choice through placement retries, including the fallback ring.
             bossSpec ??= bosses.Draw();
-            if (TryPlace(bossSpec, true)) { bossFailures = 0; return true; }
+            if (!NavigationReady(bossSpec)) return false;
+            if (TryPlace(bossSpec, true)) { bossFailures = bossRing = 0; return true; }
             if (++bossFailures < 12) return false;
             bossFailures = 0;
+            // Alternate the original centre ring with wider player-relative rings.
+            // Preserve the chosen boss and the minimum distance on all retries.
+            int ring = bossRing++ % 4;
+            var player = Planar(session.transform.position);
             for (int i = 0; i < 16; i++)
             {
-                var p = area.Centre + new Vector2(Mathf.Cos(i * .392699f), Mathf.Sin(i * .392699f)) * area.Radius * .5f;
+                float a = (i + bossRing * .381966f) * .392699f;
+                var p = (ring == 0 ? area.Centre : player) + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) *
+                    (ring == 0 ? area.Radius * .5f : 20f + ring * 7f);
                 if (!area.Contains(p, 1.5f)) continue;
                 var ray = new Ray(new Vector3(p.x, session.ground.bounds.max.y + 2, p.y), Vector3.down);
-                if ((p - new Vector2(session.transform.position.x, session.transform.position.z)).magnitude < 20 ||
-                    !session.ground.Raycast(ray, out var hit, 120) || SpawnBlocked(bossSpec, hit.point, Quaternion.identity)) continue;
+                if ((p - player).sqrMagnitude < 400f || !session.ground.Raycast(ray, out var hit, 120) ||
+                    !Connected(bossSpec, hit.point) || SpawnBlocked(bossSpec, hit.point, BossFacing(hit.point))) continue;
+                bossRing = 0;
                 var actor = SpawnAt(bossSpec, true, hit.point);
                 actor.EnterArena();
                 nightEnemies.Add(actor);
                 if (palette) palette.SetNight(true);
                 return true;
             }
-            Debug.LogWarning("首领备用落点被占用，继续尝试");
+            if (bossRing % 16 == 1) Debug.LogWarning($"首领 {bossSpec.model.name} 暂无可达落点，继续尝试，玩家位置 {player}");
             return false;
         }
         public bool TrySpawnRandomElite()
@@ -171,7 +179,7 @@ namespace S.AppServices
                     float angle = heading + Random.Range(-ForwardHalfAngle, ForwardHalfAngle) * Mathf.Deg2Rad;
                     if (!TrySpawnGround(player, angle, forward, out var point)) continue;
                     var rotation = Quaternion.LookRotation(new Vector3(player.x - point.x, 0f, player.z - point.z));
-                    if (Visible(point + Vector3.up) || !Connected(point) || SpawnBlocked(pair.Value, point, rotation)) continue;
+                    if (Visible(point + Vector3.up) || !Connected(pair.Value, point) || SpawnBlocked(pair.Value, point, rotation)) continue;
                     actor.HiddenSeconds = 0;
                     actor.Relocate(point, rotation);
                     break;
@@ -202,9 +210,33 @@ namespace S.AppServices
         // Direct crowd seeding must respect the same exclusions as an ordinary wave.
         public bool TrySpawn(EnemySpec spec) => spec != null && !spec.elite && TryPlace(spec, false);
 
+        // Measure once before checking any candidate. Keep the prepared model in
+        // the usual pool, without registering a live actor or consuming spawn RNG.
+        bool NavigationReady(EnemySpec spec)
+        {
+            if (spec.restBounds.size == Vector3.zero)
+            {
+                var obj = new GameObject(spec.model.name);
+                obj.SetActive(false);
+                var actor = obj.AddComponent<BattleEnemy>();
+                actor.Prepare(session, spec);
+                if (!idleModels.TryGetValue(spec, out var pool)) idleModels.Add(spec, pool = new Stack<BattleEnemy>());
+                pool.Push(actor);
+                idleCount++;
+            }
+            var flow = session.EnemyFlow;
+            return flow == null || flow.For(spec).Ready;
+        }
+
+        bool Connected(EnemySpec spec, Vector3 point) =>
+            session.EnemyFlow == null || session.EnemyFlow.For(spec).Reachable(point);
+
+        Quaternion BossFacing(Vector3 point) =>
+            Quaternion.LookRotation(Vector3.ProjectOnPlane(session.transform.position - point, Vector3.up));
+
         bool TryPlace(EnemySpec spec, bool asBoss)
         {
-            if (spec == null) return false;
+            if (spec == null || !NavigationReady(spec)) return false;
             var player = session.transform.position;
             for (int attempt = 0; attempt < 10; attempt++)
             {
@@ -219,16 +251,8 @@ namespace S.AppServices
 
                 if (asBoss && attempt < 7 && session.eyes && Physics.Linecast(session.eyes.transform.position,
                     point + Vector3.up, BattleSession.MapMask, QueryTriggerInteraction.Ignore)) continue;
-                bool measured = spec.restBounds.size != Vector3.zero;
-                if (measured && SpawnBlocked(spec, point, Quaternion.identity)) continue;
+                if (!Connected(spec, point) || SpawnBlocked(spec, point, asBoss ? BossFacing(point) : Quaternion.identity)) continue;
                 var actor = SpawnAt(spec, asBoss, point);
-                if (!measured && SpawnBlocked(spec, point, Quaternion.identity, actor))
-                {
-                    if (asBoss) Boss = null;
-                    else if (!spec.elite) RegularAlive--;
-                    Retire(actor, spec);
-                    continue;
-                }
                 if (asBoss) actor.EnterArena();
                 if (palette && (asBoss || spec.elite))
                 {

@@ -19,7 +19,7 @@ namespace S.Battle
         int[] stationNodes, shopNodes;
         int stationCursor, shopCursor;
         float retryStation, retryShop;
-        enum Site { Station, Chest, Shop }
+        enum Site { None, Station, Chest, Shop, Portal }
         readonly List<Animator> shops = new List<Animator>();
         readonly Dictionary<Animator, RunState.ShopStock> stocks = new Dictionary<Animator, RunState.ShopStock>();
         [SerializeField] Material stationGuideMaterial;
@@ -41,6 +41,7 @@ namespace S.Battle
         internal Transform Alternate { get; private set; }
         internal string AlternateMap { get; private set; }
         internal bool Opening => opening;
+        bool SuppliesEnabled => !game.IsPractice && !game.IsChallenge;
         internal int UnopenedChests => chests.Count + unplacedChests;
         int unplacedChests;
         Vector3 entry;
@@ -53,12 +54,18 @@ namespace S.Battle
         {
             get
             {
-                if (!nearby) return null;
+                if (nearbyKind == Site.Portal ? !game.CanExit : !nearby) return null;
                 var key = GameSettings.Key(GameAction.Interact);
                 var state = (Loc.Current, key, nearbyKind);
                 if (state == lastPrompt && prompt != null) return prompt;
                 lastPrompt = state;
-                string action = Loc.T(nearbyKind == Site.Chest ? "battle.chest" : nearbyKind == Site.Shop ? "battle.shop" : "battle.station");
+                string action = Loc.T(nearbyKind switch
+                {
+                    Site.Portal => "battle.enterPortal",
+                    Site.Chest => "battle.chest",
+                    Site.Shop => "battle.shop",
+                    _ => "battle.station"
+                });
                 return prompt = GameSettings.Caption(key) + "  " + action;
             }
         }
@@ -104,6 +111,13 @@ namespace S.Battle
 
         internal RunState.ShopStock Restore(Snapshot state)
         {
+            bossDeath = state.hasBossDeath ? state.bossDeath : (Vector3?)null;
+            if (state.exit)
+            {
+                string other = !game.FinalStage && game.CanOfferAlternate(state.alternateMap) ? state.alternateMap : null;
+                PlacePortals(state.portal, state.portalYaw, other, state.alternatePortal);
+            }
+            if (!SuppliesEnabled) return null;
             unplacedChests = state.unplaced;
             if (state.stationNodes is { Length: > 0 } && state.shopNodes is { Length: > 0 })
             {
@@ -120,12 +134,6 @@ namespace S.Battle
                 stationCursor = Math.Max(state.stations.Length, Array.FindAll(stationNodes, Due).Length);
                 shopCursor = Math.Max(state.shops.Length, Array.FindAll(shopNodes, Due).Length);
             }
-            bossDeath = state.hasBossDeath ? state.bossDeath : (Vector3?)null;
-            if (state.exit)
-            {
-                string other = !game.FinalStage && game.CanOfferAlternate(state.alternateMap) ? state.alternateMap : null;
-                PlacePortals(state.portal, state.portalYaw, other, state.alternatePortal);
-            }
             foreach (var position in state.stations) RegisterStation(Place(stationPrefab, position));
             foreach (var position in state.chests) DropChest(position);
             for (int i = 0; i < state.shops.Length; i++)
@@ -139,7 +147,7 @@ namespace S.Battle
             entry = owner.transform.position;
             area = arena;
             ref readonly var ec = ref GameDataCatalog.Current.Economy;
-            if (!owner.IsPractice)
+            if (SuppliesEnabled)
             {
                 var stage = owner.Director.Timeline.Stage;
                 shopNodes = Array.ConvertAll(stage.Shops, x => x + Random.Range(-3, 4));
@@ -191,7 +199,7 @@ namespace S.Battle
 
         internal void Tick(float dt, bool interact)
         {
-            if (!game.Safe && !game.Director.BossPhase && !game.IsPractice)
+            if (SuppliesEnabled && !game.Safe && !game.Director.BossPhase)
             {
                 if (stationPrefab) AdvanceSite(false, stationNodes, ref stationCursor, ref retryStation, dt);
                 if (shopPrefab) AdvanceSite(true, shopNodes, ref shopCursor, ref retryShop, dt);
@@ -210,6 +218,7 @@ namespace S.Battle
             }
 
             nearby = null;
+            nearbyKind = Site.None;
             float nearest = 2.5f * 2.5f;
             FindNearby(stations, Site.Station, ref nearest);
             FindNearby(chests, Site.Chest, ref nearest);
@@ -221,6 +230,7 @@ namespace S.Battle
                 if (primary || alternate)
                 {
                     nearby = null;
+                    nearbyKind = Site.Portal;
                     if (interact) game.Travel(alternate);
                     return;
                 }
@@ -456,7 +466,7 @@ namespace S.Battle
 
         internal void DropChest(Vector3 ground)
         {
-            if (chestPrefab) RegisterChest(Place(chestPrefab, ground));
+            if (SuppliesEnabled && chestPrefab) RegisterChest(Place(chestPrefab, ground));
         }
     }
 }

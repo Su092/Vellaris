@@ -21,14 +21,15 @@ namespace S.Battle
         readonly SpecialAmmoRow cfg;
         readonly Part kind;
         readonly Shot attack, skill;
-        readonly float interval, reach;
+        readonly float interval, reach, orbitSpeed;
+        internal Vector3 OrbitSlot { get; private set; }
         internal float Size => attack.Area;
         readonly Transform root;
         readonly SummonMotion motion;
         DashStrokes dashStrokes;
         readonly List<BattleEnemy> dashHits;
         BattleEnemy target;
-        Vector3 heading;
+        Vector3 heading, orbitCentre;
         double remainingLife;
         float searchIn, attackIn, dashIn, windup, dashLeft, exhausted;
         bool bracing;
@@ -63,6 +64,10 @@ namespace S.Battle
             if (kind != Part.MushroomCore) skill = shot.SummonAttack(id, cfg, special: true);
             interval = cfg.TickInterval / Mathf.Max(1f, shot.SummonRate);
             reach = cfg.EffectRadius * Size;
+            orbitSpeed = shot.SummonOrbitSpeed;
+            orbitCentre = session.transform.position;
+            if (orbitSpeed > 0f)
+                OrbitSlot = PartFlight.SummonOrbitOffset(point - orbitCentre, game.transform.forward, 0f);
             root = new GameObject(kind.ToString()).transform;
             root.position = point;
             root.localScale = Vector3.one * Size;
@@ -107,6 +112,13 @@ namespace S.Battle
             }
             var previous = Position;
             bool rushing = dashLeft > 0f;
+            if (orbitSpeed > 0f)
+            {
+                // Keep the slot moving even when blocked or committed to a ram attack.
+                OrbitSlot = PartFlight.SummonOrbitOffset(OrbitSlot, game.transform.forward, orbitSpeed * dt);
+                if (!rushing && windup <= 0f) Orbit(dt);
+                orbitCentre = game.transform.position;
+            }
             searchIn -= dt;
             dashIn -= dt;
             attackIn -= dt;
@@ -157,7 +169,9 @@ namespace S.Battle
                 delta.y = 0f;
                 float distance = delta.magnitude;
                 Vector3 dir = distance > .001f ? delta / distance : root.forward;
-                if (found || distance > 2f)
+                if (!found && orbitSpeed > 0f && (Position - previous).sqrMagnitude > .00001f)
+                    dir = Vector3.ProjectOnPlane(Position - previous, Vector3.up).normalized;
+                if ((found || distance > 2f) && dir.sqrMagnitude > .0001f)
                     root.rotation = Quaternion.RotateTowards(root.rotation, Quaternion.LookRotation(dir), dt * 640f);
 
                 if (found && kind == Part.RamCore && dashIn <= ChargeTime + .0001f)
@@ -168,13 +182,16 @@ namespace S.Battle
                 }
                 else
                 {
-                    float stop = !found ? 2f : kind == Part.RamCore ? 1.1f : kind == Part.MushroomCore ? 5.2f : .64f;
-                    float retreat = !found ? 0f : kind == Part.MushroomCore ? -.8f : -.35f;
-                    var drive = dir * Mathf.Clamp((distance - stop) * 3f, retreat, 1f) + game.Summons.Separation(this);
-                    if (drive.sqrMagnitude > .003f)
+                    if (orbitSpeed <= 0f)
                     {
-                        float speed = kind == Part.RamCore ? 3.8f : 3.05f;
-                        Move(Vector3.ClampMagnitude(drive, 1f) * (speed * dt), false);
+                        float stop = !found ? 2f : kind == Part.RamCore ? 1.1f : kind == Part.MushroomCore ? 5.2f : .64f;
+                        float retreat = !found ? 0f : kind == Part.MushroomCore ? -.8f : -.35f;
+                        var drive = dir * Mathf.Clamp((distance - stop) * 3f, retreat, 1f) + game.Summons.Separation(this);
+                        if (drive.sqrMagnitude > .003f)
+                        {
+                            float speed = kind == Part.RamCore ? 3.8f : 3.05f;
+                            Move(Vector3.ClampMagnitude(drive, 1f) * (speed * dt), false);
+                        }
                     }
                     if (attackIn <= (kind == Part.RamCore ? Mathf.Min(Windup, interval) : 0f) + .0001f)
                     {
@@ -214,6 +231,19 @@ namespace S.Battle
             }
         }
 
+        void Orbit(float dt)
+        {
+            Vector3 radial = Position - orbitCentre;
+            radial.y = 0f;
+            float travel = orbitSpeed * dt;
+            Vector3 step = game.transform.position - orbitCentre;
+            step.y = 0f;
+            // A clear path takes exactly one arc step. Allow bounded catch-up after a detour.
+            step += Vector3.ClampMagnitude(OrbitSlot - radial, 1.5f * travel);
+            step += game.Summons.Separation(this) * travel;
+            Move(step, false);
+        }
+
         void Dash(float dt)
         {
             float remaining = Mathf.Min(dashLeft, dt * DashSpeed);
@@ -244,7 +274,16 @@ namespace S.Battle
             {
                 if (dash) return false;
                 Vector3 tangent = Vector3.Cross(Vector3.up, hit.normal).normalized;
-                step = tangent * (Vector3.Dot(tangent, dir) < 0f ? -length : length);
+                if (orbitSpeed > 0f)
+                {
+                    // Slide toward the advancing slot, checking the slide against adjoining walls.
+                    step = Vector3.Project(step, tangent);
+                    if (step.sqrMagnitude < .00000001f) return false;
+                    if (Physics.SphereCast(Aim, .19f * Size, step.normalized, out var corner, step.magnitude,
+                        BattleSession.MapMask, QueryTriggerInteraction.Ignore) && corner.collider != game.ground)
+                        step = step.normalized * Mathf.Max(0f, corner.distance - .001f);
+                }
+                else step = tangent * (Vector3.Dot(tangent, dir) < 0f ? -length : length);
             }
             Vector3 next = Position + step;
             var p = game.ClampToMap(new Vector2(next.x, next.z), .27f * Size);
