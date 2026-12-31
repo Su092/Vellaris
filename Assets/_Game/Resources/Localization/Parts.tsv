@@ -186,7 +186,7 @@ part.Duration.detail	子彈持續時間和效果持續時間 +{0}%。	Projectile
 part.QuickReload.name	換拍	Upbeat
 part.QuickReload.tag	全槍 · 換彈	Weapon · Reload
 part.QuickReload.simple	換彈速度提高。	Increases reload speed.
-part.QuickReload.detail	換彈速度 -{0}%。	Reload speed -{0}%.
+part.QuickReload.detail	換彈速度 +{0}%。	Reload speed +{0}%.
 part.Lucky.name	幸運星	Lucky Star
 part.Lucky.tag	全槍 · 幸運	Weapon · Luck
 part.Lucky.simple	提高幸運一擊率，冰封狀態額外提高。	Boosts lucky hit chance, with an extra bonus against frozen enemies.
@@ -214,7 +214,7 @@ part.Fireworks.detail	每次換彈時，向周圍敵人發射 {0} 枚追蹤彈�
 part.ShortMag.name	短促強音	Staccato
 part.ShortMag.tag	全槍 · 短匣	Weapon · Clip
 part.ShortMag.simple	彈藥容量減半，換彈速度提高，最終傷害提高。	Halves ammo capacity but increases reload speed and final damage.
-part.ShortMag.detail	彈藥容量減半，換彈速度 -{0}%，最終傷害 +{1}%。	Halve ammo capacity. Reload speed -{0}%, final damage +{1}%.
+part.ShortMag.detail	彈藥容量減半，換彈速度 +{0}%，最終傷害 +{1}%。	Halve ammo capacity. Reload speed +{0}%, final damage +{1}%.
 part.Refill.name	續杯	Refill
 part.Refill.tag	全槍 · 後備	Weapon · Reserve
 part.Refill.simple	武器處於後備時會自動換彈，再次切出來時獲得持續 {0}s 時間的傷害提高。	Reloads while holstered. Gain bonus damage for {0}s after switching back.
