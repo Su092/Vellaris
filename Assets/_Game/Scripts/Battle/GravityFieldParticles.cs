@@ -7,6 +7,9 @@ namespace S.Battle
     internal sealed class GravityFieldParticles
     {
         internal const float CollapseTime = .28f;
+        // The largest variant on the unit sphere peaks below 0.43 m radius at
+        // normal scale, including opening overshoot and breathing.
+        internal static float CoreRadius(float areaScale) => .45f * areaScale;
         const int HitLimit = 12, FlightCount = 4;
         const int Capacity = 24 + 6 * 6 + HitLimit * 2;
         const float Tau = 2f * Mathf.PI;

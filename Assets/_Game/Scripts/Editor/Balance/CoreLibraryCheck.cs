@@ -481,6 +481,19 @@ namespace S.EditorTools.Balance
                 }
             }
 
+            foreach (var core in Parts.Available.Where(Parts.IsBullet))
+            {
+                var parent = Fire(Build(Item(Part.Trail), Item(Part.ReturnShot), Item(Part.Pierce),
+                    Item(Part.Split, 2), Item(core, 2), Item(Part.ImpactRelay), Item(Part.DewCore)));
+                parent.StartFlight();
+                var child = parent.ForSplit(10f, null);
+                child.StartFlight();
+                Check(parent.CanSplit && !child.CanSplit && !child.Fragment && child.Kind == core &&
+                    child.Level == 2 && Close(child.Damage, 3.5f) && child.Pierce == parent.Pierce &&
+                    child.Effects == parent.Effects && child.Links == parent.Links && child.RelayUses == parent.RelayUses &&
+                    child.Progress != null && child.Progress != parent.Progress &&
+                    child.TrailKey != null && child.TrailKey != parent.TrailKey, "Split inheritance " + core);
+            }
             var stackedSplit = Fire(Build(Item(Part.Split, 3), Item(Part.Split), Item(Part.DewCore)));
             Check(stackedSplit.Effects.SplitCount == 3 && Close(stackedSplit.Effects.SplitRatio, .5f) &&
                 Close(stackedSplit.Damage, baseDamage * 1.15f), "Split should keep the highest tier and original damage");

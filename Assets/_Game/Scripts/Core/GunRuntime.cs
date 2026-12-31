@@ -30,7 +30,23 @@ namespace S.Core
         public float Damage, Speed, Radius, Range, RangeBonus, Area, Duration, Spread, OrbitSpeed;
         public float Life, BeamFraction, SidePelletScale;
         internal ShotEffects Effects;
-        internal bool Fragment, Returned, Prepaid, FixedAim, PassiveButterfly;
+        internal bool Fragment, SplitChild, Returned, Prepaid, FixedAim, PassiveButterfly;
+        internal object SplitHost;
+        internal bool CanSplit => !Fragment && !SplitChild && Effects?.SplitCount > 0;
+
+        internal Shot ForSplit(float impactDamage, object host)
+        {
+            // Copy this hit's payload and relay budget, not the whole firing sequence.
+            var child = this;
+            child.SplitChild = true;
+            child.SplitHost = host;
+            child.Damage = impactDamage * Effects.SplitRatio;
+            child.Burst = child.Pellets = 1;
+            child.Progress = null;
+            child.TrailKey = null;
+            return child;
+        }
+
         internal ShotProgress Progress;
         // Owned by one trigger, shared by its pellets, replays and downstream cores.
         // A flight can restart (return shot, laser burst) without resetting these counts.

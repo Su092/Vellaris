@@ -29,6 +29,7 @@ namespace S.Battle
         ButterflyFlight butterfly;
         bool searching;
         GravityFieldParticles gravityTrail;
+        Vector3? gravityLanding;
         Vector3 arcVelocity;
         float arcGravity;
         bool twinBall;
@@ -69,8 +70,8 @@ namespace S.Battle
         }
 
         public static void Launch(BattleSession session, Vector3 start, Vector3 direction, Shot shot, bool friendly, WaterDropRound payload = null, TwinContacts twins = null, BattleEnemy initialTarget = null,
-            Collider ignore = null, float butterflyRange = 0f, Shot splitModel = default,
-            Vector3 splitEnd = default, float splitHeight = 0f)
+            Collider ignore = null, float butterflyRange = 0f,
+            Vector3 splitEnd = default, float splitHeight = 0f, float splitDuration = 0f)
         {
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new BattleFrameTrace.Span(FrameTask.Shot);
@@ -97,9 +98,7 @@ namespace S.Battle
             var filter = p.GetComponent<MeshFilter>();
             var surface = p.GetComponent<Renderer>();
             p.searching = butterflyRange > 0f;
-            if (shot.Trajectory == Part.Split)
-                session.AmmoArt.BindReplica(splitModel, filter, surface, shot.Radius * 2.1f);
-            else if (friendly && shot.Kind == Part.Lance)
+            if (friendly && shot.Kind == Part.Lance)
                 p.lanceWake = session.AmmoArt.Lances.Begin(filter, surface, start, shot.Radius, shot.VisualVariant);
             else if (friendly && shot.Kind == Part.Butterfly)
             {
@@ -146,8 +145,8 @@ namespace S.Battle
                 p.wake ??= new ProjectileWake(p.transform, session.AmmoArt.EnergyStroke);
                 p.wake.Begin(start, shot, p.searching);
             }
-            if (friendly && shot.SummonCore != null ||
-                p.twinBall && shot.Trajectory != Part.Orbit && shot.Trajectory != Part.Homing && shot.Trajectory != Part.Split)
+            if (splitDuration <= 0f && (friendly && shot.SummonCore != null ||
+                p.twinBall && shot.Trajectory != Part.Orbit && shot.Trajectory != Part.Homing))
                 p.StartArc(start);
             else p.arcGravity = 0f;
             if (friendly && shot.Kind == Part.Gravity)
@@ -159,9 +158,19 @@ namespace S.Battle
                 p.gravityTrail.Fly(0f);
             }
             p.flight.Reset(p.searching ? null : initialTarget);
-            if (shot.Trajectory == Part.Split) p.flight.BeginSplit(start, splitEnd, splitHeight, shot.Life);
             p.remaining = shot.Range;
             p.lifetime = shot.Life > 0f ? shot.Life : shot.Range / Mathf.Max(.01f, shot.Speed);
+            if (splitDuration > 0f)
+            {
+                p.flight.BeginSplit(start, splitEnd, splitHeight, splitDuration);
+                p.remaining = shot.Kind == Part.Gravity ? float.PositiveInfinity : 8f;
+                if (shot.Kind == Part.Gravity)
+                {
+                    p.gravityLanding = splitEnd;
+                    session.ReserveGravitySite(p, splitEnd, shot.Area);
+                }
+                p.lifetime = splitDuration;
+            }
         }
 
         internal static ObjectPool<T> CreatePool<T>(string name, Material material, Mesh mesh = null) where T : Component
@@ -218,6 +227,11 @@ namespace S.Battle
             if (searching) butterfly.Clear();
             wake?.End();
             if (friendly && shot.Kind == Part.Gravity) gravityTrail?.Deactivate();
+            if (gravityLanding.HasValue)
+            {
+                session.ReleaseGravitySite(this);
+                gravityLanding = null;
+            }
             searching = false;
             dew = false;
             twins = null;
@@ -255,7 +269,9 @@ namespace S.Battle
                 if (dir.sqrMagnitude > 0f)
                 {
                     transform.rotation = Quaternion.LookRotation(dir);
-                    if (Sweep(start, dir, step.magnitude)) { Retire(); return; }
+                    // Split wells follow a map-checked arc. An enemy crossing it must not
+                    // detonate several orbs together before they reach their reserved sites.
+                    if (!gravityLanding.HasValue && Sweep(start, dir, step.magnitude)) { Retire(); return; }
                     transform.position = start + step;
                     PartGrass(start, transform.position);
                     lanceWake?.Follow(transform.position, dir, shot.Radius, age);
@@ -286,7 +302,7 @@ namespace S.Battle
                 if (lanceWake != null)
                     session.AmmoArt.Lances.Drop(transform.position, forward, shot.Radius, lanceWake.Defeats);
                 if (shot.Kind == Part.Gravity && contacts.Count == 0)
-                    session.Contact(shot, null, transform.position, Vector3.up, forward, shot.Damage);
+                    session.Contact(shot, null, gravityLanding ?? transform.position, Vector3.up, forward, shot.Damage);
                 else session.Combat.ReturnOnce(shot, transform.position, -forward);
             }
             Retire();

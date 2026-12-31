@@ -99,7 +99,7 @@ namespace S.AppServices
             if (direct || killed) session.Hud.ConfirmHit(target.IsDead);
             if (killed) OnKill(shot, point, dir);
             else if (target.IsBoss) TriggerLinks(shot, point, -dir, dir, false, false, target);
-            if (direct && !suppressSplit && !shot.Fragment && fx?.SplitCount > 0)
+            if (direct && !suppressSplit && shot.CanSplit)
             {
                 // A bouncing shot shares one fragment's damage across its initial split.
                 bool bounces = fx.Bounces > 0 || (shot.IsBeam && fx.BeamHops > 0);
@@ -136,7 +136,7 @@ namespace S.AppServices
             float brushRadius = Mathf.Clamp(.53f + shot.Radius * 3f, .55f, 1.4f);
             session.AmmoArt.Gusts?.Wave(point, brushRadius, shot.Fragment ? .48f : .79f, .12f);
             if (actor) HitTarget(shot, actor, point, impactDirection ?? dir, damage, directDamage);
-            if (!actor && normal.y > 0f && !shot.Fragment && shot.Effects?.SplitCount > 0)
+            if (!actor && normal.y > 0f && shot.CanSplit)
                 session.SplitOnHit(shot, point, normal, null, damage);
             Impact(shot, actor, point, normal, dir, damage);
             if (actor) Chain(shot, actor, point, damage);
@@ -190,7 +190,7 @@ namespace S.AppServices
             GravityFieldParticles gravity = null)
         {
             // The detonation is one impact even when the area contains several actors.
-            if (!shot.Fragment && shot.Effects?.SplitCount > 0)
+            if (shot.CanSplit)
                 session.SplitOnHit(shot, point, normal, null, damage / shot.Effects.SplitCount);
             Impact(shot, null, point, normal, dir, damage, gravity);
             ReturnOnce(shot, point, normal);
@@ -269,6 +269,7 @@ namespace S.AppServices
             shot.Damage *= shot.ReturnDamage;
             shot.ReturnDamage = 0f;
             shot.Returned = true;
+            shot.SplitHost = null;
             shot.Burst = shot.Pellets = 1;
             var origin = point + normal * (shot.Radius + .025f);
             var dir = (session.PlayerAimPosition - origin).normalized;
@@ -332,6 +333,7 @@ namespace S.AppServices
             float pullSpeed = sp.ExtraParam;
             float radius = sp.EffectRadius * shot.Area;
             field ??= OpenField(point, radius, shot.Area);
+            session.ReserveGravitySite(field, point, shot.Area);
             var core = factory.AcquirePooledModel(session.AmmoArt, session.ground.transform,
                 "GravityWellCore", "引力黑洞", point, Quaternion.identity, .64f * shot.Area);
             float age = 0f;
@@ -379,6 +381,7 @@ namespace S.AppServices
             }
             finally
             {
+                session.ReleaseGravitySite(field);
                 factory.ReleasePooledModel("GravityWellCore", core);
                 factory.ReleaseGravityField(field);
             }

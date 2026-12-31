@@ -124,7 +124,7 @@ namespace S.Battle
                 {
                     var hit = scope.Buffer[i];
                     hit.collider.TryGetComponent<BattleEnemy>(out var actor);
-                    if (actor && actor.IsDead) continue;
+                    if (actor && (actor.IsDead || ReferenceEquals(actor, shot.SplitHost))) continue;
                     if (pulse)
                     {
                         session.Contact(shot, actor, hit.point, hit.normal, dir, shot.Damage);

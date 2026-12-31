@@ -234,7 +234,7 @@ part.Steady.detail	站立不動射擊時有 {0}% 機率不消耗彈藥，造成�
 part.Split.name	分裂	Split
 part.Split.tag	右側 · 分裂	Right · Split
 part.Split.simple	右側一枚核心，攻擊命中後分裂為 {0} 枚子彈造成傷害。	On impact, the core to the right splits into {0} damaging shots.
-part.Split.detail	右側一枚核心，攻擊命中後分裂為 {0} 枚子彈造成 {1}% 傷害。範圍爆炸或帶彈射的直擊只分裂一次，三枚共用一枚的傷害。彈射命中不再分裂。	On impact, the core to the right splits into {0} shots that each deal {1}% damage. Area bursts and bouncing shots split once, sharing one fragment’s damage among all three. Ricochets cannot split again.
+part.Split.detail	右側一枚核心，攻擊命中後分裂為 {0} 枚子彈造成 {1}% 傷害。	On impact, the core to the right splits into {0} shots that each deal {1}% damage.
 part.RamCore.name	小羊	Ram
 part.RamCore.tag	核心 · 召喚	Core · Summon
 part.RamCore.simple	召喚小羊協助戰斗，小羊會周期沖鋒攻擊大范圍敵人，至多召喚 {0} 只存在 {1}s。	Summon rams that periodically charge through groups of enemies. Up to {0} rams, each lasting {1}s.

@@ -231,7 +231,8 @@ namespace S.Battle
             {
                 var c = contacts[i];
                 if (c.gameObject.layer != BattleSession.EnemyLayer) { map = true; continue; }
-                if (c.TryGetComponent<BattleEnemy>(out var enemy) && enemy.Hp > 0f && !struck.Contains(enemy))
+                if (c.TryGetComponent<BattleEnemy>(out var enemy) && enemy.Hp > 0f &&
+                    !ReferenceEquals(enemy, shot.SplitHost) && !struck.Contains(enemy))
                     candidates.Add(new Candidate { collider = c, enemy = enemy, fraction = float.PositiveInfinity });
             }
             if (!map && candidates.Count == 0) return;

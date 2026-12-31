@@ -13,6 +13,9 @@ namespace S.Battle
         Vector3 splitStart, splitEnd;
         float splitHeight, splitProgress, splitDuration;
 
+        internal static Vector3 SplitPoint(Vector3 start, Vector3 end, float height, float t) =>
+            Vector3.Lerp(start, end, t) + Vector3.up * (4f * height * t * (1f - t));
+
         internal void BeginSplit(Vector3 start, Vector3 end, float height, float duration)
         {
             splitStart = start;
@@ -22,7 +25,11 @@ namespace S.Battle
             splitProgress = 0f;
         }
 
-        public void Reset(BattleEnemy initialTarget = null) => locked = initialTarget;
+        public void Reset(BattleEnemy initialTarget = null)
+        {
+            locked = initialTarget;
+            splitDuration = 0f;
+        }
 
         internal static Vector3 TurnTowards(Vector3 forward, Vector3 desired, float dt)
         {
@@ -32,15 +39,16 @@ namespace S.Battle
 
         public Vector3 Step(BattleSession game, Shot shot, Vector3 point, Vector3 forward, float speed, float dt)
         {
+            // Only this flight uses the split arc. Returns retain the core's trajectory.
+            if (splitDuration > 0f)
+            {
+                if (locked && locked.isActiveAndEnabled && !locked.IsDead &&
+                    (locked.Aim - splitStart).sqrMagnitude <= 36f) splitEnd = locked.Aim;
+                splitProgress = Mathf.Min(1f, splitProgress + dt / splitDuration);
+                return SplitPoint(splitStart, splitEnd, splitHeight, splitProgress) - point;
+            }
             switch (shot.Trajectory)
             {
-                case Part.Split:
-                    // Track only the assigned local target. Keep the last landing point if it dies.
-                    if (locked && locked.isActiveAndEnabled && !locked.IsDead &&
-                        (locked.Aim - splitStart).sqrMagnitude <= 36f) splitEnd = locked.Aim;
-                    splitProgress = Mathf.Min(1f, splitProgress + dt / splitDuration);
-                    float t = splitProgress;
-                    return Vector3.Lerp(splitStart, splitEnd, t) + Vector3.up * (4f * splitHeight * t * (1f - t)) - point;
                 case Part.Homing:
                     if (shot.Fragment)
                     {

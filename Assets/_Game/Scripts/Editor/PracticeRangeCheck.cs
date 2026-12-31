@@ -150,6 +150,78 @@ public static class PracticeRangeCheck
         Check(game.Range.Combined.Total == 0 && game.FriendlyShots.CountActive == 0, "Split fallback acquired distant targets");
         Debug.Log("SPLIT PASS no local target");
 
+        game.Range.Reset();
+        var focus = Make(1, Part.Plague, Part.Split, Part.FocusCore);
+        game.Contact(focus, null, outside, Vector3.up, Vector3.down, 10f);
+        Check(game.FriendlyShots.CountActive == 0 && Near(targets[0].Meter.Total, 7.5f) &&
+            targets[0].Status.PlagueLayers == 3, "Split focus must hit immediately with attached status");
+        game.Contact(Make(1, Part.FocusCore), targets[0], targets[0].Aim, -direction, direction, 1f);
+        Check(Near(targets[0].Meter.Total, 7.5f + 1f + focus.FocusBurstRatio), "Split focus did not build marks");
+
+        game.Range.Reset();
+        Hit(focus, 10f);
+        Check(Near(center.Meter.Total, 10f) && Near(game.Range.Combined.Total, 17.5f) &&
+            targets[0].Meter.Total > 0 && targets[2].Meter.Total > 0, "Split beams stopped at their source target");
+
+        game.Range.Reset();
+        var laser = Make(1, Part.Split, Part.ChargeLaser);
+        Hit(laser, 10f);
+        Check(game.FriendlyShots.CountActive == 0, "Split laser fired droplets");
+        limit = Time.time + .85f;
+        while (Time.time < limit) yield return null;
+        Check(Near(center.Meter.Total, 10f) && Near(game.Range.Combined.Total, 10f + 7.5f * laser.BeamTicks) &&
+            targets[0].Meter.Total > 0 && targets[2].Meter.Total > 0,
+            $"Split laser pulses total={game.Range.Combined.Total} center={center.Meter.Total}");
+        Debug.Log("SPLIT PASS focus marks, status and laser pulses");
+
+        game.Range.Reset();
+        Vector3[] Wells() => Object.FindObjectsByType<ParticleSystem>()
+            .Where(p => p.name == "引力场粒子").Select(p => p.transform.position).ToArray();
+        void CheckWells(float areaScale, float fieldRadius)
+        {
+            var wells = Wells();
+            Check(wells.Length == 4 && game.FriendlyShots.CountActive == 0,
+                $"Expected four settled gravity fields, got {wells.Length}");
+            for (int i = 0; i < wells.Length; i++)
+                for (int j = 0; j < i; j++)
+                {
+                    var delta = Vector3.ProjectOnPlane(wells[i] - wells[j], Vector3.up);
+                    Check(delta.magnitude >= 2f * GravityFieldParticles.CoreRadius(areaScale) &&
+                        delta.magnitude < 2f * fieldRadius, $"Expected separate cores and overlapping fields, distance={delta.magnitude}");
+                }
+        }
+
+        var gravity = Make(1, Part.Split, Part.Gravity);
+        game.Contact(gravity, null, floor, Vector3.up, Vector3.down, 12f);
+        Check(game.FriendlyShots.CountActive == 3, "Split gravity must launch three orbs");
+        float started = Time.time;
+        while (Time.time < started + 1f) yield return null;
+        CheckWells(gravity.Area, 4f);
+        while (Time.time < started + 4.25f) yield return null;
+        // All four fields cover the centre. The three children share 25% of the original hit.
+        Check(Near(center.Meter.Total, (12f + 3f) * 2.5f) && Wells().Length == 0,
+            $"Overlapping gravity impacts and ticks, total={center.Meter.Total}");
+
+        game.Range.Reset();
+        var remote = game.GroundBelow(center.transform.position - game.transform.right * 5.15f);
+        game.Contact(gravity, null, remote, Vector3.up, Vector3.down, 12f);
+        started = Time.time;
+        while (Time.time < started + 1f) yield return null;
+        CheckWells(gravity.Area, 4f);
+        while (Time.time < started + 4.25f) yield return null;
+        Check(Near(center.Meter.Total, 2.5f), $"One child well impact and three ticks, total={center.Meter.Total}");
+
+        game.Range.Reset();
+        var wide = Make(3, Part.Caliber, Part.Split, Part.Gravity);
+        Hit(wide, 12f);
+        started = Time.time;
+        while (Time.time < started + 1f) yield return null;
+        CheckWells(wide.Area, 5f * wide.Area);
+        while (Time.time < started + 6.25f) yield return null;
+        Check(Near(center.Meter.Total, (12f + 6f) * 3.5f) && Wells().Length == 0,
+            "Wide split gravity should clear its sites after the last tick");
+        Debug.Log("SPLIT PASS separate gravity cores, overlapping damage, child ticks and enlarged radius");
+
         foreach (var kind in new[] { Part.FocusCore, Part.ChargeLaser })
         {
             game.Range.Reset();
@@ -171,7 +243,9 @@ public static class PracticeRangeCheck
         Check(game.FriendlyShots.CountActive == 3, "Ricochets must not repeat the split");
         limit = Time.time + .7f;
         while (Time.time < limit) yield return null;
-        Check(Near(game.Range.Combined.Total, 33.5f), "Shared split damage on bouncing shots");
+        // The shared 3.5 damage also bounces twice, just like the initial hit.
+        Check(Near(game.Range.Combined.Total, (10f + 3.5f) * 3f) && game.FriendlyShots.CountActive == 0,
+            "Split children must bounce without splitting again");
         game.Range.Reset();
         var marked = Make(1, Part.Burn, Part.Wildfire, Part.Plague, Part.Freeze, Part.Icicle, Part.DewCore);
         for (int i = 0; i < 5; i++) Hit(marked, 2f);

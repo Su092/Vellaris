@@ -164,13 +164,96 @@ namespace S.Battle
             }
         }
 
+        // Reserve only the visible sphere, including its opening pulse. The pull and
+        // damage circles can overlap. A flying orb holds its site until the well opens.
+        readonly Dictionary<object, (Vector3 center, float coreRadius)> gravitySites = new();
+        internal void ReserveGravitySite(object owner, Vector3 center, float areaScale) =>
+            gravitySites[owner] = (center, GravityFieldParticles.CoreRadius(areaScale));
+        internal void ReleaseGravitySite(object owner) => gravitySites.Remove(owner);
+
+        const float GravityGap = .3f;
+
+        bool GravitySiteFree(Vector3 point, float coreRadius)
+        {
+            if (area && !area.Contains(new Vector2(point.x, point.z), .25f)) return false;
+            foreach (var site in gravitySites.Values)
+            {
+                float min = site.coreRadius + coreRadius + GravityGap;
+                float dx = point.x - site.center.x, dz = point.z - site.center.z;
+                if (dx * dx + dz * dz < min * min) return false;
+            }
+            return true;
+        }
+
+        bool FindGravityLanding(Vector3 start, Vector3 center, Vector3 axis, float coreRadius,
+            float height, out Vector3 end)
+        {
+            var bounds = ground.bounds;
+            // Leave room to see the four cores. Try a tighter ring near walls before spreading out.
+            for (int ring = 0; ring < 4; ring++)
+            {
+                float minimum = 2f * coreRadius + GravityGap;
+                float distance = minimum * (ring == 0 ? 1.5f : ring == 1 ? 1f : ring);
+                for (int i = 0; i < 24; i++)
+                {
+                    float angle = ((i + 1) / 2) * (i % 2 == 0 ? -15f : 15f);
+                    var candidate = center + Quaternion.AngleAxis(angle, Vector3.up) * axis * distance;
+                    if (!GravitySiteFree(candidate, coreRadius)) continue;
+                    candidate.y = bounds.max.y + 1f;
+                    if (!ground.Raycast(new Ray(candidate, Vector3.down), out var hit, bounds.size.y + 2f)) continue;
+                    end = hit.point;
+                    // Test terrain and walls along the arc, leaving enemy contacts for the landing.
+                    var last = start;
+                    bool blocked = false;
+                    for (int step = 1; step <= 6; step++)
+                    {
+                        var next = PartFlight.SplitPoint(start, end, height, step / 6f);
+                        if (step == 6) next += Vector3.up * .05f;
+                        if (Physics.Linecast(last, next, MapMask, QueryTriggerInteraction.Ignore))
+                        {
+                            blocked = true;
+                            break;
+                        }
+                        last = next;
+                    }
+                    if (!blocked) return true;
+                }
+            }
+            end = default;
+            return false;
+        }
+
+        void SplitGravity(Shot child, Vector3 point, Vector3 normal)
+        {
+            var start = point + normal * (child.Radius + .05f);
+            float coreRadius = GravityFieldParticles.CoreRadius(child.Area);
+            float height = Mathf.Clamp(1.2f * child.Area, 1f, 3f);
+            var target = Combat.Nearest(start, child.Effects.SplitRadius);
+            var axis = Vector3.ProjectOnPlane(target ? target.Aim - point : transform.forward, Vector3.up).normalized;
+            if (axis.sqrMagnitude < .001f) axis = Vector3.forward;
+            for (int i = 0; i < child.Effects.SplitCount; i++)
+            {
+                var spoke = Quaternion.AngleAxis(i * 360f / child.Effects.SplitCount, Vector3.up) * axis;
+                if (!FindGravityLanding(start, point, spoke, coreRadius, height, out var end)) break;
+                child.StartFlight();
+                float duration = Mathf.Clamp(Vector3.Distance(start, end) / child.Speed, .38f, .85f);
+                BattleProjectile.Launch(this, start, (end - start).normalized, child, true,
+                    splitEnd: end, splitHeight: height, splitDuration: duration);
+            }
+        }
+
         internal void SplitOnHit(Shot shot, Vector3 point, Vector3 normal, BattleEnemy host, float damage)
         {
             var fx = shot.Effects;
-            // Copy only the original look. Fragments cannot split, relay or summon again.
-            var child = Fragment(shot.SourceFrame, damage * fx.SplitRatio, 16f, .5f, shot.Area);
-            child.Trajectory = Part.Split;
-            child.SummonerId = shot.SummonerId;
+            var child = shot.ForSplit(damage, host);
+            if (child.Kind == Part.Gravity)
+            {
+                SplitGravity(child, point, normal);
+                return;
+            }
+            // Melee summon attacks have no projectile dimensions of their own.
+            if (child.Radius <= 0f) child.Radius = .085f * child.Area;
+            var twins = child.Kind == Part.TwinLeaf ? new TwinContacts() : null;
             var origin = host ? point : point + normal * (child.Radius + .025f);
             var ignore = host ? host.GetComponent<Collider>() : null;
             using var rental = UnityEngine.Pool.ListPool<BattleEnemy>.Get(out var targets);
@@ -210,11 +293,26 @@ namespace S.Battle
                         end = floor.point;
                     else end.y -= 1f;
                 }
-                child.Life = .36f + .035f * i;
+                Vector3 dir = target ? end - start : radial + Vector3.up * .25f;
+                dir = dir.sqrMagnitude > .001f ? dir.normalized : Vector3.up;
+
+                // These cores own their casts, collision and timing. A non-muzzle meteor
+                // falls at its origin, so launch it at the selected landing point.
+                if (child.IsBeam || child.Kind == Part.HornCore || child.Kind == Part.GrenadeCore ||
+                    child.Kind == Part.Bubble || child.Kind == Part.Meteor)
+                {
+                    Emit(child, child.Kind == Part.Meteor ? end : start, dir, false, false);
+                    continue;
+                }
+
+                // Split an individual petal or leaf, without firing the entire volley again.
+                child.StartFlight();
+                if (twins != null) child.ChildIndex = (shot.ChildIndex + i) % 2;
+                if (child.Kind == Part.Magnet) child.Positive = specialAmmo.NextPole();
+                bool arc = child.Trajectory == default && child.Pierce == 0 && child.Kind != Part.Lance;
                 float height = .75f + .22f * i + .18f * Mathf.Abs(lane);
-                Vector3 dir = target ? (end - start).normalized : radial + Vector3.up * .25f;
-                BattleProjectile.Launch(this, start, dir.sqrMagnitude > .001f ? dir.normalized : Vector3.up,
-                    child, true, initialTarget: target, ignore: ignore, splitModel: shot, splitEnd: end, splitHeight: height);
+                BattleProjectile.Launch(this, start, dir, child, true, twins: twins, initialTarget: target,
+                    ignore: ignore, splitEnd: end, splitHeight: height, splitDuration: arc ? .36f + .035f * i : 0f);
             }
         }
 
@@ -272,6 +370,7 @@ namespace S.Battle
                 for (int i = 0; i < nearby.Count; i++)
                 {
                     if (!nearby.Buffer[i].TryGetComponent<BattleEnemy>(out var e) || e.Hp <= 0 ||
+                        ReferenceEquals(e, shot.SplitHost) ||
                         next.TryGetValue(e, out float ready) && time < ready) continue;
                     next[e] = time + spec.TickInterval;
                     bubble.Press(time, e.Aim - point);

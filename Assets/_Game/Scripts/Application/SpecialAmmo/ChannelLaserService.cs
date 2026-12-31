@@ -274,7 +274,7 @@ namespace S.AppServices.SpecialAmmoServices
                 for (int i = 0; i < scope.Count; i++)
                 {
                     var hit = scope.Buffer[i];
-                    if (!hit.collider.TryGetComponent<BattleEnemy>(out var e)) continue;
+                    if (!hit.collider.TryGetComponent<BattleEnemy>(out var e) || ReferenceEquals(e, shot.SplitHost)) continue;
                     if (e.Hp > 0f)
                         game.ModifierArt.LaserHit(game.AmmoArt, hit.point, hit.normal, shot.BeamFraction, shot.Radius);
                     game.Contact(shot, e, hit.point, hit.normal, dir, shot.Damage);
