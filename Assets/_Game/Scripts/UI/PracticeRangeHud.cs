@@ -11,8 +11,64 @@ namespace S.Battle.UI
         readonly RectTransform root;
         GameSettings shownSettings;
         GameLanguage shownLanguage;
-        readonly Text[] labels;
-        readonly double[] values;
+        readonly TargetLabel[] labels;
+
+        // VellarisDigits has no Chinese or DPS glyphs. Keep both numbers on the
+        // original template and draw only their captions with the UI font.
+        sealed class TargetLabel
+        {
+            internal readonly RectTransform Plate;
+            readonly Text total, dps, totalLabel, dpsLabel;
+            (double total, double dps, GameLanguage language) shown;
+
+            internal TargetLabel(Text template, RectTransform parent, int index)
+            {
+                Plate = (RectTransform)new GameObject("单靶 " + (index + 1), typeof(RectTransform)).transform;
+                Plate.gameObject.layer = template.gameObject.layer;
+                Plate.SetParent(parent, false);
+                Plate.gameObject.SetActive(false);
+
+                Text Field(string name, bool caption)
+                {
+                    var field = Object.Instantiate(template, Plate, false);
+                    field.name = name;
+                    field.color = PartVisualLibrary.IvoryInk;
+                    field.alignment = caption ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+                    field.rectTransform.pivot = new Vector2(caption ? 1f : 0f, .5f);
+                    field.gameObject.SetActive(true);
+                    return field;
+                }
+                totalLabel = Field("TotalLabel", true);
+                total = Field("Total", false);
+                dpsLabel = Field("DPSLabel", true);
+                dps = Field("DPS", false);
+            }
+
+            internal void Show(double damage, double sample)
+            {
+                var next = (total: System.Math.Truncate(damage), dps: System.Math.Truncate(sample), language: Loc.Current);
+                if (shown == next) return;
+                if (shown.language != next.language)
+                {
+                    LanguageFonts.Apply(totalLabel);
+                    LanguageFonts.Apply(dpsLabel);
+                    totalLabel.text = Loc.T("practice.totalLabel");
+                    dpsLabel.text = Loc.T("practice.dpsLabel");
+                }
+                shown = next;
+                total.text = next.total.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+                dps.text = next.dps.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+
+                // Centre the two columns over the target, with DPS at the original height.
+                float x = (Mathf.Max(totalLabel.preferredWidth, dpsLabel.preferredWidth)
+                    - Mathf.Max(total.preferredWidth, dps.preferredWidth)) * .5f;
+                float step = Mathf.Ceil(Mathf.Max(total.preferredHeight, totalLabel.preferredHeight)) + 8f;
+                totalLabel.rectTransform.anchoredPosition = new Vector2(x - 2f, step);
+                total.rectTransform.anchoredPosition = new Vector2(x + 2f, step);
+                dpsLabel.rectTransform.anchoredPosition = new Vector2(x - 2f, 0f);
+                dps.rectTransform.anchoredPosition = new Vector2(x + 2f, 0f);
+            }
+        }
 
         internal PracticeRangeHud(RectTransform parent, BattleSession owner, PracticeRange practice, RectTransform prefab)
         {
@@ -20,16 +76,10 @@ namespace S.Battle.UI
             range = practice;
             root = Object.Instantiate(prefab, parent, false);
             root.name = "靶场统计";
-            labels = new Text[range.Targets.Length];
-            values = new double[labels.Length];
+            labels = new TargetLabel[range.Targets.Length];
             var template = root.Find("Target").GetComponent<Text>();
             for (int i = 0; i < labels.Length; i++)
-            {
-                labels[i] = Object.Instantiate(template, root, false);
-                labels[i].name = "单靶 " + (i + 1);
-                labels[i].color = PartVisualLibrary.IvoryInk;
-                values[i] = -1;
-            }
+                labels[i] = new TargetLabel(template, root, i);
         }
 
         BattleItemChoiceView.CardSlot detail;
@@ -153,7 +203,7 @@ namespace S.Battle.UI
                 meter.Advance(now);
                 var pos = game.eyes.WorldToViewportPoint(game.InRoomRange ? target.Aim + Vector3.up * .92f :
                     target.transform.position + Vector3.up * 2.52f);
-                var plate = labels[i].rectTransform;
+                var plate = labels[i].Plate;
                 double dps = meter.DisplayDps(now);
                 bool visible = dps > 0 && pos.z > 0 && pos.z < 20 &&
                     pos.x > 0 && pos.x < 1 && pos.y > 0 && pos.y < 1;
@@ -161,10 +211,7 @@ namespace S.Battle.UI
                 if (!visible) continue;
                 plate.localScale = Vector3.one * Mathf.Clamp(10f / pos.z, .55f, 1f);
                 plate.anchoredPosition = Vector2.Scale(root.rect.size, new Vector2(pos.x - .5f, pos.y - .5f));
-                double whole = System.Math.Truncate(dps);
-                if (values[i] == whole) continue;
-                values[i] = whole;
-                labels[i].text = whole.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+                labels[i].Show(meter.Total, dps);
             }
         }
     }

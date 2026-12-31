@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Linq;
+using S;
 using S.Battle;
 using S.Battle.UI;
 using S.Core;
@@ -407,6 +408,20 @@ public static class PracticeRangeCheck
 
         var dummy = targets[1];
         var position = dummy.transform.position;
+        var figure = dummy.transform.Find("草扎偶");
+        var box = dummy.GetComponent<BoxCollider>();
+        var aim = dummy.Aim;
+        var bounds = box.bounds;
+        Check(dummy.Hit(1f, Vector3.left, reactionDirection: Vector3.right) && figure.localScale.y < 1f,
+            "Missing hit compression");
+        double hitTime = Time.timeAsDouble;
+        while (Time.timeAsDouble < hitTime + .05) yield return null;
+        Check(figure.up.x > .05f && dummy.Aim == aim && box.bounds == bounds, "Hit direction or moving hitbox");
+        dummy.Hit(1f, Vector3.zero, kind: DamageKind.Burn);
+        Check(figure.up.x > .05f, "Burn interrupted directional hit");
+        game.Range.Reset();
+        Check(figure.localRotation == Quaternion.identity && figure.localScale == Vector3.one,
+            "Reset during hit reaction");
         game.TryFireWeapon(dummy.Aim);
         double end = Time.timeAsDouble + 2;
         while (Time.timeAsDouble < end && dummy.Meter.Total == 0) yield return null;
@@ -423,10 +438,27 @@ public static class PracticeRangeCheck
             dummy.transform.position == position, "Status, movement or rewards");
         var stats = game.Hud.transform.Find("靶场统计");
         Check(stats && !stats.Find("全场"), "Unexpected summary panel");
-        var label = stats.Find("单靶 1").GetComponent<Text>();
-        Check(label.isActiveAndEnabled && label.text == "40" && !label.GetComponent<Image>() &&
-            label.color == PartVisualLibrary.IvoryInk, "Target DPS label");
+        var label = stats.Find("单靶 1");
+        var digitTemplate = stats.Find("Target").GetComponent<Text>();
+        var total = label.Find("Total").GetComponent<Text>();
+        var dps = label.Find("DPS").GetComponent<Text>();
+        Check(label.Find("TotalLabel").GetComponent<Text>().text == Loc.T("practice.totalLabel") &&
+            label.Find("DPSLabel").GetComponent<Text>().text == Loc.T("practice.dpsLabel") &&
+            total.rectTransform.anchoredPosition.y > dps.rectTransform.anchoredPosition.y, "Target damage rows");
+        foreach (var number in new[] { total, dps })
+            Check(number.isActiveAndEnabled && number.text == "40" && number.font == digitTemplate.font &&
+                number.fontSize == digitTemplate.fontSize && number.color == PartVisualLibrary.IvoryInk &&
+                !number.GetComponent<Image>(), "Target damage digits");
+        // Repeat the same damage outside the rolling window. Only the total changes.
+        while (Time.timeAsDouble < end + .3) yield return null;
+        targets[0].Hit(40, Vector3.forward);
+        int hitFrame = Time.frameCount;
+        while (Time.frameCount == hitFrame) yield return null;
+        Check(total.text == "80" && dps.text == "40", "Stale total with unchanged DPS");
         game.Range.Reset();
+        int resetFrame = Time.frameCount;
+        while (Time.frameCount == resetFrame) yield return null;
+        Check(!label.gameObject.activeSelf, "Reset should hide target damage");
         game.OpenStationLoadout();
         yield return null;
         var station = Object.FindAnyObjectByType<UpgradeStationView>();

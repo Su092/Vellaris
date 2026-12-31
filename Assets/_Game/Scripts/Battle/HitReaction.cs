@@ -9,6 +9,15 @@ namespace S.Battle
         Vector3 start, peak, current;
         float age;
 
+        internal bool Active => peak != Vector3.zero;
+
+        internal static float Strength(DamageKind kind) => kind switch
+        {
+            DamageKind.Critical or DamageKind.Blast or DamageKind.Collision => 1.22f,
+            DamageKind.Gravity or DamageKind.Trail or DamageKind.Magnet => .48f,
+            _ => 1f
+        };
+
         internal static Vector3 Planar(Vector3 direction)
         {
             direction.y = 0f;
@@ -28,7 +37,7 @@ namespace S.Battle
 
         internal Vector3 Sample(Transform frame, float dt)
         {
-            if (peak == Vector3.zero) return Vector3.zero;
+            if (!Active) return Vector3.zero;
             const float rise = .055f, settle = .26f;
             age += Mathf.Min(dt, .1f);
             if (age >= settle)

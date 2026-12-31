@@ -192,12 +192,7 @@ namespace S.Battle
 
         internal void React(Vector3 direction, DamageKind kind, bool armored, bool lethal = false)
         {
-            float strength = kind switch
-            {
-                DamageKind.Critical or DamageKind.Blast or DamageKind.Collision => 1.22f,
-                DamageKind.Gravity or DamageKind.Trail or DamageKind.Magnet => .48f,
-                _ => 1f
-            };
+            float strength = HitReaction.Strength(kind);
             strength *= armored ? .22f : spec.boss ? .65f : spec.elite ? .85f : 1f;
             if (lethal)
                 killingBlow = HitReaction.Planar(direction) * strength;

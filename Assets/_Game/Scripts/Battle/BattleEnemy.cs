@@ -79,8 +79,7 @@ namespace S.Battle
         internal bool Frozen => status.IsFrozen;
         internal EnemyStatusController Status => status;
 
-        Scarecrow scarecrow;
-        MeshRenderer practiceVisual;
+        PracticeTargetFeedback practiceFeedback;
         internal PracticeDamage Meter { get; private set; }
         internal bool PracticeTarget => Meter != null;
         internal int PracticeBreaks { get; private set; }
@@ -99,13 +98,12 @@ namespace S.Battle
             if (puppet)
             {
                 // Reuse each doll's authored footprint without a second wall blocking projectile hits.
-                practiceVisual = visual;
                 puppet.enabled = false;
                 box.center = puppet.center;
                 radius = puppet.radius * Mathf.Max(transform.lossyScale.x, transform.lossyScale.z);
                 box.size = new Vector3(puppet.radius * 2f, puppet.height, puppet.radius * 2f);
             }
-            else scarecrow = new Scarecrow(transform, pigment);
+            practiceFeedback = new PracticeTargetFeedback(transform, pigment, visual);
             ResetPractice();
         }
 
@@ -121,6 +119,7 @@ namespace S.Battle
             focusEnd = 0f;
             if (session.AmmoArt) session.AmmoArt.ClearFocus(this);
             SetStatusInk(Vector4.zero);
+            practiceFeedback.Reset();
             SetHitFlash(0);
         }
         internal bool IsDead => dead;
@@ -441,6 +440,7 @@ namespace S.Battle
 
         void Update()
         {
+            practiceFeedback?.Tick(session.EffectDeltaTime);
             if (flashRemaining > 0f)
                 SetHitFlash(Mathf.Max(0f, flashRemaining - session.EffectDeltaTime));
             if (dead)
@@ -718,15 +718,7 @@ namespace S.Battle
             flashRemaining = remaining;
             if (PracticeTarget)
             {
-                float fraction = remaining / HitFlashDuration;
-                scarecrow?.Flash(fraction);
-                if (practiceVisual)
-                {
-                    hitProperties ??= new MaterialPropertyBlock();
-                    practiceVisual.GetPropertyBlock(hitProperties);
-                    hitProperties.SetColor("_Color", Color.Lerp(Color.white, new Color(3f, 2f, 1.6f), fraction));
-                    practiceVisual.SetPropertyBlock(hitProperties);
-                }
+                practiceFeedback.Flash(remaining / HitFlashDuration);
                 return;
             }
             hitProperties ??= new MaterialPropertyBlock();
@@ -755,6 +747,7 @@ namespace S.Battle
                 remaining -= amount;
                 session.OnWeaponDamage(sourceFrame, amount, remaining <= 0f, this, passiveButterfly);
                 if (remaining <= 0f) { remaining = MaxHp; PracticeBreaks++; }
+                practiceFeedback.Strike(reactionDirection ?? impactDirection, kind);
                 SetHitFlash(HitFlashDuration);
                 return true;
             }

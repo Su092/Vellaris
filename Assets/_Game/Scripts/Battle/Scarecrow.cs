@@ -5,7 +5,7 @@ namespace S.Battle
     // One stationary hit box on the parent, only the painted figure sways on impact.
     internal sealed class Scarecrow
     {
-        readonly Transform figure;
+        internal readonly Transform Figure;
         readonly MeshRenderer bullseye;
         readonly MaterialPropertyBlock paint = new();
         readonly Material pigment;
@@ -17,10 +17,11 @@ namespace S.Battle
         internal Scarecrow(Transform parent, Material material)
         {
             pigment = material;
-            figure = new GameObject("草扎偶").transform;
-            figure.SetParent(parent, false);
+            Figure = new GameObject("草扎偶").transform;
+            Figure.SetParent(parent, false);
             Piece("木桩", "Cylinder", Wood, new(0, .55f, 0), new(.14f, .62f, .14f));
-            Piece("底座", "Cylinder", Ink, new(0, .08f, 0), new(.65f, .08f, .65f));
+            Piece("底座", "Cylinder", Ink, new(0, .08f, 0), new(.65f, .08f, .65f))
+                .transform.SetParent(parent, false);
             Piece("横杆", "Cylinder", Wood, new(0, 1.23f, 0), new(.09f, .84f, .09f), 90);
             foreach (int sign in new[] { -1, 1 })
             {
@@ -47,7 +48,7 @@ namespace S.Battle
         MeshRenderer Piece(string name, string mesh, Color32 color, Vector3 position, Vector3 size, float tilt = 0)
         {
             var part = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
-            part.transform.SetParent(figure, false);
+            part.transform.SetParent(Figure, false);
             part.transform.localPosition = position;
             var geometry = Resources.GetBuiltinResource<Mesh>(mesh + ".fbx");
             var bounds = geometry.bounds.size;
@@ -65,7 +66,6 @@ namespace S.Battle
 
         internal void Flash(float strength)
         {
-            figure.localRotation = Quaternion.Euler(5f * Mathf.Sin(strength * Mathf.PI), 0, 0);
             paint.SetColor(ColorId, Color.Lerp(Coral, Color.white, strength));
             bullseye.SetPropertyBlock(paint);
         }

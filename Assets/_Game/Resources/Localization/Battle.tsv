@@ -26,6 +26,8 @@ practice.weapon	靶场   /   {0}	靶場   /   {0}	Range   /   {0}
 practice.total	总秒伤   {0:0.#}	總秒傷   {0:0.#}	Total DPS   {0:0.#}
 practice.record	峰值  {0:0.#}     累计  {1:0.#}	峰值  {0:0.#}     累計  {1:0.#}	Peak  {0:0.#}     Total  {1:0.#}
 practice.dps	秒伤  {0:0.#}	秒傷  {0:0.#}	DPS  {0:0.#}
+practice.totalLabel	总伤：	總傷：	Total:
+practice.dpsLabel	DPS：	DPS：	DPS:
 upgrade.choose	选择一项升级	選擇一項升級	Choose an Upgrade
 reward.boss	首领奖励 · 五选二	首領獎勵 · 五選二	Boss Rewards · Pick 2 of 5
 reward.two	选择两项奖励	選擇兩項獎勵	Pick Two Rewards
