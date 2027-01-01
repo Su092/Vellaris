@@ -224,14 +224,14 @@ public static class ChallengePlayCheck
         baseline.Restore(d.Capture());
         Check(Mathf.Approximately(d.SpawnHealth(false, false, false), baseline.SpawnHealth(false, false, false)), "HP");
         var shots = new ChallengeWaves();
-        shots.Update(.1f, 320);
+        shots.Update(.1f);
         Check(!shots.TryIntercept(32), "Opening interception");
-        shots.Update(.25f, 320);
+        shots.Update(.25f);
         Check(shots.TryIntercept(80) && !shots.TryIntercept(82.9f) && shots.TryIntercept(83), "Shared shot cooldown");
-        shots.Update(.32f, 320);
-        Check(!shots.TryIntercept(102), "Interception during rest");
+        shots.Update(.32f);
+        Check(shots.Number == 2 && shots.TryIntercept(102), "Second tide continues until 34%");
         var crowded = new RunDirector(game.waves, stage: 4, challenge: true);
-        for (int i = 0; i < 3200; i++)
+        for (int i = 0; i < crowded.Timeline.Stage.Seconds * 10; i++)
         {
             crowded.Tick(.1f, 100, out int count, out _, out _);
             Check(count == 0 && crowded.Timeline.Budget == 0 && crowded.Cap <= game.waves.endCap + 12,
@@ -248,12 +248,14 @@ public static class ChallengePlayCheck
         int[] spawns = new int[ChallengeWaves.Count];
         int leaders = 0, adds = 0;
         float bossAt = 0, lastElite = -100;
-        while (d.Elapsed < 350)
+        float stageSeconds = d.Timeline.Stage.Seconds;
+        while (d.Elapsed < stageSeconds * 1.25f + 15f)
         {
             yield return null;
             Check(game.Playing, "Unexpected screen " + game.Screen);
             Check(!timer.transform.parent.Find("Challenge wave"), "Unexpected challenge hint beside timer");
             var tide = d.Timeline.Challenge;
+            Check(d.BossPhase || tide.Rate > 0f, "Unexpected challenge wave break");
             foreach (var actor in Object.FindObjectsByType<BattleEnemy>())
             {
                 if (actor.IsDead || actor.IsBoss) continue;
@@ -264,7 +266,6 @@ public static class ChallengePlayCheck
                 }
                 else
                 {
-                    Check(!tide.Resting, "Reinforcement during rest");
                     if (actor.GroupRole == PackRole.Leader)
                     {
                         Check(d.Elapsed - lastElite > 34.9f, "Elite spacing");
@@ -289,7 +290,8 @@ public static class ChallengePlayCheck
         // Changes during the run must never overwrite the original challenge loadout.
         Check(game.Run.Move(4, game.Run.Equipment.Length), "Change challenge build");
         game.Gun.Refresh();
-        Check(Mathf.Abs(bossAt - d.Timeline.Stage.Seconds) < .6f && game.Boss.Hit(float.MaxValue), "Boss");
+        Check(d.Progress == 1f && bossAt >= stageSeconds * .8f && bossAt <= stageSeconds * 1.25f + .6f &&
+            game.Boss && game.Boss.Hit(float.MaxValue), "Boss at full threat");
         Check(game.Playing && game.Clearing && !game.Travel(), "Wait for boss retirement");
         while (game.Clearing) yield return null;
         Check(ChallengeScores.Read().Count == 0, "Exit required for leaderboard");
@@ -313,6 +315,19 @@ public static class ChallengePlayCheck
         var scores = ChallengeScores.Read();
         Check(scores.Count == 1 && scores[0].nickname == "试炼F8" &&
             scores[0].centiseconds == ChallengeScores.TimeValue(game.TotalElapsed) && !game.Travel(), "Score");
+        var carried = scores[0].weapons;
+        Check(carried?.Length == 2 && carried[1].rack[4].level == 0 && racks[1][4].level != 0,
+            "Leaderboard used the starting loadout or the bag");
+        for (int i = 0; i < carried.Length; i++)
+        {
+            var held = game.PracticeWeaponAt(i);
+            var actual = BattleSession.Item.Capture(game.RackFor(held));
+            Check(carried[i].frame == held.Frame && carried[i].rack.Length == GunStats.For(held.Frame).Slots,
+                "Leaderboard weapon " + i);
+            for (int j = 0; j < carried[i].rack.Length; j++)
+                Check(carried[i].rack[j].Equals(actual[j]), $"Leaderboard rack {i}/{j}");
+        }
+        Debug.Log("CHALLENGE FINISH GEAR PASS");
         Check(settlement.layout.Find("Summary/Character").GetComponent<Text>().text == scores[0].nickname &&
             settlement.layout.Find("Summary/Time/Value").GetComponent<Text>().text ==
             ChallengeScores.Format(scores[0].centiseconds), "Settlement matches leaderboard");

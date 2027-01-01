@@ -1,0 +1,8 @@
+id	level	primary	primaryParts	secondary	secondaryParts
+# 靶场双枪配装，独立于普通关卡及存档中的 Trials。槽位按从左到右的顺序，允许重复。
+G14	3	HornCore	Burst|Gravity|ImpactRelay|Overload|GrenadeCore|Promote|FireRate|ShortMag|Refill|Overflow|Caliber	LeafFluteFrame	Scatter|Burst|Overload|Meteor|Promote|ShortMag|Refill|Overflow|FireRate|SwitchRate
+W26	3	DewCore	Burst|Throttle|Freeze|Overload|FocusCore|Promote|Conductor|ShortMag|FireRate|Lucky|Critical	JellyfishFrame	Burst|Lightning|Overload|TwinLeaf|Promote|Conductor|ShortMag|FireRate|QuickReload|Overflow|Lucky|Critical
+B57	3	ButterflyConchFrame	Burst|Overload|Lance|ShortMag|ShortMag|Fireworks|Echo|Fireworks|QuickReload	LilyBellStaffFrame	Burn|Burst|Overload|HornCore|Wildfire|ShortMag|Overflow|Refill
+S37	3	CrescentStaffFrame	TwinCast|Burst|RamCore|Burst|PufferCore|Orbit|Burst|MushroomCore|FireRate|ShortMag|Refill|Overflow	SeedCore	Burst|Split|Overload|Bubble|Caliber|ShortMag|FireRate|Overflow
+X04	3	GrenadeCore	Volley|Burst|Scatter|Magnet|ImpactRelay|Scatter|Butterfly|FireRate|ShortMag|Refill|SwitchRate	TwinStarLeafFrame	Burst|Overload|FocusCore|Promote|Conductor|ShortMag|Overflow|Refill|SwitchRate|FireRate
+A57	3	FocusCore	Burst|DewCore|ImpactRelay|Overload|SeedCore|ShortMag|Lucky|Critical|Overflow	VineHornFrame	Burst|Scatter|ChargeLaser|Promote|Conductor|ShortMag|Overflow|Refill

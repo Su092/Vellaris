@@ -82,6 +82,48 @@ namespace S.Battle
             }
         }
 
+        // Submit one flash per salvo. All sparks share the existing world-space brush.
+        internal void Firework(Vector3 point, float age, float radius, float angle)
+        {
+            if (age < .76f)
+                Add(new Pose { shape = Shape.Firework, p = point, age = age, radius = radius, phase = angle });
+        }
+
+        void DrawFirework(Pose s)
+        {
+            float flash = Clamp01(1f - s.age / .19f);
+            float scale = s.radius * flash;
+            Point(s.p, scale * .87f, Fade(lemon, flash), true, s.phase);
+            Point(s.p + near * .01f, scale * .58f, paper, true, s.phase + .69f);
+            Point(s.p + near * .02f, scale * .3f, cream);
+            if (flash > 0f)
+            {
+                float wave = s.radius * (.87f - .71f * flash * flash);
+                for (int i = 0; i < 3; i++)
+                    Arc(s.p, wave, s.radius * .034f * flash, s.phase + 2f * PI / 3f * i, 1.68f, Fade(lemon, flash));
+            }
+
+            // Stable directions, different lengths and lifetimes. Falling tips outlast the rays.
+            for (int i = 0; i < 18; i++)
+            {
+                float angle = s.phase + i * 2.39996f; // Golden angle, in radians.
+                float tint = .5f + .5f * Sin(3f * angle + s.phase);
+                float t = Clamp01(s.age / (.42f + .34f * tint));
+                if (t >= 1f) continue;
+                float y = .66f * Sin(1.47f * angle) - .24f;
+                var axis = Flat(angle) * Sqrt(1f - y * y) + Vector3.up * y;
+                float distance = s.radius * (.95f + .67f * tint);
+                var ray = axis * (distance * t * (2f - t));
+                var head = s.p + ray + Vector3.down * (.38f * distance * t * t);
+                var tail = head - ray * (1f - t);
+                float glow = 1f - t * t;
+                var gold = i % 3 == 0 ? Color.Lerp(red, cream, .46f) : i % 2 == 0 ? lemon : paper;
+                Stroke(tail, Vector3.Lerp(tail, head, .5f) + Vector3.up * (.06f * distance * t),
+                    head, distance * .031f * (1f - t), Fade(gold, glow));
+                Point(head, distance * (.064f + .029f * Sin(19f * t + angle)) * glow, Fade(cream, glow), true, angle + t);
+            }
+        }
+
         internal void Burst(Vector3 p, float radius, float phase)
         {
             if (phase < 1) Add(new Pose { shape = Shape.Burst, p = p, value = radius, phase = phase });

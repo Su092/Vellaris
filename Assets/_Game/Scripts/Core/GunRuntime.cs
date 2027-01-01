@@ -52,7 +52,7 @@ namespace S.Core
         // A flight can restart (return shot, laser burst) without resetting these counts.
         internal int[] RelayUses;
         internal int VisualVariant;
-        internal float ReplayDelay;
+        internal float ReplayDelay, SeekRadius;
         internal object TrailKey;
         internal void StartFlight()
         {

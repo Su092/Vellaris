@@ -30,6 +30,8 @@ namespace S.Infrastructure.Content
         internal static Material PearGlaze { get; private set; }
         internal static GameObject MeteorPrefab { get; private set; }
         internal static Shader MeteorAccents { get; private set; }
+        internal static Mesh FireworkMesh { get; private set; }
+        internal static Material FireworkGlaze { get; private set; }
         internal static Mesh LanceMesh { get; private set; }
         internal static Material LanceGlaze { get; private set; }
         internal static Material LanceContact { get; private set; }
@@ -84,6 +86,9 @@ namespace S.Infrastructure.Content
                 specialMeshes[petal.sharedMesh.name] = petal.sharedMesh;
             MeteorPrefab = Resources.Load<GameObject>(SpecialAmmoPrefix + "Battle_Prefab_Meteor");
             MeteorAccents = Resources.Load<Shader>(SpecialAmmoPrefix + "Battle_Shader_Meteor");
+            var firework = Resources.Load<GameObject>(SpecialAmmoPrefix + "Battle_Prefab_Fireworks");
+            FireworkMesh = firework.GetComponent<MeshFilter>().sharedMesh;
+            FireworkGlaze = firework.GetComponent<MeshRenderer>().sharedMaterial;
             var lance = Resources.Load<GameObject>(SpecialAmmoPrefix + "Battle_Prefab_Lance");
             LanceMesh = lance.GetComponent<MeshFilter>().sharedMesh;
             LanceGlaze = lance.GetComponent<MeshRenderer>().sharedMaterial;

@@ -8,7 +8,7 @@ namespace S.Battle
     // No renderer lookups, particle spawns, physics queries or random calls in the drawing path.
     internal sealed partial class CoreBrush
     {
-        enum Shape { Well, Pole, Fish, Drop, TwinContact, GravityShot, Bubble, MeteorFront, Burst }
+        enum Shape { Well, Pole, Fish, Drop, TwinContact, GravityShot, Bubble, MeteorFront, Burst, Firework }
         struct Pose
         {
             internal Shape shape;
@@ -85,7 +85,8 @@ namespace S.Battle
                 if (!field && delta.sqrMagnitude > 900f) continue;
                 steps = delta.sqrMagnitude > 196f ? 6 : 12;
                 // Skip optional detail first, never touch the primary projectile or gameplay boundary.
-                int reserve = s.shape == Shape.Well ? 1850 : s.shape == Shape.GravityShot ? 720 : 480;
+                int reserve = s.shape == Shape.Well ? 1850 : s.shape == Shape.GravityShot ? 720 :
+                    s.shape == Shape.Firework ? 820 : 480;
                 if (vertices.Count + reserve > MaxVertices) continue;
                 switch (s.shape)
                 {
@@ -98,6 +99,7 @@ namespace S.Battle
                     case Shape.Bubble: DrawBubble(s); break;
                     case Shape.MeteorFront: DrawFront(s); break;
                     case Shape.Burst: DrawBurst(s); break;
+                    case Shape.Firework: DrawFirework(s); break;
                 }
             }
             surface.enabled = vertices.Count != 0;

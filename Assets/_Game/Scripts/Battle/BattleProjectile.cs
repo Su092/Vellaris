@@ -35,6 +35,16 @@ namespace S.Battle
         bool twinBall;
         TwinLeafEffects.Wake leafWake;
 
+        FireworkBurst burst;
+        Renderer hiddenPetal;
+
+        // The imported P40 points along local -X. Follow the tangent through vertical
+        // turns without a sudden roll when the up vector crosses the flight axis.
+        void FaceFirework(Vector3 direction)
+        {
+            transform.rotation = Quaternion.FromToRotation(-transform.right, direction) * transform.rotation;
+        }
+
         void StartArc(Vector3 start)
         {
             // Aim the low arc through the reticle contact, then sweep the actual curve, including cover.
@@ -140,7 +150,7 @@ namespace S.Battle
             if (p.dew) p.transform.localScale = Vector3.Scale(p.transform.localScale,
                 new Vector3(1f, 1f, 1f + .14f * shot.VisualVariant));
             if (p.twinBall) p.transform.localScale *= .5f;
-            if (friendly && (!shot.Fragment || p.searching) && ProjectileWake.UsesRibbon(shot.Kind))
+            if (friendly && ProjectileWake.UsesRibbon(shot, p.searching))
             {
                 p.wake ??= new ProjectileWake(p.transform, session.AmmoArt.EnergyStroke);
                 p.wake.Begin(start, shot, p.searching);
@@ -149,6 +159,21 @@ namespace S.Battle
                 p.twinBall && shot.Trajectory != Part.Orbit && shot.Trajectory != Part.Homing))
                 p.StartArc(start);
             else p.arcGravity = 0f;
+            if (shot.Kind == Part.Fireworks)
+            {
+                // The rack faces down the range. This is fixed scenery, independent of live targets.
+                var rack = session.RoomRack;
+                var lane = rack ? Vector3.ProjectOnPlane(rack.transform.forward, Vector3.up).normalized : Vector3.zero;
+                p.burst = new FireworkBurst(start, p.forward, session.InRoomRange, shot.ChildIndex, session.FireworkRandom, lane);
+                p.burst.Position(0f, out p.forward);
+                p.transform.rotation = Quaternion.LookRotation(p.forward, -direction) * Quaternion.Euler(0f, 90f, 0f);
+                p.transform.localScale = Vector3.one * (shot.Radius * 3f);
+                if (shot.ChildIndex != 0)
+                {
+                    p.hiddenPetal = surface;
+                    surface.enabled = false;
+                }
+            }
             if (friendly && shot.Kind == Part.Gravity)
             {
                 // Shrink the rendered sphere only. The sweep continues to use shot.Radius.
@@ -224,6 +249,11 @@ namespace S.Battle
                 wings.SetPropertyBlock(null);
                 wings = null;
             }
+            if (hiddenPetal)
+            {
+                hiddenPetal.enabled = true;
+                hiddenPetal = null;
+            }
             if (searching) butterfly.Clear();
             wake?.End();
             if (friendly && shot.Kind == Part.Gravity) gravityTrail?.Deactivate();
@@ -246,7 +276,35 @@ namespace S.Battle
 #if UNITY_EDITOR || BATTLE_FRAME_TRACE
             using var trace = new BattleFrameTrace.Span(FrameTask.ProjectileStep);
 #endif
-            float dt = Mathf.Min(lifetime, Time.deltaTime);
+            float delta = Time.deltaTime;
+            if (shot.Kind == Part.Fireworks && age < FireworkBurst.Duration)
+            {
+                // The opening burst deals no damage and consumes none of the tracking budget.
+                float rise = Mathf.Min(delta, FireworkBurst.Duration - age);
+                age += rise;
+                transform.position = burst.Position(age, out forward);
+                FaceFirework(forward);
+                if (hiddenPetal)
+                {
+                    if (age < burst.Release) return;
+                    hiddenPetal.enabled = true;
+                    hiddenPetal = null;
+                    wake.Begin(burst.Center, shot, false);
+                }
+                if (shot.ChildIndex != 0)
+                {
+                    float size = Mathf.SmoothStep(.28f, 1f, (age - burst.Release) / .115f);
+                    transform.localScale = Vector3.one * (shot.Radius * 3f * size);
+                }
+                wake.Follow(transform.position, rise, spreading: true);
+                if (shot.ChildIndex == 0 && age >= FireworkBurst.Pop)
+                    session.AmmoArt.Brush.Firework(burst.Center, age - FireworkBurst.Pop,
+                        session.InRoomRange ? 1.35f : 2.15f, burst.Phase);
+                if (age < FireworkBurst.Duration) return;
+                delta -= rise;
+                if (delta <= 0f) return;
+            }
+            float dt = Mathf.Min(lifetime, delta);
             // Absorb sub-microsecond drift in the last step instead of holding a stationary tail.
             if ((dew || wings || lanceWake != null || shot.Kind == Part.SeedCore) && dt > 0f && lifetime - dt < .000002f) dt = lifetime;
             age += dt;
@@ -268,7 +326,8 @@ namespace S.Battle
                 Vector3 dir = step.normalized;
                 if (dir.sqrMagnitude > 0f)
                 {
-                    transform.rotation = Quaternion.LookRotation(dir);
+                    if (shot.Kind == Part.Fireworks) FaceFirework(dir);
+                    else transform.rotation = Quaternion.LookRotation(dir);
                     // Split wells follow a map-checked arc. An enemy crossing it must not
                     // detonate several orbs together before they reach their reserved sites.
                     if (!gravityLanding.HasValue && Sweep(start, dir, step.magnitude)) { Retire(); return; }

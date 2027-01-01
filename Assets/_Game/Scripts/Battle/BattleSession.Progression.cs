@@ -150,7 +150,8 @@ namespace S.Battle
                     return false;
                 }
                 phase = MapPhase.Won;
-                if (IsChallenge) ChallengeScores.Record(ChallengeNickname, TotalElapsed);
+                if (IsChallenge)
+                    ChallengeScores.Record(ChallengeNickname, TotalElapsed, context.MapId, this);
                 S.UI.SceneLoadingView.FromPortal(portal, eyes);
                 Show(ScreenState.Victory);
                 return true;

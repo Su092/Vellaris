@@ -1,6 +1,7 @@
 using System;
 using S.Core;
 using S.Player;
+using S.UI;
 using S.World;
 using UnityEngine;
 
@@ -10,6 +11,7 @@ namespace S.Battle
     {
         RangeWeaponRack roomRack;
         S.UI.ChallengePortal roomChallenge;
+        RangeBoards roomBoards;
         LandscapeWalkTest roomWalker;
         internal bool InRoomRange => roomWalker != null;
         internal float RackFocus => roomRack ? roomRack.FocusAmount : 0f;
@@ -23,6 +25,17 @@ namespace S.Battle
         bool CanUseRoomChallenge => roomChallenge && isActiveAndEnabled && Playing &&
             roomWalker.isActiveAndEnabled && !AtWeaponRack && !IsRolling && !UIPointer &&
             roomChallenge.InReach(playerView.EyePosition, eyes);
+
+        RangeBoards.Page AimedBoard => roomBoards && isActiveAndEnabled && Playing &&
+            roomWalker.isActiveAndEnabled && !AtWeaponRack && !IsRolling && !UIPointer
+                ? roomBoards.AimedAt(playerView.EyePosition, eyes) : RangeBoards.Page.None;
+
+        internal string BoardHint => AimedBoard switch
+        {
+            RangeBoards.Page.Builds => Loc.T("board.pick"),
+            RangeBoards.Page.Ranking => Loc.T("board.view"),
+            _ => null
+        };
 
         (GameLanguage language, KeyCode key) roomBinding;
         string roomPrompt;
@@ -48,6 +61,13 @@ namespace S.Battle
         internal bool TryOpenRoomInteraction()
         {
             if (TryOpenRoomStation()) return true;
+            var page = AimedBoard;
+            if (page != RangeBoards.Page.None)
+            {
+                waitForAttackRelease = true;
+                roomBoards.Open(page, roomWalker);
+                return true;
+            }
             if (!CanUseRoomChallenge) return false;
             waitForAttackRelease = true;
             roomChallenge.Open(roomWalker);
@@ -74,6 +94,36 @@ namespace S.Battle
             if (!AtWeaponRack) return false;
             roomRack.Dismiss();
             return true;
+        }
+
+        // Resolve both weapons and compile both chains before changing the live range.
+        // A normal adventure has its own RunState and never visits this path.
+        internal void ApplyRoomBuild(RangeBuild build)
+        {
+            if (!InRoomRange || roomWalker.ActiveBattle != this || !Playing || !enabled) return;
+            (BattleHeldWeapon prefab, ChainItem[] rack, GunRuntime gun) Prepare(RangeBuild.Weapon spec)
+            {
+                var prefab = Array.Find(menus.WeaponChoices, w => w && w.Frame == spec.Frame);
+                if (!prefab) throw new InvalidOperationException("缺少靶场武器 " + spec.Frame);
+                var rack = spec.CreateRack(Run.Equipment.Length, build.Level);
+                return (prefab, rack, new GunRuntime(rack, spec.Frame));
+            }
+
+            var first = Prepare(build.Primary);
+            var second = Prepare(build.Secondary);
+            second.gun.Stow();
+            StopRangeFire();
+            storedPracticeGuns.Clear();
+            weaponConfigs.Clear();
+            rangeSlots[0] = first.prefab;
+            rangeSlots[1] = second.prefab;
+            weaponConfigs.Add(first.prefab.Frame, (first.rack, first.gun));
+            weaponConfigs.Add(second.prefab.Frame, (second.rack, second.gun));
+            playerView.EquipWeapon(first.prefab);
+            Run.EquipRack(first.rack, first.prefab.Frame);
+            Gun = first.gun;
+            roomRack.SetEquipped(first.prefab.Frame, second.prefab.Frame);
+            Range.Reset();
         }
 
         // Copy only the carried slots. The range bag is an unlimited parts catalogue.
@@ -144,6 +194,8 @@ namespace S.Battle
             Range = new PracticeRange(this, targets);
             foreach (var target in Range.Targets) target.enabled = false;
             Hud.BindRange(Range);
+            roomBoards = FindAnyObjectByType<RangeBoards>();
+            if (roomBoards) roomBoards.Bind(this);
             Hud.gameObject.SetActive(false);
         }
 
@@ -179,7 +231,7 @@ namespace S.Battle
             Show(ScreenState.Playing);
         }
 
-        internal void LeaveRoomRange()
+        void StopRangeFire()
         {
             waitForAttackRelease = true;
             Gun.CancelCharge();
@@ -191,6 +243,11 @@ namespace S.Battle
             HideCompanion();
             DrawStoredShots(0);
             AmmoArt.UpdateCharge(0f, Vector3.zero, Vector3.forward);
+        }
+
+        internal void LeaveRoomRange()
+        {
+            StopRangeFire();
             Sounds.End();
             // Combat stops now. The HUD finishes fading independently before deactivating.
             roomWalker.BindBattle(null);

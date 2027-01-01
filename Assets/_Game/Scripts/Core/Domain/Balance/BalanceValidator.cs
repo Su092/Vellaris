@@ -185,7 +185,8 @@ namespace S.Core.Balance
                 Part.Pull or Part.Refill => effect.Interval > 0f,
                 Part.FarShot => effect.Radius > effect.Value,
                 Part.TwinCast => effect.CostMul <= 1f,
-                Part.Fireworks or Part.Icicle => effect.Count > 0 && effect.Value > 0f && effect.Duration > 0f,
+                Part.Fireworks => effect.Count > 0 && effect.Value > 0f && effect.Radius > 0f && effect.Duration > 0f,
+                Part.Icicle => effect.Count > 0 && effect.Value > 0f && effect.Duration > 0f,
                 _ => true
             };
             Require(valid, $"PartEffects.tsv 中 {effect.Part}/{effect.Level} 的参数与机制不匹配。");

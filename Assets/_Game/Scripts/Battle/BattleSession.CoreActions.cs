@@ -33,15 +33,20 @@ namespace S.Battle
         internal GunRuntime SourceGun(Part frame) =>
             weaponConfigs.TryGetValue(frame, out var source) ? source.gun : null;
 
+        // Keep the firework pattern independent of loot and combat random rolls.
+        internal readonly System.Random FireworkRandom = new();
+
         void UpdateWeaponEffects()
         {
             int count = Gun.TakeFireworks();
             if (count == 0) return;
             var fx = Gun.Effects;
             float power = GunStats.For(EquippedFrame).Damage * fx.FireworkRatio * fx.DamageScale;
-            var firework = Fragment(EquippedFrame, power, fx.FireworkSpeed, fx.FireworkLife * fx.Duration, fx.Area);
+            var firework = Fragment(EquippedFrame, power, fx.FireworkSpeed, fx.FireworkLife, fx.Area);
+            firework.Kind = Part.Fireworks;
             firework.Trajectory = Part.Homing;
-            LaunchRing(firework, PlayerAimPosition, count, true);
+            firework.SeekRadius = fx.FireworkRadius;
+            LaunchRing(firework, PlayerAimPosition, count);
         }
 
         internal static Shot Fragment(Part source, float power, float speed, float life, float area) => new Shot
@@ -51,26 +56,22 @@ namespace S.Battle
             Burst = 1, Pellets = 1, Spread = 1f, Life = life, Range = speed * life
         };
 
-        internal void LaunchRing(Shot shot, Vector3 center, int count, bool seek)
+        internal void LaunchRing(Shot shot, Vector3 center, int count)
         {
-            var origin = center;
-            var available = UnityEngine.Pool.ListPool<BattleEnemy>.Get();
-            if (seek)
-            {
-                using var scope = PhysicsQueryService.OverlapSphere(center, shot.Range, TargetMask);
-                for (int i = 0; i < scope.Count; i++)
-                    if (scope.Buffer[i].TryGetComponent<BattleEnemy>(out var enemy) && enemy.Hp > 0 &&
-                        !Physics.Linecast(center, enemy.Aim, MapMask)) available.Add(enemy);
-            }
+            // Rotate each salvo and jitter within each sector, keeping full coverage.
+            bool fireworks = shot.Kind == Part.Fireworks;
+            float phase = fireworks ? (float)FireworkRandom.NextDouble() * 360f : 0f;
             for (int i = 0; i < count; i++)
             {
-                Vector3 axis = available.Count == 0 ? Quaternion.Euler(0f, i * 360f / count, 0f) * Vector3.forward
-                    : (available[i % available.Count].Aim - origin).normalized;
-                if (axis.sqrMagnitude < .001f) axis = Vector3.forward;
-                BattleProjectile.Launch(this, origin, axis, shot, true,
-                    initialTarget: available.Count > 0 ? available[i % available.Count] : null);
+                float sector = i;
+                if (fireworks)
+                {
+                    shot.ChildIndex = i;
+                    sector += ((float)FireworkRandom.NextDouble() - .5f) * .76f;
+                }
+                var axis = Quaternion.Euler(0f, phase + sector * 360f / count, 0f) * Vector3.forward;
+                BattleProjectile.Launch(this, center, axis, shot, true);
             }
-            UnityEngine.Pool.ListPool<BattleEnemy>.Release(available);
         }
 
         void DrawStoredShots(int count)

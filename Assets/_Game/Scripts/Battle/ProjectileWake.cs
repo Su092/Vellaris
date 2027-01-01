@@ -30,9 +30,13 @@ namespace S.Battle
             line.positionCount = 0;
         }
 
-        internal static bool UsesRibbon(Part kind) =>
-            kind == Part.DewCore || kind == Part.Magnet || kind == Part.Gravity || kind == Part.SeedCore ||
-            kind == Part.Butterfly || kind == Part.RamCore || kind == Part.PufferCore || kind == Part.MushroomCore;
+        internal static bool UsesRibbon(in Shot shot, bool searching)
+        {
+            if (shot.Kind == Part.Fireworks) return true;
+            if (shot.Fragment && !searching) return false;
+            return shot.Kind is Part.DewCore or Part.Magnet or Part.Gravity or Part.SeedCore
+                or Part.Butterfly or Part.RamCore or Part.PufferCore or Part.MushroomCore;
+        }
 
         internal void Begin(Vector3 start, in Shot shot, bool seeking, float shellRadius = 0)
         {
@@ -51,6 +55,9 @@ namespace S.Battle
             tint = 0f;
             switch (shot.Kind)
             {
+                case Part.Fireworks:
+                    root = 1.9f*r; width = .067f; reach = 2.45f; frequency = 5.4f; bend = .46f; tint = 1f;
+                    break;
                 case Part.Gravity:
                     root = 1.18f*r; width = .075f; reach = 1.12f; frequency = 4.8f; bend = .83f; tint = -1f;
                     break;
@@ -84,7 +91,7 @@ namespace S.Battle
             frequency *= 1f + .06f * shot.VisualVariant;
         }
 
-        internal void Follow(Vector3 point, float dt, float fade = 1f)
+        internal void Follow(Vector3 point, float dt, float fade = 1f, bool spreading = false)
         {
             if (!active) return;
             age += dt;
@@ -99,8 +106,14 @@ namespace S.Battle
             float target = Mathf.Clamp(speed / 23f, .62f, 1.12f);
             stride = stride == 0f ? target : Mathf.Lerp(stride, target, elapsed * 20f);
             elapsed = 0f;
-            count = Mathf.Min(path.Length, count + 1);
-            for (int i = count-1; i > 0; i--) path[i] = path[i-1];
+            // Give slow firework petals the same ribbon history at high frame rates.
+            // The tip still follows the mesh every frame. Tracking uses full-rate samples.
+            const float samplesPerSecond = 40f;
+            if (!spreading || count < 2 || (int)(age * samplesPerSecond) != (int)((age - dt) * samplesPerSecond))
+            {
+                count = Mathf.Min(path.Length, count + 1);
+                for (int i = count-1; i > 0; i--) path[i] = path[i-1];
+            }
             path[0] = point;
 
             // Keep the untrimmed samples so the tail can extend again on the next beat.

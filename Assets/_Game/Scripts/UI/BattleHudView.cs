@@ -22,6 +22,7 @@ namespace S.Battle.UI
         [SerializeField] Sprite shopMarker, waterIcon;
 
         internal Sprite WaterIcon => waterIcon;
+        internal Font CounterFont => timerText.font;
         public Button PauseButton => pauseButton;
         public BattleHudBar BossBar => boss;
         public event Action PauseRequested;

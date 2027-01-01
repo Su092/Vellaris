@@ -13,6 +13,7 @@ namespace S.Core.Spawning
         readonly SpawnRuleRow map;
         internal readonly AdventureStage Stage;
         internal readonly ChallengeWaves Challenge;
+        readonly int[] eliteNodes;
         Snapshot state;
 
         [Serializable]
@@ -29,13 +30,18 @@ namespace S.Core.Spawning
         internal void Restore(Snapshot saved)
         {
             state = saved;
-            if (state.version > 0) return;
+            if (state.version > 0)
+            {
+                Challenge?.Update(Progress);
+                return;
+            }
             // Old saves used a map-local clock. Do not replay expired events.
             state.version = 1;
             state.progress = state.bossIssued || state.repeat ? 1 : Math.Clamp(Elapsed / map.RampSeconds, 0, 1);
+            Challenge?.Update(Progress);
             state.clockOffset = state.progress * Stage.Seconds - Elapsed;
             state.released = Math.Max(0, state.progress * 3500 - EliteContribution);
-            state.eliteCursor = Math.Min(Stage.Elites.Length, Math.Max(state.eliteKills,
+            state.eliteCursor = Math.Min(eliteNodes.Length, Math.Max(state.eliteKills,
                 (int)Math.Round((state.nextElite - rules.firstElite) / Math.Max(1, rules.eliteInterval))));
             while (EliteDue) state.eliteCursor++;
             state.placedElites = state.eliteCursor;
@@ -49,11 +55,10 @@ namespace S.Core.Spawning
         internal float Budget => state.budget;
         // Allow queued leaders to overlap before the remaining 35s windows run out.
         internal int EliteLimit => Challenge != null ? 2 : Progress >= .92f || (1 - Progress) * Stage.Seconds * .8f <=
-            35 * (Stage.Elites.Length - state.placedElites) ? Stage.Elites.Length : stageIndex < 2 ? 1 : 2;
-        internal bool EliteReady => !BossPhase && state.eliteDelay <= 0 && Challenge?.Resting != true;
-        bool EliteDue => Challenge != null ? Challenge.EliteDue(state.eliteCursor, Progress) :
-            state.eliteCursor < Stage.Elites.Length && Progress * 100 >= Stage.Elites[state.eliteCursor];
-        float EliteContribution => 500f * Math.Min(EliteKills, Stage.Elites.Length) / Stage.Elites.Length;
+            35 * (eliteNodes.Length - state.placedElites) ? eliteNodes.Length : stageIndex < 2 ? 1 : 2;
+        internal bool EliteReady => !BossPhase && state.eliteDelay <= 0;
+        bool EliteDue => state.eliteCursor < eliteNodes.Length && Progress * 100 >= eliteNodes[state.eliteCursor];
+        float EliteContribution => 500f * Math.Min(EliteKills, eliteNodes.Length) / eliteNodes.Length;
         float WavePressure => trial ? 1 : Pressure;
 
         public int Cap => BossPhase ? Stage.BossCap :
@@ -73,13 +78,14 @@ namespace S.Core.Spawning
             catalog = GameDataCatalog.Current;
             map = catalog.GetSpawnRule(rules.MapId);
             Stage = catalog.Adventure[stage];
+            eliteNodes = challenge ? ChallengeWaves.EliteNodes : Stage.Elites;
             bossScale = (float)Math.Pow(map.BossStageHpMul, stageIndex);
             this.trial = trial;
             if (challenge)
             {
                 if (trial || stage != MapRoute.Length) throw new ArgumentException(nameof(challenge));
                 Challenge = new ChallengeWaves();
-                Challenge.Update(0, Stage.Seconds);
+                Challenge.Update(0);
             }
             state.version = 1;
         }
@@ -90,7 +96,7 @@ namespace S.Core.Spawning
         }
         internal void RecordKill(float normalizedWeight)
         {
-            if (Challenge == null && !BossPhase && !state.repeat && normalizedWeight > 0)
+            if (!BossPhase && !state.repeat && normalizedWeight > 0)
                 state.queued += normalizedWeight * 3000f / Stage.Kills;
         }
         internal void ElitePlaced()
@@ -145,20 +151,8 @@ namespace S.Core.Spawning
             state.waveLeft -= dt;
             state.eliteDelay = Math.Max(0, state.eliteDelay - dt);
             state.relief = Math.Max(0, state.relief - dt);
-            if (Challenge != null && !BossPhase)
-            {
-                state.progress = Math.Min(1, Elapsed / Stage.Seconds);
-                Challenge.Update(Progress, Stage.Seconds);
-                while (EliteDue) { state.eliteCursor++; elites++; }
-                // Let crowded arenas drain ahead of the break. Clear credit too,
-                // or a single kill can immediately refill the whole pack.
-                if (Progress < 1 && (Challenge.Resting || Challenge.UntilChange <= 8 && regularAlive > Cap / 2))
-                {
-                    state.budget = state.waveLeft = 0;
-                    return;
-                }
-            }
-            else if (!BossPhase && !state.repeat)
+            // Both modes advance through the same time and kill based threat curve.
+            if (!BossPhase && !state.repeat)
             {
                 float released = Math.Min(state.queued, 60 * dt);
                 state.queued -= released;
@@ -170,6 +164,7 @@ namespace S.Core.Spawning
                 float ceiling = clock / (.8f * Stage.Seconds);
                 state.progress = clock >= Stage.Seconds * 1.25f ? 1 :
                     Math.Clamp(Math.Min(ceiling, Math.Max(raw, floor)), 0, 1);
+                Challenge?.Update(Progress);
                 while (EliteDue) { state.eliteCursor++; elites++; }
             }
 

@@ -34,7 +34,7 @@ namespace S.Core
     {
         public int Capacity, FreeCount, Fireworks, Storage;
         public float ReloadSpeed = 1f, FireRate = 1f, Magazine = 1f, CapacityScale = 1f;
-        public float FreeBonus, FireworkRatio, FireworkSpeed, FireworkLife, StoreDelay, StoreBonus;
+        public float FreeBonus, FireworkRatio, FireworkSpeed, FireworkRadius, FireworkLife, StoreDelay, StoreBonus;
         public float SwapBonus, SwapSeconds, ReserveSeconds, SwapRate, SwapRateSeconds;
         public float StandingBonus, StandingChance, Reduction, Duration = 1f, Area = 1f, DamageScale = 1f;
     }

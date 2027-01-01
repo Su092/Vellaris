@@ -27,6 +27,7 @@ namespace S.Battle
         internal Font TextFont => textFont;
         internal Font HeadingFont => headingFont;
         internal Font LocalizedFont => localizedFont;
+        internal UpgradeStationView StationTemplate => stationPrefab;
         internal BattleHeldWeapon[] WeaponChoices => stationPrefab.weaponChoices;
 
         internal void SetShopOpen(bool open)

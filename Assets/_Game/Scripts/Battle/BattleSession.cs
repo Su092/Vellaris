@@ -166,7 +166,8 @@ namespace S.Battle
         internal Vector3 MuzzleEffectPoint(Vector3 origin, Vector3 direction, float firstPersonLead) =>
             playerView.ShowingBody ? origin : origin + direction * firstPersonLead;
         internal Vector3 PlayerAimPosition => playerView.EyePosition;
-        internal Vector3 InterceptOffset(float flightTime) => enemyRegistry.InterceptOffset(flightTime);
+        internal Vector3 InterceptOffset(float flightTime) =>
+            Director.BossPhase ? Vector3.zero : enemyRegistry.InterceptOffset(flightTime);
         internal EliteContours Contours { get; private set; }
         internal BattleCrowd Crowd { get; private set; }
 
@@ -424,11 +425,6 @@ namespace S.Battle
             if (Contract?.Tick(dt) == true) CompleteContract();
             Director.Tick(dt, enemyRegistry.RegularAlive + pendingRegular, out int wave, out int elites, out bool boss);
             pendingElites += elites;
-            if (!Director.BossPhase && Director.Timeline.Challenge?.Resting == true)
-            {
-                pendingRegular = 0;
-                return;
-            }
             if (boss)
             {
                 pendingBoss = true;

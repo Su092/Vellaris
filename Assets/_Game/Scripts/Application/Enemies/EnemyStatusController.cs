@@ -281,7 +281,7 @@ namespace S.AppServices.Enemies
             {
                 thawPending = false;
                 session.ModifierArt.IceChips(bodyBounds);
-                if (icicles > 0) session.LaunchRing(ice, owner.Aim, icicles, false);
+                if (icicles > 0) session.LaunchRing(ice, owner.Aim, icicles);
                 icicles = 0;
             }
             while (!owner.IsDead && BurnEnd > 0f && burnNext <= BurnEnd + .0001f && now >= burnNext)

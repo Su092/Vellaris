@@ -16,6 +16,8 @@ namespace S.UI
         Text talkHint, confirmation, keyName;
         KeyCode shownKey;
         GameLanguage shownLanguage;
+        bool boardPrompt;
+        FontStyle keyStyle, hintStyle;
         PlayerRoster.Character current;
         float confirmedUntil;
         LandscapeWalkTest walker;
@@ -34,6 +36,8 @@ namespace S.UI
             keyName = appearance.transform.Find("F").GetComponent<Text>();
             talkHint = appearance.transform.Find("Hint").GetComponent<Text>();
             confirmation = canvas.transform.Find("Confirmation").GetComponent<Text>();
+            keyStyle = keyName.fontStyle;
+            hintStyle = talkHint.fontStyle;
             var visitors = FindAnyObjectByType<S.World.TavernVisitors>();
             characters = new StartRoomCharacters(walker, guestPositions, loungeSofas, secondSeatChance, visitors);
             if (visitors && visitors.ArchiveGlobe) archive = new ArchiveFocus(walker, visitors.ArchiveGlobe);
@@ -44,8 +48,18 @@ namespace S.UI
         void UpdateKey()
         {
             shownLanguage = Loc.Current;
-            LanguageFonts.Apply(keyName);
-            LanguageFonts.Apply(talkHint);
+            if (boardPrompt)
+            {
+                LanguageFonts.ApplyButton(keyName);
+                LanguageFonts.ApplyButton(talkHint);
+            }
+            else
+            {
+                LanguageFonts.Apply(keyName);
+                LanguageFonts.Apply(talkHint);
+                keyName.fontStyle = keyStyle;
+                talkHint.fontStyle = hintStyle;
+            }
             LanguageFonts.Apply(confirmation);
             shownKey = GameSettings.Key(GameAction.Interact);
             keyName.text = GameSettings.Caption(shownKey);
@@ -81,11 +95,17 @@ namespace S.UI
                 return;
             }
             bool nearStation = battle && battle.CanUseRoomStation;
+            string board = battle && !nearStation ? battle.BoardHint : null;
+            if (boardPrompt != (board != null))
+            {
+                boardPrompt = board != null;
+                UpdateKey();
+            }
             bool nearPortal = walker.isActiveAndEnabled && portal && portal.isActiveAndEnabled && portal.CanInteract();
             bool nearArchive = walker.isActiveAndEnabled && archive?.CanOpen() == true;
-            if (nearArchive || nearStation) guest = null;
-            bool available = nearStation || nearArchive || guest != null || nearPortal;
-            talkHint.text = guest?.Hint ?? "";
+            if (nearArchive || nearStation || board != null) guest = null;
+            bool available = nearStation || board != null || nearArchive || guest != null || nearPortal;
+            talkHint.text = board ?? guest?.Hint ?? "";
             if (current != characters.Current)
             {
                 current = characters.Current;
@@ -100,8 +120,8 @@ namespace S.UI
                 (available || confirmation.enabled);
             if (!available) return;
             appearance.alpha = Mathf.MoveTowards(appearance.alpha, 1f, Time.unscaledDeltaTime / .14f);
-            // BattleSession handles the station key in Update, before the room prompt refreshes.
-            if (nearStation || !GameSettings.Down(GameAction.Interact)) return;
+            // BattleSession handles the station and board keys in Update, before the room prompt refreshes.
+            if (nearStation || board != null || !GameSettings.Down(GameAction.Interact)) return;
             if (nearArchive)
             {
                 canvas.enabled = false;

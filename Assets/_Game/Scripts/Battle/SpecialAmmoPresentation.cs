@@ -151,6 +151,12 @@ namespace S.Battle
 
         internal bool TryFlight(Shot shot, out Mesh mesh, out Material material)
         {
+            if (shot.Kind == Part.Fireworks)
+            {
+                mesh = ContentCatalog.FireworkMesh;
+                material = ContentCatalog.FireworkGlaze;
+                return mesh && material;
+            }
             if (shot.Kind == Part.SeedCore)
             {
                 material = ContentCatalog.PearGlaze;

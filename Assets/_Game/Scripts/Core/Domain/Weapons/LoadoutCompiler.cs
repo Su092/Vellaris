@@ -254,6 +254,7 @@ namespace S.Core.Weapons
                     gun.Fireworks += ScaledCount(fx.Count, strength);
                     gun.FireworkRatio = fx.Bonus;
                     gun.FireworkSpeed = fx.Value;
+                    gun.FireworkRadius = fx.Radius;
                     gun.FireworkLife = fx.Duration;
                     break;
                 case Part.Refill:

@@ -464,6 +464,8 @@ namespace S.EditorTools.Balance
                     Item(Part.QuickReload, level), Item(Part.DewCore));
                 Fire(reload);
                 reload.StartReload();
+                Check(reload.Effects.FireworkSpeed == 18f && reload.Effects.FireworkRadius == 55f &&
+                    reload.Effects.FireworkLife == 15f, "Firework tracking " + level);
                 Check(reload.ReloadDuration < 1.5f && reload.TakeFireworks() == 2 * level + 2 &&
                     reload.TakeFireworks() == 0, "Reload effects " + level);
                 reload.Tick(2f);
